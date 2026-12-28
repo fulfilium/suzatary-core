@@ -1,10 +1,11 @@
 // The Inbox as the core's worker keeps it: the one store of this device, which the box and every page of this tab
 // exchange letters with (Prosopon's docs/threads.md).
 
-import type { Core, InboxThread } from "./core"
+import { type Core, type InboxThread, tapsOf } from "./core"
 import base64 from "../algebra/base64"
 import signer from "./signer"
 import device from "../prosopon/device"
+import type { OwnTap } from "../wire/generated/core"
 import type { Given } from "../wire/generated/prosopon"
 import line from "../prosopon/line"
 import seed from "../prosopon/seed"
@@ -30,12 +31,16 @@ export namespace inboxthread {
     readonly opening: () => Promise<Opening>
     // The store, once it is open.
     readonly held: Promise<InboxThread>
+    // This device's taps that the box has not answered; none before the store is open.
+    readonly taps: () => readonly OwnTap[]
     // The box's stream named the Inbox.
     readonly heard: () => void
   }
 
   // The name of the store on this device.
   export const KEPT = "inbox"
+  // The database that the library keeps it in.
+  export const DB = `kept ${KEPT}`
 
   export const own = (kept: device.T, signs: Signs): sources.Holds<readonly Given[]> => {
     const sign: device.Signer["sign"] =
@@ -46,7 +51,7 @@ export namespace inboxthread {
   }
 
   export const flags = (who: Who, { root, store }: Opening, held: device.T["held"]): string =>
-    JSON.stringify({ run: seed.drawn(), who, root, epoch: Date.now(), store: JSON.parse(store), device: held })
+    JSON.stringify({ run: seed.drawn(), who, root, store: JSON.parse(store), device: held })
 
   // The box's stream says when it has something new, so a letter that it has answered waits for that word before it
   // goes again.
@@ -75,10 +80,30 @@ export namespace inboxthread {
     }
   }
 
-  export const of = (core: Core, root: Promise<string>): T => {
+  // The thread's program, saying `moved` after each word that changed what a reading of the Inbox reads.
+  const watched = (program: InboxThread, moved: () => void): thread.Threaded => {
+    let read = program.version()
+    const after = <A>(said: A): A => {
+      if (program.version() !== read) {
+        read = program.version()
+        moved()
+      }
+      return said
+    }
+    return {
+      input: json => after(program.input(json)),
+      reply: (json, bytes) => after(program.reply(json, bytes)),
+      asked: handle => program.asked(handle),
+      subs: () => program.subs(),
+      effects: () => program.effects(),
+    }
+  }
+
+  export const of = (core: Core, root: Promise<string>, moved: () => void): T => {
     const hearers = new Set<() => void>()
     let opened: (opening: Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
+    let taps: () => readonly OwnTap[] = () => []
     const opening = new Promise<Opening>(ok => (opened = ok))
     const held = new Promise<InboxThread>(ok => (holds = ok))
     let says: (may: "Posts" | "Reads") => void = () => {}
@@ -92,14 +117,16 @@ export namespace inboxthread {
       opened(by)
       const program = new core.InboxThread(flags(signs.type === "Signs" ? { type: "Keeps", key: signs.key.public } : signs, by, kept.held))
       holds(program)
+      taps = () => tapsOf(program)
       const device_ = own(kept, signs)
       const box = letters(may, then => (hearers.add(then), () => void hearers.delete(then)))
-      return { program, holds: holder => (holder === "Device" ? device_ : box) }
+      return { program: watched(program, moved), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {
       serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : says(asked.inbox)),
       opening: () => opening,
       held,
+      taps: () => taps(),
       heard: () => [...hearers].forEach(then => then()),
     }
   }

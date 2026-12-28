@@ -3,25 +3,23 @@
 //! decision is made, so the journal never holds it.
 
 use prodrome_data::event::{Actor, canonical};
-use prodrome_data::sign::Signature;
-use std::collections::BTreeMap;
 use suzatary_api::wire::{Revision, TodoWrite};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_store::replica::journal::{self, Hold, Seen, Tried, reading};
+use suzatary_store::replica::journal::{Hold, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
-use suzatary_topics::wire::topics::{CardStanding, TopicWrite};
+use suzatary_topics::wire::topics::TopicWrite;
 use wasm_bindgen::prelude::*;
 
+use crate::Todos;
 use crate::asks::{Asks, Spelled, ask_from};
 use crate::instant;
 use crate::seal::{AskedLine, Drawn, How};
-use crate::signatures::{enrolment, key_of};
+use crate::signatures::enrolment;
 use crate::spelled::Setting;
 use crate::topics::{owner_of, write_of};
-use crate::{Proposals, Todos};
 use crate::{json, parsed, refused};
 
 /// A decision as the journal keeps its print. `at` is the caller's claim and nothing clamps it.
@@ -64,24 +62,6 @@ pub(crate) enum Chose {
     /// Its lines are sealed over the conversation, each time under keys drawn anew.
     Line {
         line: AskedLine,
-    },
-}
-
-/// What a page says of a card's answer: a typed value is named with the key it is sealed to.
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum Taking {
-    Typed(Typed),
-    Plain(TapAnswer),
-}
-
-#[derive(serde::Deserialize)]
-#[serde(tag = "type", deny_unknown_fields)]
-enum Typed {
-    Value {
-        note: String,
-        to: String,
-        value: String,
     },
 }
 
@@ -146,41 +126,24 @@ fn actor_of(actor: &str) -> Result<Actor, JsError> {
     Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))
 }
 
-/// The decision of answering the card `proposal` with `tap`, as its print. A typed value is sealed
-/// to the card's key with the 32 bytes `entropy` holds.
+/// `value`, typed for the card `proposal`, sealed to the card's key `to` with the 32 bytes `entropy`
+/// holds.
 #[wasm_bindgen]
-pub fn decide_answer(
+pub fn seal_value(
     proposal: &str,
-    at: &str,
-    actor: &str,
-    tap: &str,
+    to: &str,
+    value: &str,
     entropy: &[u8],
 ) -> Result<String, JsError> {
-    let answer = match parsed("a tap", tap)? {
-        Taking::Plain(answer) => answer,
-        Taking::Typed(Typed::Value { note, to, value }) => {
-            let card = card_of(proposal)?;
-            let to = CardPublic::parse(&to).map_err(|e| refused(e.to_string()))?;
-            let drawn = Drawn(std::sync::Mutex::new(entropy.to_vec()));
-            let sealed = to
-                .seal(
-                    &card,
-                    &suzatary_base::capability::Secret::new(&value),
-                    &drawn,
-                )
-                .map_err(refused)?;
-            TapAnswer::Value { note, sealed }
-        }
-    };
-    Decision {
-        at: at.to_owned(),
-        actor: actor.to_owned(),
-        chose: Chose::Answer {
-            proposal: proposal.to_owned(),
-            answer,
-        },
-    }
-    .printed()
+    CardPublic::parse(to)
+        .map_err(|e| refused(e.to_string()))?
+        .seal(
+            &card_of(proposal)?,
+            &suzatary_base::capability::Secret::new(value),
+            &Drawn(std::sync::Mutex::new(entropy.to_vec())),
+        )
+        .map(|sealed| sealed.print())
+        .map_err(refused)
 }
 
 /// The decision of `chosen`, JSON of [`Chose`], as its print. It asks no store anything.
@@ -363,35 +326,12 @@ pub fn decision_worded(decision: &str) -> Result<String, JsError> {
     ))
 }
 
-/// The event of the vouch `decision`, with `signature` by the trusted `key` of the name
-/// [`Todos::vouching`] gave.
-#[wasm_bindgen]
-pub fn vouched(decision: &str, key: &str, signature: &str) -> Result<String, JsError> {
-    let decision: Decision = parsed("a decision", decision)?;
-    let Chose::Vouch { proposal, note, .. } = &decision.chose else {
-        return Err(refused("this decision vouches for no device"));
-    };
-    let answer = TapAnswer::Endorse {
-        note: note.clone(),
-        key: key_of(key)?,
-        signature: Signature::new(signature).map_err(|e| refused(format!("signature: {e}")))?,
-    };
-    decision.tapped(proposal, answer)
-}
-
 #[wasm_bindgen]
 impl Todos {
-    /// The name of the registration the vouch `decision` is for, in these objects' first prodrome:
-    /// what a trusted device signs.
-    pub fn vouching(&self, decision: &str) -> Result<String, JsError> {
-        let Decision {
-            chose: Chose::Vouch { writes_as, key, .. },
-            ..
-        } = parsed("a decision", decision)?
-        else {
-            return Err(refused("this decision vouches for no device"));
-        };
-        self.key_added(&writes_as, &key)
+    /// The name of the registration of `key` writing as `writes_as`, in these objects' first
+    /// prodrome: what a trusted device signs to vouch for it.
+    pub fn vouching(&self, writes_as: &str, key: &str) -> Result<String, JsError> {
+        self.key_added(writes_as, key)
     }
 }
 
@@ -424,68 +364,8 @@ impl Asks {
     }
 }
 
-#[wasm_bindgen]
-impl Proposals {
-    /// Whether the card `decision` answers no longer asks, or is gone. Throws where the inbox does not read.
-    pub fn card_ended(&self, decision: &str) -> Result<bool, JsError> {
-        let (Chose::Answer { proposal, .. } | Chose::Vouch { proposal, .. }) =
-            parsed::<Decision>("a decision", decision)?.chose
-        else {
-            return Err(refused("this decision answers no card"));
-        };
-        let id = card_of(&proposal)?;
-        Ok(self.fold()?.get(&id).is_none_or(|object| {
-            !suzatary_topics::secretary::readings::state(&object.reading)
-                .0
-                .asks()
-        }))
-    }
-}
-
-/// Why a decision could not be made into an object, as the page's journal keeps it. A store that does
-/// not read is a delay; a decision the core will not spell is a loss. A page's mark says why of
-/// a loss alone: the words of a delay name objects by hash and stay in the device's report.
-#[derive(serde::Deserialize)]
-#[serde(tag = "type")]
-pub(crate) enum Why {
-    Unreadable {},
-    Spelling {},
-}
-
-/// A journal's standing of a decision as a card says it: a delay reads as a decision kept.
-pub(crate) fn card_standing(standing: journal::Standing<Why>) -> CardStanding {
-    match standing {
-        journal::Standing::Kept
-        | journal::Standing::Unmade {
-            why: Why::Unreadable {},
-            ..
-        } => CardStanding::Kept {},
-        journal::Standing::Unmade {
-            why: Why::Spelling {},
-            ..
-        } => CardStanding::Unmade {},
-        journal::Standing::Held { until } => CardStanding::Held { until },
-        journal::Standing::Sending => CardStanding::Sending {},
-        journal::Standing::AwaitingTrust => CardStanding::AwaitingTrust {},
-        journal::Standing::Refused { why } => CardStanding::Refused { why },
-        journal::Standing::Taken => CardStanding::Taken {},
-    }
-}
-
-/// The standings of the cards this device holds a decision on, `{proposal: Standing}`, as the
-/// journal's page reads them.
-pub(crate) fn card_standings(
-    own: BTreeMap<String, journal::Standing<Why>>,
-) -> BTreeMap<String, CardStanding> {
-    own.into_iter()
-        .map(|(proposal, standing)| (proposal, card_standing(standing)))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use prodrome_dag::sign::Secret;
-    use prodrome_data::event::Hash;
 
     use super::*;
 
@@ -564,43 +444,6 @@ mod tests {
                 about: About::Store,
                 typed: typed(&["Bags"]),
             }
-        );
-    }
-
-    /// The vouch a row keeps signs the registration its card asks for, and is the tap of that card.
-    #[test]
-    fn a_kept_vouch_signs_the_registration_its_card_asks_for() {
-        let (_, chain) = crate::spelled::tests::a_chain();
-        let seed = |digit: &str| Secret::new(&digit.repeat(64)).expect("a seed");
-        let (ours, asking) = (seed("1"), seed("2").public());
-        let chosen = serde_json::json!({
-            "type": "Vouch",
-            "proposal": "p0",
-            "note": "The new phone",
-            "writes_as": "grace",
-            "key": asking.as_str(),
-        });
-        let row = decide(&chosen.to_string(), AT, "ada").expect("a decision");
-        let name = chain.vouching(&row).expect("a name");
-        assert_eq!(
-            name,
-            chain.key_added("grace", asking.as_str()).expect("a name")
-        );
-        let signed = ours.sign(&Hash::new(&name).expect("a name"));
-        assert!(signed.verifies());
-        let event = vouched(&row, signed.key.as_str(), signed.signature.as_str());
-        assert_eq!(
-            event.expect("an event"),
-            canonical(&InboxEvent {
-                proposal: ProposalId::new("p0").expect("a card"),
-                at: instant(AT).expect("an instant"),
-                actor: Actor::new("ada").expect("an actor"),
-                said: Said::Tapped(TapAnswer::Endorse {
-                    note: "The new phone".to_owned(),
-                    key: signed.key,
-                    signature: signed.signature,
-                }),
-            })
         );
     }
 }

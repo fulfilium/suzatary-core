@@ -9,6 +9,7 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
         held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
+        Just(answered(inbox::Hold::Card(card::Held::Opening), &opening(&["p0"]))),
         Just(inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open)),
         Just(inbox::Msg::Fold(inbox::Group::Settled, components::Fold::Open)),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
@@ -93,7 +94,9 @@ fn a_card_that_leaves_is_no_longer_read() {
     let cards_read = |m: &inbox::Model| {
         inbox::Inbox::subscriptions(m)
             .iter()
-            .filter(|(slot, _)| matches!(slot, Slot::Held(inbox::Hold::Card(_))))
+            .filter(|(slot, _)| {
+                matches!(slot, Slot::Held(inbox::Hold::Card(card::Held::Register(_))))
+            })
             .count()
     };
     let (mut m, _) = inbox::Inbox::init(inbox::Flags {
@@ -281,7 +284,11 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
     let sent: Vec<_> = inbox::Inbox::update(&mut m, inbox::Msg::Card(key, card::Ev::Yes(0)))
         .into_iter()
         .filter_map(|e| {
-            if let Effect::Other(AppEffect::Act { secret, .. }) = e {
+            if let Effect::Other(AppEffect::Seal {
+                seal: Proof::Value { secret },
+                ..
+            }) = e
+            {
                 Some(secret)
             } else {
                 None
@@ -321,7 +328,7 @@ proptest! {
 
     /// Law (the secret ask rests on it): whatever the order of readings (rows, card bodies in any
     /// state, prices, a chain's problem coming and going, a failed ask, the reach), of the
-    /// person's steps (taps and Dismiss among them, each a tap on its way until the tab keeps it)
+    /// person's steps (taps and Dismiss among them, each a tap on its way until its value is sealed)
     /// and of the box's answers, a secret card's field is drawn while the card
     /// stands answerable to a writer, once for each such stay, and never made another card's.
     #[test]
@@ -361,12 +368,9 @@ proptest! {
                 Standing::Body(None) => inbox::Msg::Host(Box::new(held_as(inbox::Hold::Rows(Watched::Cards("s".to_owned())), Reading::Error { e: "the box did not answer".to_owned() }))),
                 Standing::Ui(ev) => inbox::Msg::Card(key.clone(), ev),
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
-                    ask: inbox::Ask::Card(card::Asking::Act {
-                        key: key.clone(),
-                        then: card::Then { yes: true },
-                    }),
+                    ask: inbox::Ask::Card(sealing(key.clone(), "p0")),
                     answer: match answer {
-                        Some(true) => Answer::Done { body: Text::printed(&json!({})) },
+                        Some(true) => Answer::Done { body: Text::printed(&a_sealed_value()) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
                         None => Answer::Unreached,
                     },
@@ -469,7 +473,7 @@ fn nothing_is_drawn_until_every_card_is_read() {
     );
 }
 
-/// Both chains the page reads have answered with nothing open.
+/// Both chains the page reads have answered with nothing open, and the page has opened its Inbox.
 pub(crate) fn read_chains(m: &mut inbox::Model) {
     use viewtree::Program;
     for msg in chains_read() {
@@ -477,13 +481,18 @@ pub(crate) fn read_chains(m: &mut inbox::Model) {
     }
 }
 
-fn chains_read() -> [inbox::Msg; 2] {
-    ["life", "suzatary"].map(|chain| {
+fn chains_read() -> [inbox::Msg; 3] {
+    let [life, upkeep] = ["life", "suzatary"].map(|chain| {
         answered(
             inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
             &json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}),
         )
-    })
+    });
+    let opened = answered(
+        inbox::Hold::Card(card::Held::Opening),
+        &opening(&["p0", "p1"]),
+    );
+    [life, upkeep, opened]
 }
 
 /// Law: a fold event names the fold it asks for, so a press delivered twice leaves the fold as
@@ -550,44 +559,71 @@ fn drawn_with(seen: &[viewtree::dom::Seen], name: &str, value: &str) -> usize {
         .sum()
 }
 
+const ANSWERED: [&str; 9] = [
+    "sent",
+    "applied",
+    "acted",
+    "looked",
+    "checked",
+    "dismissed",
+    "superseded",
+    "withdrawn",
+    "doneelsewhere",
+];
+
 /// Law: the two readings of an answered card (the Inbox's rows and the card's body) arrive in
 /// either order, and from the tap on its item is in the pile exactly once and not in the open
-/// list. Every answered state, stance and order is tried.
+/// list. Every answered state, every way
+/// of the tap and every order is tried.
 #[test]
 fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     use viewtree::Program;
-    const ANSWERED: [&str; 9] = [
-        "sent",
-        "applied",
-        "acted",
-        "looked",
-        "checked",
-        "dismissed",
-        "superseded",
-        "withdrawn",
-        "doneelsewhere",
-    ];
-    let decided = |standing: Value| json!({"kind": "decided", "standing": standing});
-    // Undecided here is a card answered elsewhere, on another device or by the box itself.
-    let stances = [
-        json!({"kind": "undecided"}),
-        decided(json!({"kind": "held", "until": 1_790_000_005_000_i64})),
-        decided(json!({"kind": "sending"})),
-        decided(json!({"kind": "taken"})),
-    ];
+    /// How far the page's own answer to the card is.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Tap {
+        /// The card was answered on another device or by the box itself.
+        Elsewhere,
+        Sealing,
+        Held,
+    }
     let rows = |state: Value| {
         answered(
             inbox::Hold::Rows(Watched::Proposals),
             &rows_of([("s", 0, state)]),
         )
     };
-    let card = |state: &str, stance: &Value| {
-        let mut card = secret_card(state);
-        card["decided"] = stance.clone();
+    let card = |state: &str| {
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &drawn_cards("s", &[(card, None)]),
+            &drawn_cards("s", &[(secret_card(state), None)]),
         )
+    };
+    let key = card::Key {
+        conversation: "s".to_owned(),
+        index: 0,
+    };
+    let host = |asking, body: Value| {
+        inbox::Msg::Host(Box::new(Input::Answered {
+            ask: inbox::Ask::Card(asking),
+            answer: Answer::Done {
+                body: Text::printed(&body),
+            },
+        }))
+    };
+    let yes = || {
+        let filled = card::Ev::Entered(card::Entry::Filled);
+        [filled, card::Ev::Yes(0)].map(|ev| inbox::Msg::Card(key.clone(), ev))
+    };
+    let begun = |tap: Tap| -> Vec<inbox::Msg> {
+        match tap {
+            Tap::Elsewhere => Vec::new(),
+            Tap::Sealing => yes().into(),
+            Tap::Held => {
+                let sealed = host(sealing(key.clone(), "p0"), a_sealed_value());
+                let at = host(moment(key.clone(), "p0"), json!(1_790_000_000_000_u64));
+                yes().into_iter().chain([sealed, at]).collect()
+            }
+        }
     };
     let in_pile_only = |m: &inbox::Model, said: &str| {
         let mut dom = viewtree::dom::Dom::default();
@@ -605,12 +641,12 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
         );
     };
     let done = json!({"kind": "completed", "at": "2026-09-21T10:00:00"});
-    for (state, stance) in ANSWERED
+    for (state, tap) in ANSWERED
         .iter()
-        .flat_map(|s| stances.iter().map(move |d| (s, d)))
+        .flat_map(|s| [Tap::Elsewhere, Tap::Sealing, Tap::Held].map(|tap| (s, tap)))
     {
         for body_first in [true, false] {
-            let said = format!("{state} {stance} body_first={body_first}");
+            let said = format!("{state} {tap:?} body_first={body_first}");
             let (mut m, _) = inbox::Inbox::init(inbox::Flags {
                 context: context(true),
                 open: String::new(),
@@ -618,15 +654,18 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
             });
             read_chains(&mut m);
             inbox::Inbox::update(&mut m, rows(json!({"kind": "open"})));
-            inbox::Inbox::update(&mut m, card("standing", stance));
+            inbox::Inbox::update(&mut m, card("standing"));
             inbox::Inbox::update(
                 &mut m,
                 inbox::Msg::Fold(inbox::Group::Settled, components::Fold::Open),
             );
-            if stance["kind"] == "decided" {
+            for msg in begun(tap) {
+                inbox::Inbox::update(&mut m, msg);
+            }
+            if tap != Tap::Elsewhere {
                 in_pile_only(&m, &said);
             }
-            let mut steps = [card(state, stance), rows(done.clone())];
+            let mut steps = [card(state), rows(done.clone())];
             if !body_first {
                 steps.reverse();
             }
@@ -661,6 +700,7 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
         0,
     );
     code["proposal"] = "p1".into();
+    code["over"] = json!(suzatary_taps::drawn::over("p1"));
     code["sources"] = json!(["proposal:s/1", "proposal:s/0"]);
     let cards = |rows: &[Value]| {
         answered(

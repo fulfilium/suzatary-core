@@ -1,9 +1,8 @@
 // Every write a page asks the tab to keep: sealed into the tab's replica of the store it goes to, which hands it to the
 // box. What the box did with it is read from the replicas, never from here.
 
-import type { Act, Answering, When } from "../wire/generated/pages"
+import type { Act, AskedCard, When } from "../wire/generated/pages"
 import type { ProposalRow } from "../wire/generated/wire"
-import type storeset from "./storeset"
 import storesync from "./storesync"
 import { cardKey } from "../wire/api"
 import time from "../app/time"
@@ -37,27 +36,17 @@ export namespace acts {
     void keys.get(`${conversation}/${row.index}`, () => cardKey(conversation, row.index).then(k => k.key))
   }
 
-  // The tap object an answer is, with the value typed for it sealed to the key the box keeps for the card.
-  const taking = (a: Answering, value: { readonly text: string; readonly to: string } | undefined): storeset.Tap => {
-    switch (a.type) {
-      case "Fix":
-        return { type: "Fix" }
-      case "Dismiss":
-        return { type: "Dismiss", reason: a.reason }
-      case "Drop":
-        return { type: "Drop", reason: a.reason }
-      case "Tap":
-        return value !== undefined
-          ? { type: "Value", note: a.note, to: value.to, value: value.text }
-          : { type: "Perform", note: a.note, always: a.always }
-      case "Vouch":
-        return a
-    }
-  }
+  // The value typed for the card, sealed to the key that the box keeps for it: a tap carries it, and only the box opens it.
+  export const seal = async ({ proposal, conversation, index }: AskedCard, value: string) => ({
+    type: "Value",
+    sealed: await storesync.sealed(proposal, await keyOf(`${conversation}/${index}`), value),
+  })
+  // The word of this device's key for the key of a phone app, which the tap that says yes to it carries.
+  export const vouch = async (writes_as: string, key: string) => ({ type: "Endorsed", ...(await storesync.vouch(writes_as, key)) })
 
   // Resolves once the replica holds the write, a change with its row and the todo it is about; rejects in the words of
   // whatever refused to keep it.
-  export const keep = async (a: Act, secret: string | undefined): Promise<Kept> => {
+  export const keep = async (a: Act): Promise<Kept> => {
     switch (a.type) {
       case "Write": {
         const { row, todo } = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
@@ -66,17 +55,8 @@ export namespace acts {
       case "Topic":
         await storesync.decide({ type: "Topic", write: a.write }, time.moment(), 0)
         return {}
-      case "Answer": {
-        const { conversation, index, proposal } = a.at
-        const value = secret === undefined ? undefined : { text: secret, to: await keyOf(`${conversation}/${index}`) }
-        await storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
-        return {}
-      }
       case "LetGoRow":
         await storesync.letGoRow(a.row)
-        return {}
-      case "LetGo":
-        await storesync.letGo(a.at.proposal)
         return {}
       case "Forget":
       case "Retract":

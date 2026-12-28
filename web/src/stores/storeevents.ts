@@ -1,7 +1,7 @@
 // A frame of the box's stream of the stores' heads: a store and the heads the box holds of it.
 
 import heads from "../prodrome/heads"
-import type stores from "./stores"
+import type { StoreName } from "../wire/generated/wire"
 import d from "../wire/decoder"
 import payload from "../wire/generated/payload"
 
@@ -9,13 +9,13 @@ export namespace storeevents {
   export const PATH = "/api/stores/events"
 
   // `box`: whether the heads are others than that store's last frame named.
-  export type Frame = { readonly store: stores.Name; readonly heads: heads.Heads; readonly box: "Same" | "Moved" }
+  export type Frame = { readonly store: StoreName; readonly heads: heads.Heads; readonly box: "Same" | "Moved" }
 
   const frame = d.json(payload.StoreFrame)
 
   // A frame this build cannot read is none.
   export const reader = (): ((data: string) => Frame | null) => {
-    const said = new Map<stores.Name, heads.Heads>()
+    const said = new Map<StoreName, heads.Heads>()
     return data => {
       const f = frame(data)
       if (f.type !== "Val") return null

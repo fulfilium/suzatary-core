@@ -7,14 +7,39 @@ use std::collections::BTreeSet;
 use prodrome_data::event::Hash;
 use prosopon::kept::Device;
 use prosopon_store::keeper::Keeper;
+use prosopon_store::server::SERVER;
+use serde::Serialize;
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_taps::Taps;
 use suzatary_taps::opening;
+use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::host::Host;
+use viewtree::replica::Store;
+use viewtree::state::Said;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, refused};
+
+/// Where a tap of this device stands while it is not over.
+#[derive(Debug, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum TapStanding {
+    /// Undo can still take it back.
+    Kept,
+    Sending,
+    /// The box holds it and has not said what came of it.
+    Taken,
+    Refused {
+        why: String,
+    },
+}
+
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct OwnTap {
+    name: String,
+    standing: TapStanding,
+}
 
 #[wasm_bindgen]
 pub struct InboxThread {
@@ -68,6 +93,42 @@ impl InboxThread {
     /// Counts the changes of what a reading reads.
     pub fn version(&self) -> u32 {
         self.version
+    }
+
+    /// Each tap of this device that is not over, as `OwnTap`s. A refusal is over once its card takes no tap or holds
+    /// another.
+    pub fn taps(&self) -> Result<String, JsError> {
+        let fold = self.fold()?;
+        let store = self.host.model().store().map_err(refused)?;
+        let mut taps = Vec::new();
+        for own in store.own().map_err(refused)? {
+            let Some(card) = fold.get(&own.event.proposal) else {
+                continue;
+            };
+            let standing = match own.standing.others.get(SERVER) {
+                Some(Said::Waits) => TapStanding::Kept,
+                Some(Said::NotYet) | None => TapStanding::Sending,
+                Some(Said::Has)
+                    if card
+                        .taps
+                        .iter()
+                        .any(|tap| tap.name.to_string() == own.key.0) =>
+                {
+                    TapStanding::Taken
+                }
+                Some(Said::Refused { words })
+                    if card.reading.performs() && card.taps.is_empty() =>
+                {
+                    TapStanding::Refused { why: words.clone() }
+                }
+                Some(Said::Has | Said::Refused { .. }) => continue,
+            };
+            taps.push(OwnTap {
+                name: own.key.0,
+                standing,
+            });
+        }
+        json(&taps)
     }
 }
 

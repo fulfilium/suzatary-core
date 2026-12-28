@@ -748,9 +748,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 0,
             "outcome": "",
             "over": [
@@ -915,9 +912,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 0,
             "outcome": "",
             "over": [
@@ -994,9 +988,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 1,
             "outcome": "counsel@example.test",
             "over": [
@@ -1073,9 +1064,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 2,
             "outcome": "1 change",
             "over": [
@@ -1160,9 +1148,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 3,
             "outcome": "auth: 535 5.7.8 Authentication failed",
             "over": [
@@ -1239,9 +1224,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 4,
             "outcome": "the message was handed over and no answer came: reset",
             "over": [
@@ -1318,9 +1300,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 5,
             "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
             "over": [
@@ -1397,9 +1376,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 6,
             "outcome": "the grant is stored",
             "over": [
@@ -1476,9 +1452,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 7,
             "outcome": "wrong person",
             "over": [
@@ -1555,9 +1528,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 8,
             "outcome": "the message was handed over and no answer came: reset",
             "over": [
@@ -1765,9 +1735,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 0,
             "outcome": "",
             "over": [
@@ -1844,9 +1811,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 1,
             "outcome": "counsel@example.test",
             "over": [
@@ -1923,9 +1887,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 2,
             "outcome": "1 change",
             "over": [
@@ -2010,9 +1971,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 3,
             "outcome": "auth: 535 5.7.8 Authentication failed",
             "over": [
@@ -2089,9 +2047,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 4,
             "outcome": "the message was handed over and no answer came: reset",
             "over": [
@@ -2168,9 +2123,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 5,
             "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
             "over": [
@@ -2247,9 +2199,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 6,
             "outcome": "the grant is stored",
             "over": [
@@ -2326,9 +2275,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 7,
             "outcome": "wrong person",
             "over": [
@@ -2405,9 +2351,6 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
             "index": 8,
             "outcome": "the message was handed over and no answer came: reset",
             "over": [
@@ -2562,9 +2505,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 0,
                     "outcome": "",
                     "over": [
@@ -2644,9 +2584,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 1,
                     "outcome": "counsel@example.test",
                     "over": [
@@ -2726,9 +2663,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 2,
                     "outcome": "1 change",
                     "over": [
@@ -2816,9 +2750,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 3,
                     "outcome": "auth: 535 5.7.8 Authentication failed",
                     "over": [
@@ -2898,9 +2829,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 4,
                     "outcome": "the message was handed over and no answer came: reset",
                     "over": [
@@ -2980,9 +2908,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 5,
                     "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
                     "over": [
@@ -3062,9 +2987,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 6,
                     "outcome": "the grant is stored",
                     "over": [
@@ -3144,9 +3066,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 7,
                     "outcome": "wrong person",
                     "over": [
@@ -3226,9 +3145,6 @@
                       "uncertain": "It may have been sent. Check Sent; it is never sent again."
                     },
                     "coding": null,
-                    "decided": {
-                      "kind": "undecided"
-                    },
                     "index": 8,
                     "outcome": "the message was handed over and no answer came: reset",
                     "over": [
@@ -3490,9 +3406,6 @@
                 "uncertain": ""
               },
               "coding": null,
-              "decided": {
-                "kind": "undecided"
-              },
               "index": 0,
               "outcome": "",
               "over": [

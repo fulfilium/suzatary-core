@@ -1,37 +1,17 @@
 //! What a page draws of its own tap before the box has heard it ([`Taps`]).
 
-use std::collections::BTreeMap;
-
-use prodrome_data::change::mk_change;
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
-use prodrome_data::genesis::{Genesis, mk_genesis};
-use prodrome_data::literal::Datetime;
+use prodrome_data::event::{Envelope, Hash, seal_hash};
 use proptest::prelude::*;
 use proptest::sample::subsequence;
-use prosopon_store::office::{Office, Record};
-use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
-use prosopon_store::run::Run;
-use suzatary_connect::cast::keys;
 use suzatary_inbox::drawn::{a_response, asked};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox::{Asked, ProposalId};
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
+use suzatary_taps::drawn::{at, change, office};
 use suzatary_taps::{Tap, Taps};
 use viewtree::state::Part;
-
-fn at(second: u32) -> Datetime {
-    Datetime::new(2026, 12, 1, 9, 0, second, 0).expect("an instant")
-}
-
-fn actor(name: &str) -> Actor {
-    Actor::new(name).expect("an actor")
-}
-
-fn genesis() -> Genesis {
-    mk_genesis("inbox", &"0".repeat(32)).expect("a genesis")
-}
 
 /// An email, and the restoring of a withdrawn card, which sends nothing.
 fn cards() -> [(ProposalId, Asked); 2] {
@@ -42,54 +22,6 @@ fn cards() -> [(ProposalId, Asked); 2] {
         ..asked()
     };
     [asked(), restores].map(|asked| (ProposalId::of(&asked, at(0)), asked))
-}
-
-fn change(
-    deps: Vec<Hash>,
-    by: &str,
-    card: &ProposalId,
-    second: u32,
-    said: Said,
-) -> Envelope<InboxEvent> {
-    let begun = seal_hash(&Envelope::<InboxEvent>::Genesis(genesis()));
-    let event = InboxEvent {
-        proposal: card.clone(),
-        at: at(second),
-        actor: actor(by),
-        said,
-    };
-    Envelope::Change(mk_change(begun, deps, event).expect("a change"))
-}
-
-/// The box's Inbox with `written` in it, each signed by the root key, and the phone's key known.
-fn office(written: Vec<Envelope<InboxEvent>>) -> Office<Taps, Signed> {
-    let root = keys::root();
-    let known = [
-        (actor("assistant"), root.clone()),
-        (actor("device0"), root.clone()),
-        (actor("device0"), keys::secret(keys::PHONE).public()),
-    ];
-    let objects = [added(&genesis(), &known), written].concat();
-    let record = Record {
-        prints: signed_by(&keys::secret(keys::ROOT), objects)
-            .iter()
-            .map(canonical_envelope)
-            .collect(),
-        refused: BTreeMap::new(),
-    };
-    let writer = Writer {
-        run: Run::from([7; 32]),
-        actor: actor("assistant"),
-        key: Keys {
-            key: keys::secret(keys::ROOT),
-            root: root.clone(),
-            roots: [root.clone()].into(),
-        },
-        epoch: 0,
-    };
-    let mut office = Office::open(&InboxVocabulary, writer, "inbox", []).expect("the store opens");
-    office.restore(&record).expect("the store goes on");
-    office
 }
 
 fn asking() -> [(ProposalId, Envelope<InboxEvent>); 2] {

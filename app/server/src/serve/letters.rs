@@ -29,8 +29,7 @@ use suzatary_store::store::{Doc, Graph, Reads as _, StoreError};
 use suzatary_stores::asks;
 use suzatary_stores::stores::Kind;
 use suzatary_taps::Taps;
-use suzatary_taps::opening::TAPS;
-use viewtree::replica::{Holds, Needs};
+use viewtree::replica::Needs;
 
 use super::body::Body;
 use super::call::Call;
@@ -111,12 +110,8 @@ pub(crate) fn exchange(call: &Call<Poster, (), Sent>) -> Result<Json<Stored>, Re
 
 /// `GET /api/stores/inbox/letters`: all that the box tells a page that has nothing yet.
 pub(crate) fn opening(call: &Call<Reader, (), ()>) -> Result<Json<Stored>, Refusal> {
-    let needs = Needs {
-        readings: vec![TAPS.to_owned()],
-        holds: Holds::Everything,
-    };
     tell(&call.chain, &call.state, &Record::default(), |office| {
-        office.frame(&needs)
+        office.frame(&Needs::everything())
     })
 }
 
@@ -226,9 +221,7 @@ impl Mirror {
             prints: covers,
             refused: BTreeMap::new(),
         };
-        let office = Office::over(&InboxVocabulary, writer, genesis, &record)
-            .map_err(broken)?
-            .reading::<Taps>(TAPS);
+        let office = Office::over(&InboxVocabulary, writer, genesis, &record).map_err(broken)?;
         Ok(Self {
             genesis: genesis.clone(),
             office,
@@ -272,7 +265,7 @@ impl Mirror {
         let proven: BTreeSet<(Hash, &PublicKey)> = new
             .iter()
             .filter_map(|(_, object)| match object {
-                Envelope::Signed(signed) => Some((signed.object, &signed.key)),
+                Envelope::Signed(proof) => Some((proof.object, &proof.key)),
                 Envelope::Sealed { .. }
                 | Envelope::Woven { .. }
                 | Envelope::Genesis(_)

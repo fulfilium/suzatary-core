@@ -13,7 +13,7 @@ use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxVocabulary;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_taps::{Asks, Stand, Tap, Taps};
-use viewtree::replica::{Holds, Needs, Over, Store as _};
+use viewtree::replica::{Needs, Over, Store as _};
 use viewtree::state::Said;
 
 use crate::common;
@@ -39,7 +39,7 @@ fn filed(tag: &str) -> Live {
             r#"{"say": "Proposed."}"#,
         ]))
         .start();
-    common::exchange(&live.base, "The deed", "write to counsel");
+    let _asked = common::exchange(&live.base, "The deed", "write to counsel");
     live
 }
 
@@ -69,7 +69,7 @@ fn letter(page: &Page) -> Value {
     };
     serde_json::json!({
         "letter": posted,
-        "needs": Needs { readings: vec!["taps".to_owned()], holds: Holds::Everything },
+        "needs": Needs::everything(),
     })
 }
 

@@ -177,6 +177,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
                 "/api/objects"
                 | "/api/{chain}/objects"
                 | "/api/stores/{store}/objects"
+                | "/api/stores/inbox/letters"
                 | "/api/client-errors",
             ) => "-",
             (_, "/api/devices/ask") => "possession",

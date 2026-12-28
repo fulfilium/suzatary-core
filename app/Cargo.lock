@@ -5264,6 +5264,7 @@ dependencies = [
  "prodrome-todo",
  "proptest",
  "prosopon",
+ "prosopon-store",
  "qrcode",
  "serde",
  "serde_json",
@@ -5282,6 +5283,7 @@ dependencies = [
  "suzatary-plan",
  "suzatary-record",
  "suzatary-release",
+ "suzatary-taps",
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
@@ -5677,9 +5679,10 @@ dependencies = [
  "proptest",
  "prosopon",
  "prosopon-store",
- "serde",
+ "serde_json",
  "suzatary-connect",
  "suzatary-inbox",
+ "suzatary-taps",
  "viewtree",
 ]
 

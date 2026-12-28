@@ -3,7 +3,6 @@
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
-use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
 use suzatary_api::wire;
@@ -65,7 +64,7 @@ pub enum Hold {
     Device,
     Asks,
     Rows(Watched),
-    Card(card::Key),
+    Card(card::Held),
 }
 
 viewtree::kinded!(Hold: Overview, Device, Asks, Rows, Card);
@@ -296,11 +295,11 @@ pub struct Model {
     cards: Cards,
     pairing: Pairing,
     renewal: Pressing,
-    /// Each open grant's link, as a line drew the two together: kept until the grant's yes is
-    /// taken, since the overview the box answers once the grant is performed names it no more.
+    /// Each open grant's link, as a line drew the two together: kept until the person says yes to
+    /// the grant, since the overview the box answers once the grant is performed names it no more.
     beside: BTreeMap<card::Key, card::Key>,
-    /// Each grant whose yes was taken, with its link: the link is sent again once the rows say
-    /// the grant is performed, since a taken yes is a tap the box may not have performed yet.
+    /// Each grant the person said yes to, with its link: the link is sent again once the rows say
+    /// the grant is performed.
     following: BTreeMap<card::Key, card::Key>,
     /// The cards whose typed value the tab keeps, so that the grant a refused link waits for can
     /// send it again: each until its card asks no more.
@@ -459,10 +458,8 @@ impl Program for Settings {
                             }
                             effects
                         }
-                        Hold::Card(key) => {
-                            if let Reading::Val { v } = read::<Opaque>(reading) {
-                                m.cards.held(key, &v.0);
-                            }
+                        Hold::Card(held) => {
+                            m.cards.held(held, reading);
                             Vec::new()
                         }
                     }
@@ -532,8 +529,8 @@ impl Program for Settings {
             Msg::Retry,
         );
         let body = match &m.overview.reading {
-            Reading::Val { v } => vec![shown(m, v)],
-            Reading::Loading | Reading::Error { .. } => Vec::new(),
+            Reading::Val { v } => vec![shown(m, v), m.cards.shared().foot()],
+            Reading::Loading | Reading::Error { .. } => vec![m.cards.shared().foot()],
         };
         chrome::page(c, status, body)
     }
@@ -646,19 +643,17 @@ fn card_acted(m: &mut Model, key: &card::Key, ev: card::Ev) -> Vec<Effect> {
     let outs = m.cards.update(key, &row, ev, value);
     m.kept
         .extend(outs.iter().filter_map(card::Out::kept).cloned());
+    granted(m, key);
     out(outs)
 }
 
 /// A refusal is said in its words, a conversation begun is gone to, and the overview is asked
 /// again after the acts that move it. An ask to trust this device that got no answer is left
 /// standing to be asked again; one the box took waits for the chain to say the key is trusted.
-/// A tap's answer, then a fresh look at the line's health: the box checks a stored link inside the tap.
 fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Effect> {
-    grant_taken(m, &asking, &answer);
     let readings = &m.rows;
     let mut effects = out(m.cards.asked(asking, answer, |k| readings.card(k)));
     effects.extend(followed(m));
-    effects.push(again());
     effects
 }
 
@@ -854,15 +849,10 @@ fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a Propos
     open(Kind::Link).zip(open(Kind::Grant))
 }
 
-fn grant_taken(m: &mut Model, asking: &card::Asking, a: &Answer) {
-    let card::Asking::Act { key, then, .. } = asking else {
-        return;
-    };
-    if !then.yes || !card::taken(a) {
-        return;
-    }
-    // The grant may be settled by the time its answer is read; its card is read whatever its state.
-    if m.rows.card(key).is_some_and(|r| kind(r) == Kind::Grant)
+/// Remembers the link of a grant that the person said yes to, whose line may name it no more once the grant is performed.
+fn granted(m: &mut Model, key: &card::Key) {
+    if m.cards.tapped().any(|tapped| tapped == key)
+        && m.rows.card(key).is_some_and(|r| kind(r) == Kind::Grant)
         && let Some(link) = m.beside.remove(key)
     {
         m.following.insert(key.clone(), link);
@@ -882,12 +872,19 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
         })
         .cloned()
         .collect();
+    let Model {
+        following,
+        rows,
+        kept,
+        cards,
+        ..
+    } = m;
     done.into_iter()
-        .filter_map(|grant| m.following.remove(&grant))
-        .filter_map(|link| match m.rows.card(&link) {
+        .filter_map(|grant| following.remove(&grant))
+        .filter_map(|link| match rows.card(&link) {
             Some(asked) if kind(asked) == Kind::Link && asked.state.asks() => {
-                m.kept.remove(&link);
-                Some(Cards::resend(&link, asked))
+                kept.remove(&link);
+                Some(cards.resend(&link, asked))
             }
             Some(_) | None => None,
         })
@@ -1480,4 +1477,22 @@ fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
         (!d.left_out.is_empty()).then(|| ("leftout", left_out(&d.left_out))),
     ];
     view! { Section "settingsdevice" => head.into_iter().flatten().chain(acts).map(|(k, n)| (k.to_owned(), n)) }
+}
+
+impl crate::shared::Shares for Settings {
+    fn shared(m: &mut Model) -> &mut crate::shared::Shared {
+        m.cards.shared_mut()
+    }
+
+    fn unheard(m: &Model) -> &crate::shared::Shared {
+        m.cards.shared()
+    }
+
+    /// The box's answer to a tap asks the overview again, since a tap moves the health of its line.
+    fn heard(m: &mut Model, spoken: crate::shared::Heard) -> Vec<Effect> {
+        let was = m.cards.shared().answered();
+        m.cards.shared_mut().heard(spoken);
+        let answered = m.cards.shared().answered() > was;
+        answered.then(again).into_iter().collect()
+    }
 }

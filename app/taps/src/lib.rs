@@ -7,19 +7,22 @@
 
 use std::collections::BTreeMap;
 
-use prodrome_data::event::{Actor, canonical};
+use prodrome_data::event::{Actor, Hash, canonical};
 use prodrome_data::literal::Datetime;
-use prodrome_json::FromJson;
 use prosopon_store::objects::History;
 use prosopon_store::proof::Signed;
 use prosopon_store::shelf::{Folded, Recorded};
-use serde::Serialize;
 use suzatary_inbox::secretary::inbox::{Fold, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use viewtree::state::{Part, Writers};
 
 pub mod opening;
+
+// An Inbox with cards in it, for the laws of the pages: test support.
+#[cfg(feature = "nothing")]
+#[path = "../tests/support/drawn.rs"]
+pub mod drawn;
 
 /// The owner's answer to one card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +32,7 @@ pub struct Tap {
 }
 
 /// Whether a card asks for a tap.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asks {
     /// It asks, and no tap on it waits for the box.
     Open,
@@ -40,17 +43,34 @@ pub enum Asks {
 }
 
 /// How a card stands in the writes that a device holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stand {
-    /// The box's newest writes on the card. A drawing of the card is of now when it names the same.
+    /// The box's newest writes on the card. A drawing of the card names them as they were then.
     pub said: Vec<String>,
+    /// The box's older writes on the card.
+    pub under: Vec<String>,
     pub asks: Asks,
 }
 
 impl Stand {
+    /// Whether the holder has everything that a drawing of the card was made from: `over` names the box's newest writes in it.
+    #[must_use]
+    pub fn holds(&self, over: &[String]) -> bool {
+        over.iter()
+            .all(|name| self.said.contains(name) || self.under.contains(name))
+    }
+
+    /// Whether a drawing made from `over` is of now.
+    #[must_use]
+    pub fn drew(&self, over: &[String]) -> bool {
+        self.said.len() == over.len() && over.iter().all(|name| self.said.contains(name))
+    }
+
     fn of(object: &Object) -> Self {
+        let names = |hashes: &[Hash]| hashes.iter().map(ToString::to_string).collect();
         Self {
-            said: object.said.iter().map(ToString::to_string).collect(),
+            said: names(&object.said),
+            under: names(&object.under),
             asks: if !object.reading.performs() {
                 Asks::Closed
             } else if object.taps.is_empty() {

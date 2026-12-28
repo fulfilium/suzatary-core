@@ -20,7 +20,6 @@ import data from "../algebra/data"
 import lo from "../algebra/lo"
 import replicasync from "../prodrome/replicasync"
 import d from "../wire/decoder"
-import type storeset from "./storeset"
 import type once from "../algebra/once"
 
 export namespace decisions {
@@ -34,13 +33,15 @@ export namespace decisions {
 
   export const DB = DECISIONS_DB
   export const STORE = "decisions"
+  // The answers to cards that an older build kept here, until the mover takes them into the Inbox's own store.
+  export const ANSWERS = "answers"
   // The store a decision is for: what its row is kept under.
-  export type Lone = { readonly type: "Inbox" } | { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" } | { readonly type: "Lines" }
+  export type Lone = { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" } | { readonly type: "Lines" }
   export type Place = Lone | { readonly type: "Chain"; readonly chain: string }
-  export const Place = d.sum<Place, "type">("type", { Inbox: {}, Asks: {}, Topics: {}, TopicAliases: {}, Lines: {}, Chain: { chain: d.str } })
-  export const NAME: { readonly [T in Lone["type"]]: stores.Written } = { Inbox: "inbox", Asks: "asks", Topics: "topics", TopicAliases: "topic-aliases", Lines: "lines" }
+  export const Place = d.sum<Place, "type">("type", { Asks: {}, Topics: {}, TopicAliases: {}, Lines: {}, Chain: { chain: d.str } })
+  export const NAME: { readonly [T in Lone["type"]]: stores.Written } = { Asks: "asks", Topics: "topics", TopicAliases: "topic-aliases", Lines: "lines" }
 
-  // What a person chose, as the core's `decide` reads it. A card's answer has its own door, `answer`.
+  // What a person chose, as the core's `decide` reads it.
   export type Chosen =
     | { readonly type: "Ask"; readonly ask: acts.Boxed }
     | { readonly type: "Topic"; readonly write: TopicWrite }
@@ -63,12 +64,14 @@ export namespace decisions {
 
   // Version 2 gave each row a hold, and a row kept before it was kept free. Version 3 gave each row its serial, its store
   // as a sum and the names of what it was spelled as: the rows kept before it are of different cards and asks, so any order
-  // of them is right, and as they name no object each is spelled once more.
+  // of them is right, and as they name no object each is spelled once more. Version 4 keeps the answers to cards apart:
+  // this journal spells none.
   export const DATABASE: idb.Db = {
     name: DB,
-    version: 3,
+    version: 4,
     store: STORE,
     upgrade: (s, tx, from) => {
+      const answers = s.createObjectStore(ANSWERS)
       if (from === 0) return void s.createObjectStore(STORE)
       const rows = tx.objectStore(STORE)
       const cursor = rows.openCursor()
@@ -77,7 +80,11 @@ export namespace decisions {
         const at = cursor.result
         if (at === null) return
         serial += 1
-        rows.put({ hold: { type: "Free" }, ...at.value, store: { type: at.value.store === "asks" ? "Asks" : "Inbox" }, serial, spelled: [] }, at.key)
+        const row = from === 3 ? at.value : { hold: { type: "Free" }, ...at.value, store: { type: at.value.store === "asks" ? "Asks" : "Inbox" }, serial, spelled: [] }
+        if (row.store.type === "Inbox") {
+          answers.put(row, at.key)
+          at.delete()
+        } else at.update(row)
         at.continue()
       }
     },
@@ -89,9 +96,6 @@ export namespace decisions {
   })
   const Seen = d.arr(spoken.Seen)
   const Reading = journal.reading(Why)
-
-  // The exchange key a value tap draws for its seal.
-  const ENTROPY = 32
 
   type Alone<R> = Exclude<journal.Turn<R>, { readonly type: "Absent" }>
 
@@ -129,8 +133,6 @@ export namespace decisions {
     readonly whole?: (names: readonly string[]) => Promise<void>
     // Where the box already holds what the decision says, though no object of this replica spells its event.
     readonly waits?: (decision: string) => boolean
-    // Where the card an answer is to no longer asks, or is gone: the box's refusal of it is of no use to the card. Throws where the store does not read.
-    readonly ended?: (decision: string) => boolean
   }
 
   // What a store's reading lacks: fetched before the store's turn, and a plan or an append that finds some still lacking
@@ -176,10 +178,7 @@ export namespace decisions {
     first === undefined ? { type: "Unspelled" } : { type: "Spelled", names: [first, ...rest] }
 
   export type T = {
-    // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
-    // Answers the kept row's id; null where the card already stands answered.
-    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
-    // What a person chose, kept the same way.
+    // What a person chose, kept before any store is read; throws, nothing kept, in the words of why not.
     readonly decide: (chosen: Chosen, at: string, actor: string, holdMs: number) => Promise<{ readonly place: Place; readonly id: string }>
     // The first settling of a form's row `id`, awaited: throws the core's words, the row let go, where the core would not
     // spell it, so the form keeps what was typed. Whatever else fails, the row is kept and the form is done: words the form
@@ -187,18 +186,15 @@ export namespace decisions {
     // Answers where the row stands then (`Formed`).
     readonly formed: (place: Place, id: string) => Promise<Formed>
     // Each kept decision for `place` that no object spells, spelled; how many were, and how many could not be made. Rows
-    // the box took are let go; one the box refused stays, with the box's words, until the card is answered again.
+    // the box took or refused are let go.
     readonly settle: (place: Place) => Promise<journal.Settled>
     // The decisions that an object of `names` spells let go, as a person lets those objects go; asked in the store's turn.
     readonly forgo: (place: Place, names: readonly string[]) => Promise<void>
     // How many decisions stand in each place now, and the oldest that could not be made.
     readonly counts: () => Promise<Holding>
     readonly unmade: () => Promise<readonly UnmadeEntry[]>
-    // Where each card this device holds a decision on stands, by proposal: what the cards draw from.
-    readonly standings: () => Promise<{ readonly [proposal: string]: journal.Standing<Why> }>
-    // The decisions the device holds and has not sent let go: the answer to the card `proposal`, or the row `id` the mark names.
-    // A decision some object spells is the box's to take, and no one lets it go.
-    readonly letGo: (proposal: string) => Promise<void>
+    // The decision of the row `id`, held and not sent, let go. A decision some object spells is the box's to take, and no
+    // one lets it go.
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
@@ -217,17 +213,10 @@ export namespace decisions {
   }
 
   // What a decision of each store is called where the device did not keep it, and what does it again.
-  const ANSWER = { what: "answer", again: "Tap" }
   const CHANGE = { what: "change", again: "Save it" }
   const KEEPS: { readonly [T in Place["type"]]: { readonly what: string; readonly again: string } } =
-    { Inbox: ANSWER, Asks: ANSWER, Topics: CHANGE, TopicAliases: CHANGE, Chain: CHANGE, Lines: { what: "line", again: "Send it" } }
+    { Asks: { what: "answer", again: "Tap" }, Topics: CHANGE, TopicAliases: CHANGE, Chain: CHANGE, Lines: { what: "line", again: "Send it" } }
 
-  const Answered = d.json(d.obj<{ proposal: string }>({ proposal: d.str }))
-  const answered = (decision: string): string | null => {
-    const read = Answered(decision)
-    return read.type === "Val" ? read.v.proposal : null
-  }
-  export const chose = (decision: string): string => d.orThrow("a kept decision", decision, d.obj<{ type: string }>({ type: d.str })).type
 
   export const of = (core: Core, places: (at: Place) => Lends, now: () => number): T => {
     const j = journal.of<Place, Why>(DATABASE, Place, Why, now)
@@ -265,20 +254,11 @@ export namespace decisions {
       }
     }
 
-    // Only a card has a place for the box's words: a refused answer keeps its row while its card asks, and any other refused row
-    // goes at once.
-    const cardEnded = (e: journal.Entry<Place, Why>): boolean => {
-      try {
-        return places(e.store).ended?.(e.decision) === true
-      } catch {
-        return false
-      }
-    }
-
+    // No place draws the box's words about a refused row, so it goes at once.
     const reading = (e: journal.Entry<Place, Why>, seen: readonly WriteSeen[]): journal.Reading<Why> => {
       const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen), JSON.stringify(e.hold), now())))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
-      return read.v.standing.type === "Refused" && (e.store.type !== "Inbox" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
+      return read.v.standing.type === "Refused" ? { ...read.v, settling: "Drop" } : read.v
     }
 
     // What to append for `e`.
@@ -436,25 +416,7 @@ export namespace decisions {
     }
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
-    // Whether the card `proposal` may be answered: one answered stands as it was answered, in this tab or another of the same
-    // browser, and an answer the box refused goes for the new one.
-    const unanswered = async (proposal: string): Promise<boolean> => {
-      const before = (await j.rows({ type: "Inbox" })).filter(e => answered(e.decision) === proposal)
-      const refused = before.filter(e => standingOf(e).type === "Refused")
-      if (refused.length < before.length) return false
-      for (const e of refused) await drop(e.id)
-      return true
-    }
-
     return {
-      answer: async (proposal, tap, at, actor, holdMs) => {
-        if (!(await unanswered(proposal))) return null
-        const decision =
-          tap.type === "Vouch"
-            ? core.decide(JSON.stringify({ ...tap, proposal }), at, actor)
-            : core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY)))
-        return kept({ type: "Inbox" }, decision, holdOf(holdMs))
-      },
       decide: async (chosen, at, actor, holdMs) => {
         const place = placeOf(chosen)
         const decision = core.decide(JSON.stringify(chosen), at, actor)
@@ -484,17 +446,6 @@ export namespace decisions {
       forgo: async (place, names) => {
         const gone = new Set(names)
         for (const e of await j.rows(place)) if (e.spelled.some(s => gone.has(s.name))) await drop(e.id)
-      },
-      standings: async () => {
-        const own: { [proposal: string]: journal.Standing<Why> } = {}
-        for (const e of await j.rows({ type: "Inbox" })) {
-          const proposal = answered(e.decision)
-          if (proposal !== null) own[proposal] = standingOf(e)
-        }
-        return own
-      },
-      letGo: async proposal => {
-        for (const e of await j.rows({ type: "Inbox" })) if (answered(e.decision) === proposal) await letGo(e)
       },
       letGoRow: async id => {
         for (const e of await j.all()) if (e.id === id) await letGo(e)

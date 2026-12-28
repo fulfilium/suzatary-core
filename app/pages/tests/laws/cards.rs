@@ -42,11 +42,37 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
                 ),
             };
             json!({"index": index, "act": act, "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-10-05T04:00:00",
-                "proposal": "p0", "over": ["o0"], "decided": {"kind": "undecided"}, "state": state, "outcome": "", "tries": 0, "turn": 1, "coding": null, "announced": null, "revises": null,
+                "proposal": "p0", "over": suzatary_taps::drawn::over("p0"), "state": state, "outcome": "", "tries": 0, "turn": 1, "coding": null, "announced": null, "revises": null,
                 "card": {"title": "A card", "by": by, "sentence": "Do it.", "fields": [{"label": "To", "value": "ada@example.test"}],
                     "body": "", "rows": [], "files": [], "problem": problem, "answers": [answer], "uncertain": "Check Sent.", "failed": "Not sent",
                     "readonly": "You may read this.", "link": link, "reaches": reaches}})
         })
+}
+
+/// The Inbox of a page of a person who writes, where the box asked `cards`.
+pub(crate) fn opening(cards: &[&str]) -> Value {
+    suzatary_taps::drawn::opening(cards)
+}
+
+fn asked(proposal: &str) -> suzatary_inbox::secretary::inbox::ProposalId {
+    suzatary_inbox::secretary::inbox::ProposalId::new(proposal).expect("an id")
+}
+
+/// The tap on the card `key` that waits for its value to be sealed.
+pub(crate) fn sealing(key: card::Key, proposal: &str) -> card::Asking {
+    let proposal = asked(proposal);
+    card::Asking::Sealed { key, proposal }
+}
+
+/// The tap on the card `key` that waits for its instant.
+pub(crate) fn moment(key: card::Key, proposal: &str) -> card::Asking {
+    let proposal = asked(proposal);
+    card::Asking::Moment { key, proposal }
+}
+
+/// A value sealed for its card.
+pub(crate) fn a_sealed_value() -> Value {
+    json!({"type": "Value", "sealed": "00".repeat(100)})
 }
 
 pub(crate) fn proposals() -> impl Strategy<Value = Vec<Value>> {

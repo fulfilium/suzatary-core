@@ -288,6 +288,7 @@ impl Literal for Identity {
     serde::Serialize,
     serde::Deserialize,
     prodrome_data::literal::codec::Literal,
+    prodrome_json::FromJson,
 )]
 #[literal(crate = prodrome_data)]
 #[serde(try_from = "String", into = "String")]
@@ -364,6 +365,8 @@ pub struct Object {
     pub heads: Vec<Hash>,
     /// The names of the box's writes that no later one of them descends from: what a drawing of it shows.
     pub said: Vec<Hash>,
+    /// The names of the box's writes that a later one of them descends from.
+    pub under: Vec<Hash>,
     pub reading: Reading,
     /// The taps of its tap register that no response answers: what the executor performs.
     pub taps: Vec<TapHeld>,
@@ -567,27 +570,35 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
             }),
         }
     });
+    let (said, under) = said(stream);
     Some(Object {
         id: id.clone(),
         at,
         asked,
         responses: stream.iter().filter_map(responded).cloned().collect(),
         heads: prodrome_dag::registers::heads(stream),
-        said: said(stream),
+        said,
+        under,
         reading,
         taps: unanswered_taps(stream, &registers),
         price,
     })
 }
 
-/// The box's writes that no later write of the box descends from.
-fn said(stream: &[Stamp<InboxEvent>]) -> Vec<Hash> {
-    let said: Vec<Stamp<InboxEvent>> = stream
+/// The box's writes that no later write of the box descends from, and the others.
+fn said(stream: &[Stamp<InboxEvent>]) -> (Vec<Hash>, Vec<Hash>) {
+    let all: Vec<Stamp<InboxEvent>> = stream
         .iter()
         .filter(|stamp| !matches!(stamp.event.said, Said::Tapped(_)))
         .cloned()
         .collect();
-    prodrome_dag::registers::heads(&said)
+    let newest = prodrome_dag::registers::heads(&all);
+    let under = all
+        .into_iter()
+        .map(|stamp| stamp.name)
+        .filter(|hash| !newest.contains(hash))
+        .collect();
+    (newest, under)
 }
 
 /// The taps no response descends from: a response written after a tap answers it, one written

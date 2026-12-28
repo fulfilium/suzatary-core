@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 use suzatary_base::conversation_id::DEFAULT;
-use suzatary_base::opaque::Opaque;
 
 use suzatary_api::wire::Frame;
 use suzatary_base::reference::{Reference, mentions};
@@ -85,7 +84,7 @@ pub enum Hold {
     Window,
     /// A streaming block's render, by its sha.
     Block(String),
-    Card(card::Key),
+    Card(card::Held),
     Asks,
     Titles,
     Subject(String),
@@ -748,6 +747,7 @@ impl Program for Conversation {
             },
         )
         .map(Msg::Composer);
+        let foot = m.cards.shared().foot();
         match &m.stands {
             Stands::Panel(about) => {
                 let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
@@ -759,6 +759,7 @@ impl Program for Conversation {
                     ] },
                     card,
                     transcript,
+                    foot,
                     compose,
                 ] }
             }
@@ -776,7 +777,12 @@ impl Program for Conversation {
                     )],
                     shape: Shape::Turns,
                 };
-                chrome::page_headed(chrome, head(m), Status::Quiet, vec![transcript, compose])
+                chrome::page_headed(
+                    chrome,
+                    head(m),
+                    Status::Quiet,
+                    vec![transcript, foot, compose],
+                )
             }
         }
     }
@@ -983,13 +989,11 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             Vec::new()
         }
         Input::Held {
-            ask: Hold::Card(key),
+            ask: Hold::Card(held),
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read::<Opaque>(reading) {
-                m.cards.held(key, &v.0);
-            }
+            m.cards.held(held, reading);
             Vec::new()
         }
         Input::Held {
@@ -2321,6 +2325,21 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         Some(_) | None => {}
     }
     effects
+}
+
+impl crate::shared::Shares for Conversation {
+    fn shared(m: &mut Model) -> &mut crate::shared::Shared {
+        m.cards.shared_mut()
+    }
+
+    fn unheard(m: &Model) -> &crate::shared::Shared {
+        m.cards.shared()
+    }
+
+    fn heard(m: &mut Model, spoken: crate::shared::Heard) -> Vec<Effect> {
+        m.cards.shared_mut().heard(spoken);
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

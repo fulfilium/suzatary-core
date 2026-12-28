@@ -17,12 +17,17 @@ prodrome_data.workspace = true
 prosopon.workspace = true
 prosopon-store.workspace = true
 suzatary-inbox.workspace = true
-serde.workspace = true
+serde_json = { workspace = true, optional = true }
+suzatary-connect = { workspace = true, optional = true }
 viewtree.workspace = true
 
+[features]
+# The Inbox that tests draw.
+nothing = ["dep:serde_json", "dep:suzatary-connect", "suzatary-connect/nothing", "suzatary-inbox/nothing"]
+
 [dev-dependencies]
-suzatary-connect = { workspace = true, features = ["nothing"] }
 suzatary-inbox = { workspace = true, features = ["nothing"] }
+suzatary-taps = { path = ".", features = ["nothing"] }
 proptest.workspace = true
 
 [lints]

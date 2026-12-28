@@ -7,7 +7,6 @@ pub mod secretary {
     pub mod answers;
     pub mod build;
     pub mod coding;
-    pub mod decided;
     pub mod filed;
     pub mod readings;
     pub mod rounds;

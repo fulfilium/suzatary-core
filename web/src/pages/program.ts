@@ -3,9 +3,9 @@
 // listener. The same for each page; nothing here knows a page.
 
 import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
-import type { Nothing } from "../wire/generated/prosopon"
+import type { Given, Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
-import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
+import type { Answer, At, Fetching, Handle, Source as Shared, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import wait from "../wire/wait"
@@ -34,6 +34,7 @@ import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
+import inboxpage from "../stores/inboxpage"
 import chains, { refetchFold, resetChain } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
@@ -179,8 +180,8 @@ export namespace program {
     readonly SheetPage: SheetFlags
   }
   type Page = keyof Args
-  type In = Input<Handle, Handle, Handle> | sources.Stored
-  type Source = Sub | Fetching
+  type In = Input<Handle, Handle, Handle> | sources.Stored | sources.Undone
+  type Source = Sub | Fetching | Shared<readonly Given[]>
   type Out = Effect<Handle>
 
   // The scroll box is the document's, or one the page draws itself, found once drawn; `lane` is the shell's behind the page;
@@ -190,7 +191,7 @@ export namespace program {
 
   // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, the
   // keys it holds, installed again when it is drawn again, and the typed values it sends once more.
-  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null }; readonly typed: typed.T }
+  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null }; readonly typed: typed.T; readonly holds: inboxpage.Lines }
 
   const { answered } = effects
 
@@ -221,10 +222,13 @@ export namespace program {
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
-    Act: (e, at) => {
-      const secret = at.around.typed.sent(e.secret, fieldValue(at))
-      if (secret === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
-      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
+    Act: (e, at) => void settled(acts.keep(e.act).then(text.printed)).then(answered(at, e.ask)),
+    Seal: (e, at) => {
+      const { seal } = e
+      if (seal.type === "Vouch") return void settled(acts.vouch(seal.writes_as, seal.key).then(text.printed)).then(answered(at, e.ask))
+      const typed = at.around.typed.sent(seal.secret, fieldValue(at))
+      if (typed === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
+      return void settled(acts.seal(e.at, typed.value).then(text.printed)).then(answered(at, e.ask))
     },
     ForgetSecret: (e, at) => at.around.typed.forget(e.kept),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
@@ -271,7 +275,8 @@ export namespace program {
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Source, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
-    const { box, lane, keys } = at.around
+    const { box, lane, keys, holds } = at.around
+    if ("holder" in source || source.type === "Undo" || source.type === "Waits") return sources.holders(holds, toast)(ask, source, send, at)
     switch (source.type) {
       // A page of reads asks for a path: the app's own register of it answers, the text as it came. What the box said no to is
       // told as a refusal, with its words, and the page stays reached; only no answer, or a body held while the box is not
@@ -380,7 +385,7 @@ export namespace program {
     const glue = await module()
     return root => {
       const box = around.box ?? page_
-      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null }, typed: typed.create() }
+      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null }, typed: typed.create(), holds: inboxpage.lines() }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
       const painted = (input: In | null, patched: readonly SubPatch<Handle, Source>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Stored" || input.type === "Refused" || input.type === "Unreached" || input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined

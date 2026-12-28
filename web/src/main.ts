@@ -7,6 +7,7 @@ import beacon from "./app/beacon";
 import pushtoken from "./app/pushtoken";
 import portal from "./app/portal";
 import remote from "./stores/remote";
+import inboxpage from "./stores/inboxpage";
 import wipe from "./app/wipe";
 import lease from "./app/lease";
 import kv from "./app/kv";
@@ -48,7 +49,7 @@ import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
 import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
-import type { MePayload } from "./wire/generated/wire";
+import type { MePayload, StoreName } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
@@ -335,6 +336,7 @@ function met(answer: MePayload): void {
   void views.then(viewsGlue => {
     const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
     app.dispatch({ type: "Met", me: who, served: answer.chains, zone: { name: answer.zone } });
+    remote.may(app.actor(app.now()) === null ? "Reads" : "Posts");
     keyed();
   });
 }
@@ -534,7 +536,7 @@ restoreTheme();
 restoreFold();
 void restoreChain().then(() => sync());
 askWhoAndWhere();
-const heardStore = (name: stores.Name): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
+const heardStore = (name: StoreName): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
 let closeStores = storesync.listen(heardStore);
 storesync.watchProgress(syncing.install(byId("syncing")));
 bfcache.across(window, {
@@ -620,6 +622,9 @@ window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefine
 draw(app.now());
 connect();
 installPresence();
-signer.watch(keyed);
+// A box out of reach or a store that will not open is said by the page that asks for its part.
+inboxpage.open().catch(() => {});
+// What is open here signs with the key it opened with.
+signer.watch(builds.acts.reload);
 // The loader brings the app in after the document's own load.
 document.documentElement.dataset["started"] = "app";

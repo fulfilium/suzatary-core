@@ -16,9 +16,6 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 
 use crate::Taps;
 
-/// The name of the reading that answers how each card stands.
-pub const TAPS: &str = "taps";
-
 /// The Inbox as a device holds it.
 pub type Held = Shelf<Taps, Signed, Server>;
 
@@ -41,8 +38,6 @@ struct Seed {
     who: Who,
     /// The box's own key, which says whose the other keys are.
     root: String,
-    /// The wall clock, in ms since 1970, when the program's clock read zero.
-    epoch: u64,
     /// What the box told, or [`kept`].
     store: Stored,
     device: Device,
@@ -75,7 +70,8 @@ impl TryFrom<Seed> for Opening {
                 key,
                 roots: BTreeSet::from([root]),
             },
-            epoch: seed.epoch,
+            // A page says when a tap was made by the wall clock.
+            epoch: 0,
         };
         Shelf::open(&InboxVocabulary, writer, &seed.store, &seed.device).map(Self)
     }
@@ -93,7 +89,7 @@ impl Threaded for Taps {
     type Flags = Opening;
 
     fn readings() -> Readings<Self, Signed> {
-        Readings::default().reading::<Self>(TAPS)
+        Readings::default()
     }
 }
 

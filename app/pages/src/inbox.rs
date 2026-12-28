@@ -5,11 +5,9 @@ use crate::held;
 use crate::pile::{self, Item, Stands};
 use crate::waiting::Standing;
 use prodrome_json::FromJson;
-use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::{ProposalState, UnplacedProposal};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
-use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
@@ -22,10 +20,11 @@ use crate::places::Place;
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
+use crate::shared::{Shared, Shares, Stance};
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone::{self, Today};
 use components::{Disclosure, Fold, Folds};
-use prosopon::{Slot, read, watch};
+use prosopon::{Slot, watch};
 use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
@@ -42,7 +41,7 @@ pub struct Flags {
 #[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
     Rows(Watched),
-    Card(card::Key),
+    Card(card::Held),
     Titles,
     Subject(String),
     Shelf,
@@ -192,15 +191,12 @@ impl Program for Inbox {
                 Input::Held { ask, reading, .. } => match ask {
                     Hold::Rows(w) => {
                         m.readings.held(w, reading);
-                        let mut effects = seen(m);
-                        effects.extend(placed(m));
-                        effects
+                        listed(m)
                     }
-                    Hold::Card(key) => {
-                        if let Reading::Val { v } = read::<Opaque>(reading) {
-                            m.cards.held(key, &v.0);
-                        }
-                        Vec::new()
+                    Hold::Card(held) => {
+                        let opening = matches!(held, card::Held::Opening);
+                        m.cards.held(held, reading);
+                        if opening { listed(m) } else { Vec::new() }
                     }
                     Hold::Titles => {
                         m.known.hear_titles(reading);
@@ -260,7 +256,7 @@ impl Program for Inbox {
         let problems = m.readings.problems();
         let problem = (!problems.is_empty()).then(|| problems.join(" "));
         // Nothing of the list is drawn while a reading is out, so what is drawn first stays where it is.
-        let (state, waiting, status, listed) = match m.readings.reply() {
+        let (state, waiting, status, listed) = match drawn(m) {
             Reply::Asking => (
                 "Asking",
                 String::new(),
@@ -294,8 +290,18 @@ impl Program for Inbox {
         let body = vec![
             slot(problem.map(|p| para("problem", p))),
             view! { Div "proposals" {Data("box") => state} => listed },
+            m.cards.shared().foot(),
         ];
         chrome::page(chrome, status, body)
+    }
+}
+
+/// The rows, once the page also knows which of them are answered.
+fn drawn(m: &Model) -> Reply<'_> {
+    if m.cards.shared().away() {
+        Reply::Asking
+    } else {
+        m.readings.reply()
     }
 }
 
@@ -307,7 +313,7 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
             Row::Card(w, conversation, drawn) => {
                 let card = &drawn.row;
                 let key = card::Key::of(conversation.id, card);
-                match spot(card.state, &m.cards.stance(&key, card)) {
+                match spot(card.state, m.cards.shared().stance(card)) {
                     Spot::Open => open.push(row),
                     Spot::Pile(way) => kept.push(kept_item(w, key, way)),
                 }
@@ -362,8 +368,19 @@ fn row_of<'a>(
     })
 }
 
+/// What the page does once its list is drawn, or drawn with more.
+fn listed(m: &mut Model) -> Vec<Effect> {
+    let mut effects = seen(m);
+    effects.extend(placed(m));
+    effects
+}
+
 fn seen(m: &mut Model) -> Vec<Effect> {
-    let rows = m.readings.rows();
+    let rows = if m.cards.shared().away() {
+        Vec::new()
+    } else {
+        m.readings.rows()
+    };
     let readings = &m.readings;
     let outs = m.cards.settled(|k| readings.card(k));
     let opened = m
@@ -410,7 +427,7 @@ fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
 }
 
 fn placed(m: &mut Model) -> Vec<Effect> {
-    match (&m.opening, m.readings.reply()) {
+    match (&m.opening, drawn(m)) {
         (Opening::None, Reply::Answered(_)) => {
             let restoring = m.restore.drawn();
             restored(m, restoring)
@@ -573,8 +590,7 @@ enum Spot {
 }
 
 /// Decided without the rows, which may still hold an answered card open.
-fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
-    use suzatary_topics::wire::topics::CardStanding as S;
+fn spot(state: ProposalState, stance: Stance<'_>) -> Spot {
     match state {
         ProposalState::Standing
         | ProposalState::Failed
@@ -594,19 +610,13 @@ fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
         | ProposalState::DoneElsewhere => return Spot::Pile(pile::Way::Going),
     }
     let stands = match stance {
-        card::Stance::Journal(S::Held { until }) => Stands::Held { until: *until },
-        card::Stance::Made | card::Stance::Journal(S::Kept {}) => {
-            Stands::Unsettled(held::Standing::Kept {})
+        Stance::Held { since } => Stands::Held {
+            until: card::held_until(since),
+        },
+        Stance::Going => Stands::Unsettled(held::Standing::Sending),
+        Stance::Undecided | Stance::Waits | Stance::Unkept(_) | Stance::Refused(_) => {
+            return Spot::Open;
         }
-        card::Stance::Journal(S::Sending {} | S::Taken {}) => {
-            Stands::Unsettled(held::Standing::Sending)
-        }
-        card::Stance::Journal(S::AwaitingTrust {}) => {
-            Stands::Unsettled(held::Standing::AwaitingTrust)
-        }
-        card::Stance::Undecided
-        | card::Stance::Unkept(_)
-        | card::Stance::Journal(S::Unmade {} | S::Refused { .. }) => return Spot::Open,
     };
     match pile::Placed::of(stands) {
         pile::Placed::Pile(way) => Spot::Pile(way),
@@ -656,4 +666,19 @@ fn settled_section(
         open,
         Msg::Fold(Group::Settled, open.flip()),
     )
+}
+
+impl Shares for Inbox {
+    fn shared(m: &mut Model) -> &mut Shared {
+        m.cards.shared_mut()
+    }
+
+    fn unheard(m: &Model) -> &Shared {
+        m.cards.shared()
+    }
+
+    fn heard(m: &mut Model, spoken: crate::shared::Heard) -> Vec<Effect> {
+        m.cards.shared_mut().heard(spoken);
+        listed(m)
+    }
 }

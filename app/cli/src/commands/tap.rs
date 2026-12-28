@@ -11,7 +11,6 @@ use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash}
 use prodrome_data::literal::Datetime;
 use suzatary_api::wire::{DrawnAnswer, DrawnList};
 use suzatary_base::reference::ProposalRef;
-use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
@@ -91,7 +90,7 @@ pub fn genesis_of(skeleton: &serde_json::Value) -> anyhow::Result<Hash> {
 /// was drawn from, then the signature of `key`.
 ///
 /// # Errors
-/// `card` names no proposal, or a name in its `over` is no hash.
+/// A name in the `over` of `card` is no hash.
 pub fn tapped_objects(
     genesis: Hash,
     card: &ProposalRow,
@@ -108,7 +107,7 @@ pub fn tapped_objects(
         genesis,
         over,
         InboxEvent {
-            proposal: ProposalId::new(&card.proposal).context("a proposal id")?,
+            proposal: card.proposal.clone(),
             at,
             actor,
             said: Said::Tapped(answer),
@@ -174,7 +173,7 @@ pub fn tap(
         }
         DrawnAnswer::Refused { status, message } => bail!("{status} drawing the card: {message}"),
     };
-    let id = ProposalId::new(&row.proposal).context("a proposal id")?;
+    let id = row.proposal.clone();
     let before = responses(&inbox, id.as_str());
     let note = note.to_owned();
     let answer = match given {

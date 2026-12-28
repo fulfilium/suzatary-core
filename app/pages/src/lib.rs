@@ -67,6 +67,7 @@ mod samples;
 pub mod secretary;
 mod serves;
 pub mod settings;
+pub mod shared;
 pub mod sheet;
 pub mod shell;
 pub mod slices;
@@ -165,7 +166,7 @@ impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
 }
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(SettingsPage = settings::Settings);
+viewtree::export_element!(SettingsPage = shared::Sharing<settings::Settings>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(MailPage = mail::Mail);
 #[cfg(target_arch = "wasm32")]
@@ -183,7 +184,7 @@ viewtree::export_element!(BriefingsPage = reading::One<briefings::Briefings>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(BriefingPage = reading::One<briefing::Briefing>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(InboxPage = inbox::Inbox);
+viewtree::export_element!(InboxPage = shared::Sharing<inbox::Inbox>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(TodoPage = todo::Todo);
 #[cfg(target_arch = "wasm32")]
@@ -193,7 +194,7 @@ viewtree::export_element!(TypstPage = typstlist::Typst);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(SecretaryPage = secretary::Secretary);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(ConversationPage = conversation::Conversation);
+viewtree::export_element!(ConversationPage = shared::Sharing<conversation::Conversation>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]
