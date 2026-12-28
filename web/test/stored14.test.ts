@@ -19,7 +19,7 @@ import idb from "../src/app/idb"
 import { REPLICA } from "../src/stores/objects"
 import replicalog from "../src/prodrome/replicalog"
 import questions from "../src/stores/questions"
-import { hex } from "../src/prodrome/hash"
+import { decoded, encoded } from "./rows"
 
 // The clock both engines pulled at: every `at` a frame or a row keeps is this.
 const AT = 1_798_000_000_000
@@ -46,24 +46,6 @@ const box = read<Record<string, string>>("box.json")
 const recorded = read<Record<string, { since: string; heads: string[] }>>("heads.json")
 const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => name !== "inbox" && name !== "lines" && !name.startsWith(CHAIN)))
 const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !path.startsWith("/api/stores/lines/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
-
-const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
-const decoded = (v: unknown): unknown =>
-  Array.isArray(v)
-    ? v.map(decoded)
-    : v !== null && typeof v === "object"
-      ? "$bytes" in v && typeof v.$bytes === "string"
-        ? bytes(v.$bytes)
-        : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decoded(x)]))
-      : v
-const encoded = (v: unknown): unknown =>
-  v instanceof Uint8Array
-    ? { $bytes: hex(v) }
-    : Array.isArray(v)
-      ? v.map(encoded)
-      : v !== null && typeof v === "object"
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encoded(x)]))
-        : v
 
 // The inbox the box serves as an empty store: the recording has no answer for the skeleton, which it never asked.
 const EMPTY_INBOX = JSON.stringify({
