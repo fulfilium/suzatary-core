@@ -258,6 +258,23 @@ fn only_the_owners_device_sends() {
     }
 }
 
+/// The root key's signature beside a device's takes the device's seat from the tap.
+#[test]
+fn a_perform_the_root_key_signed_too_sends_nothing() {
+    let door = Door::new();
+    let tap = door.tap(Card::Sends, perform(), 1);
+    let received = Door::post(
+        &door.held,
+        &[&tap, &Signer::Phone.sign(&tap), &Signer::Root.sign(&tap)],
+    );
+    assert!(received.outcome.taken.is_empty());
+    assert!(
+        refused_with(&received, OPERATOR_MAY_NOT_SEND),
+        "{:?}",
+        why(&received)
+    );
+}
+
 /// A tab writes nothing of the inbox but a tap: not an asking, not a response, and not a tap of
 /// a proposal the box does not hold.
 #[test]
