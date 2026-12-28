@@ -36,6 +36,7 @@ answer changes only the item's line in the pile, at a fixed height.
 | The person answers a card in the Inbox. | The card leaves at the tap, and what comes back is drawn at once. No update line follows, also not when the record of the tap retires. |
 | The person sends their own line to the Secretary. | The line and what comes back for it are drawn at once. No update line follows. |
 | A card the person said yes to ends later, as a sign-in does when the provider calls back. | Its end is drawn at once. |
+| A tap makes a card, and the page reads it after the tapped card's answer. | It is drawn at once. |
 
 | Waiting | Applied |
 |---|---|
@@ -52,6 +53,8 @@ is drawn at once, and any other reading is news, so an outside write that lands 
 held. So that retiring the record of a tap is not news, a card that no longer asks reads the same
 with that record and without it (`secretary::decided::join`). A card the person
 said yes to is also an own act until its try ends, so the reading that ends it is drawn at once.
+A card that such a tap makes, a calendar's Allow or a sign-in's code, names the tapped card among
+its sources, and the reading that draws one more card naming it is drawn at once too.
 
 For the box's readings, an own act's result has come with this: a write is not done with for a page
 while a reading of that page which can carry its result has not come since the box performed it. So

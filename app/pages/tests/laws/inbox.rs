@@ -654,12 +654,14 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
         let act = json!({"kind": "sign_in", "sentence": "Sign in to a model."});
         row(act, 0, state, tries)
     };
-    let code = row(
+    let mut code = row(
         json!({"kind": "sign_in_code", "url": "https://example.test/authorize", "sentence": "Paste the code."}),
         1,
         "standing",
         0,
     );
+    code["proposal"] = "p1".into();
+    code["sources"] = json!(["proposal:s/1", "proposal:s/0"]);
     let cards = |rows: &[Value]| {
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
