@@ -147,10 +147,10 @@ export namespace local {
 
   type Cards = Extract<Local, { type: "Cards" }>
   const cardsKey = (c: Cards): string => JSON.stringify([c.conversation, c.indices])
-  // The box's drawing of the cards, kept until the box moves (this hearer is the box's first): a move of this tab's
+  // The box's drawing of the cards, kept until the box moves (this hearer is its first): a move of this tab's
   // stores alone redraws their taps and asks the box nothing, so a tap kept here shows while the box is out of reach.
   const drawnByBox = once.each<DrawnPayload>()
-  storesync.watchBox(drawnByBox.forget)
+  storesync.watchDrawn(drawnByBox.forget)
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
     const drawn = await drawnByBox.get(cardsKey(c), () => drawnProposals(c.conversation, c.indices))
@@ -321,7 +321,7 @@ export namespace local {
     // Asked again when the box moves, and when this tab's stores move: a tap kept here moves the card.
     Cards: l =>
       reading.againOn(cards(l), heard => {
-        const unhear = [storesync.watch(heard), storesync.watchBox(heard)]
+        const unhear = [storesync.watch(heard), storesync.watchDrawn(heard)]
         return () => unhear.forEach(u => u())
       }),
     Asks: () => asking,

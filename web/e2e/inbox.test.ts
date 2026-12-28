@@ -376,7 +376,7 @@ app.scene("cards of interleaved conversations stay where they were first drawn",
     const tick = () => {
       const page = document.querySelector(".inboxpage");
       const cards = page === null ? [] : [...page.querySelectorAll(".proposals > *")].map((c) => (c.getAttribute("data-conversation") ?? c.className) + "@" + Math.round(c.getBoundingClientRect().top - page.getBoundingClientRect().top));
-      const shown = ${JSON.stringify(ids)}.every((id) => page !== null && page.querySelector('.proposal[data-conversation="' + id + '"]') !== null);
+      const shown = ${JSON.stringify(ids)}.every((id) => page !== null && page.querySelector('.proposal[data-conversation="' + id + '"]') !== null) && page.textContent.includes("e2einterleavedone");
       if (shown && cards.join(" ") !== window.__layouts[window.__layouts.length - 1]) window.__layouts.push(cards.join(" "));
       requestAnimationFrame(tick);
     };
@@ -387,6 +387,33 @@ app.scene("cards of interleaved conversations stay where they were first drawn",
   const layouts = await app.page.evaluate<string[]>(`window.__layouts`);
   await stop();
   assert.equal(layouts.length, 1, `the cards moved after they were drawn:\n${layouts.join("\n")}`);
+});
+
+// A card comes with the price of the todo it serves, so a price changed elsewhere alone draws the cards again. The new
+// order waits behind the line, as any reading that would move what is in view.
+app.scene("a price changed elsewhere moves its card once Show is pressed", async () => {
+  const price = (which: string, percent: string): string =>
+    atTheTerminal(["todo", "update", `e2epriced${which}`, "--percent", percent, "--rationale", "a scene's own price"]);
+  for (const [which, percent] of [["first", "96"], ["second", "98"]] as const) {
+    atTheTerminal(["todo", "add", `e2epriced${which}`, "--body", `Priced ${which}`]);
+    price(which, percent);
+  }
+  const first = await propose(WRITE_BASE, "propose the reply priced first", 0);
+  const second = await propose(WRITE_BASE, "propose the reply priced second", 0);
+  const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
+  const order = `[...document.querySelectorAll(${JSON.stringify(`${card(first)}, ${card(second)}`)})].map((c) => c.dataset.conversation).join(" ")`;
+  const line = `(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`;
+  await openInbox(app.page, WRITE_BASE);
+  await app.page.waitFor(`${order} === "${first} ${second}"`, { timeout: 15000 });
+  // A page nobody has touched yet holds nothing back.
+  await app.page.wheel(300);
+  await app.page.evaluate(`document.querySelector('${card(first)}').scrollIntoView({ block: "center" })`);
+  await app.page.scrollSettled();
+  price("second", "94");
+  await app.page.waitFor(`/^\\d+ updates?/.test(${line})`, { timeout: 20000 });
+  assert.equal(await app.page.evaluate<string>(order), `${first} ${second}`, "the cards stand until Show is pressed");
+  await app.page.click("#toast:not([hidden]) .prosopon-toastact");
+  await app.page.waitFor(`${order} === "${second} ${first}"`, { timeout: 8000 });
 });
 
 // A deploy restarts the box under an open page. What a card's read did not get is asked again when the stream reopens.

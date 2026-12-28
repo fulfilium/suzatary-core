@@ -213,7 +213,7 @@ export namespace storesync {
       case "Unloaded":
         return fx.unloaded(s.why)
       case "Chain":
-        return heardChain(s.chain, s.box) === "Moved" ? boxMoves.tell() : undefined
+        return heardChain(s.chain, s.box) === "Moved" ? chainMoves.tell() : undefined
       case "Heard":
         moved(s.store)
         return s.box === "Moved" ? boxMoves.tell() : undefined
@@ -269,6 +269,12 @@ export namespace storesync {
   // Who hears the box say other heads of a store than it said before.
   const boxMoves = sources.ears()
   export const watchBox = boxMoves.hear
+  // The same of a chain. A card the box draws carries the price of the todo it serves, so it hears both.
+  const chainMoves = sources.ears()
+  export const watchDrawn = (listener: () => void): (() => void) => {
+    const unhear = [watchBox(listener), chainMoves.hear(listener)]
+    return () => unhear.forEach(u => u())
+  }
 
   let moved: (name: stores.Name) => void = () => {}
 
