@@ -82,7 +82,7 @@ pub(crate) fn exchange(call: &Call<Poster, (), Sent>) -> Result<Json<Stored>, Re
     let state = &call.state;
     let chains = state.keeping();
     let root = &call.chain.policy.root;
-    let (taps, relayed) = parted(&call.body);
+    let (taps, relayed) = parted(&call.body, &*state.first.caps.secretary.inbox.graph()?);
     if !taps.is_empty() {
         let writer = routes::Writer {
             actor: &call.guard.0,
@@ -163,22 +163,25 @@ fn tell(
     Ok(Json(answer))
 }
 
-/// The writes of a letter, each with its signature, and what a page only relays or made for its own letters. The box
-/// says who signs for whom, and a snapshot is no answer to a card, so the store on disk never gets those.
-fn parted(sent: &Sent) -> (Vec<String>, Vec<String>) {
+/// The writes of a letter that are new to the disk, each with its signature, and the rest: what the disk has, and what
+/// a page only relays or made for its own letters. The box says who signs for whom, and a snapshot is no answer to a
+/// card, so the store on disk never gets those.
+fn parted(sent: &Sent, disk: &Graph<InboxEvent>) -> (Vec<String>, Vec<String>) {
     let read = |print: &String| parse_envelope::<InboxEvent>(&InboxVocabulary, print);
+    let named = |print: &String| Hash::of_bytes(print.as_bytes());
     let writes: BTreeSet<Hash> = sent
         .prints()
         .iter()
         .filter(|print| read(print).is_ok_and(|object| object.event().is_some()))
-        .map(|print| Hash::of_bytes(print.as_bytes()))
+        .map(named)
+        .filter(|name| disk.dag().get(name).is_none())
         .collect();
     sent.prints()
         .iter()
         .cloned()
         .partition(|print| match read(print) {
             Ok(Envelope::Signed(signed)) => writes.contains(&signed.object),
-            Ok(object) => object.event().is_some(),
+            Ok(_) => writes.contains(&named(print)),
             // The door names what it cannot read.
             Err(_) => true,
         })
