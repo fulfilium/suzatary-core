@@ -19,7 +19,7 @@ fn thing() -> impl Strategy<Value = Value> {
 }
 
 /// A move, a held change, a line to the box and a build, each on its own.
-fn facts() -> impl Strategy<Value = Value> {
+pub fn facts() -> impl Strategy<Value = Value> {
     let back = |by: &str| json!({ "label": "Mail", "to": "#mail", "by": by });
     (
         prop::sample::select(vec!["#life", "#mail"]),

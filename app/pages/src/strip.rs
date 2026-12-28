@@ -25,6 +25,9 @@ use prosopon::{Never, Slot, read, watch};
 
 const QUIET: &str = "Up to date";
 
+/// What the panel says where nothing is elsewhere.
+pub(crate) const NOTHING: &str = "Up to date. This device has everything the box has.";
+
 /// The device's register of the failures it has said.
 const HEARD: &str = "strip.heard";
 
@@ -322,16 +325,13 @@ impl Model {
                 self.asks.remove(&card);
                 self.settle()
             }
-            Way::LetGo { held } => press(Press::LetGo { held }),
-            Way::LetGoWith { copy, .. } => press(Press::LetGoWith { copy }),
             Way::Reset { copy, .. } => {
                 if let Panel::Open { asked, .. } = &mut self.panel {
                     *asked = Some(copy);
                 }
                 Vec::new()
             }
-            Way::Reload => press(Press::Reload),
-            Way::Dismiss => press(Press::Dismiss),
+            Way::LetGo { .. } | Way::LetGoWith { .. } | Way::Reload | Way::Dismiss => outright(way),
         }
     }
 
@@ -351,8 +351,20 @@ fn keep(heard: &Heard) -> Effect {
     })
 }
 
-fn press(press: Press) -> Vec<Effect> {
-    vec![Effect::Other(AppEffect::Strip { press })]
+/// A way the shell takes at once. A link moves by itself, and a card put off or a reset asked once
+/// more is the reader's own.
+pub(crate) fn outright<A>(way: Way) -> Vec<runtime::Effect<A>> {
+    match way {
+        Way::Open { .. } | Way::Later { .. } | Way::Reset { .. } => Vec::new(),
+        Way::LetGo { held } => press(Press::LetGo { held }),
+        Way::LetGoWith { copy, .. } => press(Press::LetGoWith { copy }),
+        Way::Reload => press(Press::Reload),
+        Way::Dismiss => press(Press::Dismiss),
+    }
+}
+
+pub(crate) fn press<A>(press: Press) -> Vec<runtime::Effect<A>> {
+    vec![runtime::Effect::Other(AppEffect::Strip { press })]
 }
 
 /// The sentence of a failure is a status of its own, so its words are not said twice.
@@ -378,8 +390,7 @@ fn announced(was: &Elsewhere, now: &Elsewhere, heard: &Heard) -> Option<Effect> 
     })
 }
 
-/// One thing and its ways out. The strip's panel and Settings draw it alike.
-pub(crate) fn thing<M: Clone + 'static>(t: &Thing, pressed: impl Fn(Way) -> M) -> Node<M> {
+fn thing<M: Clone + 'static>(t: &Thing, pressed: impl Fn(Way) -> M) -> Node<M> {
     let class = if t.kind.failed() {
         "elsewhere failed"
     } else {
@@ -406,7 +417,7 @@ pub(crate) fn thing<M: Clone + 'static>(t: &Thing, pressed: impl Fn(Way) -> M) -
 }
 
 /// A reset loses what the box has not, so it is asked once more in the row's own place.
-pub(crate) fn question<M: Clone + 'static>(drops: Option<usize>, reset: M, keep: M) -> Node<M> {
+fn question<M: Clone + 'static>(drops: Option<usize>, reset: M, keep: M) -> Node<M> {
     let lost = match drops {
         None => "Every change not yet at the box will be lost.".to_owned(),
         Some(0) => "No change will be lost.".to_owned(),
@@ -423,7 +434,7 @@ pub(crate) fn question<M: Clone + 'static>(drops: Option<usize>, reset: M, keep:
 }
 
 /// The question a thing's row shows in its place, where its reset was pressed.
-pub(crate) fn asked_of(t: &Thing, asked: Option<&str>) -> Option<(String, Option<usize>)> {
+fn asked_of(t: &Thing, asked: Option<&str>) -> Option<(String, Option<usize>)> {
     t.ways.iter().find_map(|way| match way {
         Way::Reset { copy, drops } if Some(copy.as_str()) == asked => Some((copy.clone(), *drops)),
         Way::Reset { .. }
@@ -436,16 +447,28 @@ pub(crate) fn asked_of(t: &Thing, asked: Option<&str>) -> Option<(String, Option
     })
 }
 
+/// A thing that stands with its ways out, or the question its reset asks. The panel and Settings
+/// draw it alike.
+pub(crate) fn standing<M: Clone + 'static>(
+    t: &Thing,
+    asked: Option<&str>,
+    pressed: impl Fn(Way) -> M,
+    reset: impl FnOnce(String) -> M,
+    keep: M,
+) -> Node<M> {
+    match asked_of(t, asked) {
+        Some((copy, drops)) => question(drops, reset(copy), keep),
+        None => thing(t, pressed),
+    }
+}
+
 fn drawn(row: &Row, asked: Option<&str>) -> Node<Msg> {
     match row {
         Row::Settled(t) => view! { Div "elsewhere settled" [
             view! { Div "elsewherewords" [t.words.clone()] },
             view! { Div "elsewhereend" [t.kind.ended()] },
         ] },
-        Row::Stands(t) => match asked_of(t, asked) {
-            Some((copy, drops)) => question(drops, Msg::Reset(copy), Msg::Keep),
-            None => thing(t, Msg::Pressed),
-        },
+        Row::Stands(t) => standing(t, asked, Msg::Pressed, Msg::Reset, Msg::Keep),
     }
 }
 
@@ -455,7 +478,7 @@ fn panel(m: &Model) -> Node<Msg> {
     };
     if rows.is_empty() {
         return view! { Div "elsewheres" [
-            view! { Div "elsewhere" ["Up to date. This device has everything the box has."] },
+            view! { Div "elsewhere" [NOTHING] },
         ] };
     }
     view! { Div "elsewheres" => rows.iter().map(|r| {

@@ -19,13 +19,17 @@ use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, inline_wait, para};
+use crate::elsewhere::{Elsewhere, Way};
+use crate::facts::Facts;
 use crate::form::{self, Refusal};
+use crate::link::Live;
 use crate::pairlink::PairLink;
 use crate::part::part;
 use crate::pending::{Asks, Heard, Pending};
 use crate::phone_push::Notice;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
+use crate::strip::{self, Press};
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, stream, watch};
@@ -66,9 +70,10 @@ pub enum Hold {
     Asks,
     Rows(Watched),
     Card(card::Key),
+    Shell,
 }
 
-viewtree::kinded!(Hold: Overview, Device, Asks, Rows, Card);
+viewtree::kinded!(Hold: Overview, Device, Asks, Rows, Card, Shell);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Stream {
@@ -307,6 +312,9 @@ pub struct Model {
     kept: BTreeSet<card::Key>,
     registers: Registers,
     asks: Heard,
+    shell: Option<Facts>,
+    /// The copy whose reset is asked once more.
+    resetting: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,6 +332,9 @@ pub enum Msg {
     Retry,
     PhoneSettings,
     Card(card::Key, card::Ev),
+    Pressed(Way),
+    Reset(String),
+    Keep,
 }
 
 #[derive(Debug)]
@@ -363,6 +374,8 @@ impl Program for Settings {
             kept: BTreeSet::new(),
             registers: Registers::Unheard,
             asks: Heard::default(),
+            shell: None,
+            resetting: None,
         };
         (model, Vec::new())
     }
@@ -402,6 +415,7 @@ impl Program for Settings {
             hold(Hold::Overview, Question::Overview.path()),
             watch(Hold::Device, Local::Device),
             watch(Hold::Asks, Local::Asks),
+            watch(Hold::Shell, Local::Shell),
         ]
         .into_iter()
         .chain(m.rows.listening(Hold::Rows))
@@ -422,51 +436,7 @@ impl Program for Settings {
                     reading,
                     behind,
                     ..
-                } => {
-                    match ask {
-                        Hold::Overview => {
-                            m.overview = Held::of(reading, behind);
-                            m.pair();
-                            arrived(m)
-                        }
-                        Hold::Device => {
-                            m.device = read(reading);
-                            if m.trusted() {
-                                m.pairing = Pairing::Closed;
-                            }
-                            arrived(m)
-                        }
-                        // The box has registered a phone, so the overview holds another token.
-                        Hold::Asks => {
-                            let done = match read::<Asks>(reading) {
-                                Reading::Val { v } => m.asks.hear(v),
-                                Reading::Loading | Reading::Error { .. } => Vec::new(),
-                            };
-                            let registered = done
-                                .iter()
-                                .any(|done| matches!(done, runtime::Act::Register { .. }));
-                            registered.then(again).into_iter().collect()
-                        }
-                        // A card the box files changes which line asks for what.
-                        Hold::Rows(w) => {
-                            let was = shown_cards(m);
-                            m.rows.held(w, reading);
-                            m.pair();
-                            let mut effects = seen(m);
-                            effects.extend(followed(m));
-                            if shown_cards(m) != was {
-                                effects.push(again());
-                            }
-                            effects
-                        }
-                        Hold::Card(key) => {
-                            if let Reading::Val { v } = read::<Opaque>(reading) {
-                                m.cards.held(key, &v.0);
-                            }
-                            Vec::new()
-                        }
-                    }
-                }
+                } => taken(m, ask, reading, behind),
                 Input::Heard { frame, .. } => moved(m, &frame),
                 Input::Moved { .. }
                 | Input::Kept { .. }
@@ -511,6 +481,19 @@ impl Program for Settings {
             Msg::Retry => vec![again()],
             Msg::PhoneSettings => vec![Effect::Other(AppEffect::PhoneSettings)],
             Msg::Card(key, ev) => card_acted(m, &key, ev),
+            Msg::Pressed(Way::Reset { copy, .. }) => {
+                m.resetting = Some(copy);
+                Vec::new()
+            }
+            Msg::Pressed(way) => strip::outright(way),
+            Msg::Reset(copy) => {
+                m.resetting = None;
+                strip::press(Press::Reset { copy })
+            }
+            Msg::Keep => {
+                m.resetting = None;
+                Vec::new()
+            }
         }
     }
 
@@ -535,6 +518,63 @@ impl Program for Settings {
             Reading::Loading | Reading::Error { .. } => Vec::new(),
         };
         chrome::page(c, status, body)
+    }
+}
+
+fn taken(
+    m: &mut Model,
+    ask: Hold,
+    reading: Reading<viewtree::Answer>,
+    behind: Option<prosopon::Behind>,
+) -> Vec<Effect> {
+    match ask {
+        Hold::Overview => {
+            m.overview = Held::of(reading, behind);
+            m.pair();
+            arrived(m)
+        }
+        Hold::Device => {
+            m.device = read(reading);
+            if m.trusted() {
+                m.pairing = Pairing::Closed;
+            }
+            arrived(m)
+        }
+        // The box has registered a phone, so the overview holds another token.
+        Hold::Asks => {
+            let done = match read::<Asks>(reading) {
+                Reading::Val { v } => m.asks.hear(v),
+                Reading::Loading | Reading::Error { .. } => Vec::new(),
+            };
+            let registered = done
+                .iter()
+                .any(|done| matches!(done, runtime::Act::Register { .. }));
+            registered.then(again).into_iter().collect()
+        }
+        // A card the box files changes which line asks for what.
+        Hold::Rows(w) => {
+            let was = shown_cards(m);
+            m.rows.held(w, reading);
+            m.pair();
+            let mut effects = seen(m);
+            effects.extend(followed(m));
+            if shown_cards(m) != was {
+                effects.push(again());
+            }
+            effects
+        }
+        Hold::Card(key) => {
+            if let Reading::Val { v } = read::<Opaque>(reading) {
+                m.cards.held(key, &v.0);
+            }
+            Vec::new()
+        }
+        Hold::Shell => {
+            if let Reading::Val { v: Some(facts) } = read(reading) {
+                m.shell = Some(facts);
+            }
+            Vec::new()
+        }
     }
 }
 
@@ -1402,6 +1442,24 @@ fn left_out(all: &[LeftOut]) -> Node<Msg> {
     )
 }
 
+/// What the strip's panel lists of this device, and the line to the box where it holds.
+fn elsewhere(m: &Model, facts: &Facts) -> Node<Msg> {
+    let things: Elsewhere = facts.things().collect();
+    let line = match (facts.link.live(), things.rows().next()) {
+        (Live::On, None) => Some(format!("Connected to the box. {}", strip::NOTHING)),
+        (Live::On, Some(_)) => Some("Connected to the box.".to_owned()),
+        // The line is a row of its own.
+        (Live::Off | Live::Unknown, _) => None,
+    };
+    let line = line.map(|words| ("line".to_owned(), para("settingsmeta", words)));
+    let rows = things.rows().map(|t| {
+        let asked = m.resetting.as_deref();
+        let node = strip::standing(t, asked, Msg::Pressed, Msg::Reset, Msg::Keep);
+        (t.key.clone(), node)
+    });
+    view! { Div "elsewheres" => line.into_iter().chain(rows) }
+}
+
 fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
     let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
@@ -1469,6 +1527,7 @@ fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
     });
     // Keyed, so a line added above the buttons does not move the pressed button's identity onto its neighbour.
     let head = [
+        m.shell.as_ref().map(|f| ("elsewhere", elsewhere(m, f))),
         Some(("kept", para("settingsmeta", kept))),
         Some(("persist", para("settingsmeta", persist))),
         scan.map(|n| ("scan", n)),
