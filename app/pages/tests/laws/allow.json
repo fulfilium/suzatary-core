@@ -607,10 +607,11 @@
          "over": [
           "o0"
          ],
-         "proposal": "p0",
+         "proposal": "p3",
          "revises": null,
          "sources": [
-          "proposal:setup/3"
+          "proposal:setup/3",
+          "proposal:setup/0"
          ],
          "state": "standing",
          "tries": 0,

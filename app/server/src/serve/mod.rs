@@ -261,7 +261,7 @@ impl suzatary_io_access::secrets::Resolves for Unresolved {
 pub(crate) struct Closed;
 
 impl sign_in::Sessions for Closed {
-    fn open(&self) -> Vec<sign_in::SignInUrl> {
+    fn open(&self) -> Vec<sign_in::Waiting> {
         Vec::new()
     }
 

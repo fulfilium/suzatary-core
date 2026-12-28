@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use suzatary_base::capability::{Datetime, Secret};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Performed, Tried};
-use suzatary_inbox::secretary::sign_in::{Sessions, SignInUrl};
+use suzatary_inbox::secretary::sign_in::{Sessions, SignInUrl, Waiting};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_io_model::setup_token::SignIn;
 
@@ -112,10 +112,15 @@ fn lapsed(open: &mut BTreeMap<SignInUrl, Open>) -> usize {
 }
 
 impl Sessions for SignIns {
-    fn open(&self) -> Vec<SignInUrl> {
+    fn open(&self) -> Vec<Waiting> {
         let mut open = super::locks::held(&self.open);
         let _lapsed = lapsed(&mut open);
-        open.keys().cloned().collect()
+        open.iter()
+            .map(|(url, one)| Waiting {
+                url: url.clone(),
+                began: one.began.clone(),
+            })
+            .collect()
     }
 
     fn finish(

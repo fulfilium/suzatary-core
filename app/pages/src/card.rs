@@ -222,6 +222,17 @@ impl Out {
     }
 }
 
+/// How this tab tapped a card: a yes, with its row's `tries` and state at the tap, or a Fix, which
+/// ends no try of it.
+#[derive(Debug, Clone, Copy)]
+enum Awaits {
+    Yes { tries: u32, stood: ProposalState },
+    Fix,
+}
+
+/// More cards than this naming one card are not told apart.
+const NAMING: usize = 8;
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cards {
     uis: BTreeMap<Key, Ui>,
@@ -235,9 +246,9 @@ pub(crate) struct Cards {
     following: BTreeMap<Key, Follow>,
     /// The answers the page sent that its row does not show a standing for yet.
     made: BTreeMap<Key, Made>,
-    /// The cards this tab said yes to, each with its row's `tries` and state at the tap. A yes the
-    /// device did not keep is taken out again.
-    said_yes: BTreeMap<Key, (u32, ProposalState)>,
+    /// The cards this tab tapped to have something done. A tap the device did not keep is taken
+    /// out again.
+    said_yes: BTreeMap<Key, Awaits>,
 }
 
 /// A fix, with the card's signature when it was tapped.
@@ -527,8 +538,16 @@ impl Cards {
             Wants::Answer(answer, go, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. } | Answering::Vouch { .. });
-                if yes {
-                    self.said_yes.insert(key.clone(), (row.tries, row.state));
+                let awaits = if yes {
+                    Some(Awaits::Yes {
+                        tries: row.tries,
+                        stood: row.state,
+                    })
+                } else {
+                    matches!(answer, Answering::Fix).then_some(Awaits::Fix)
+                };
+                if let Some(awaits) = awaits {
+                    self.said_yes.insert(key.clone(), awaits);
                 }
                 let at = asked(key, row);
                 let hold_ms = millis(hold(&row.act, &answer));
@@ -1570,39 +1589,45 @@ impl Cards {
         }
     }
 
-    /// The cards this tab said yes to whose try has not ended: the row is as it was at the tap, or
-    /// the box is at it, as with a sign-in waiting for its provider. A page counts these among its
-    /// unanswered writes, so the reading that ends one is drawn at once. A card counts once more
-    /// until the box is at it, and a sign-in until the card that takes its code is among the cards
-    /// `drawn`, because its tap files that card.
+    /// What this tab still waits on for the cards it tapped, counted among a page's unanswered
+    /// writes so the reading that ends one is drawn at once: a card it said yes to while the row is
+    /// as it was at the tap or the box is at it, and one more card among those `drawn` naming a
+    /// tapped card, as a card its tap made does.
     pub(crate) fn unended<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
         drawn: impl IntoIterator<Item = &'a ProposalRow>,
     ) -> impl Iterator<Item = ObjectKey> {
-        let coded = drawn
-            .into_iter()
-            .any(|r| r.state.asks() && matches!(r.act, ProposedAct::SignInCode { .. }));
-        self.said_yes
-            .iter()
-            .filter_map(move |(key, &(tries, stood))| {
-                let r = row(key)?;
-                let untried = r.tries == tries && r.state == stood;
-                let at_it = r.tries == tries + 1 && r.state == ProposalState::Started;
-                let uncoded = !coded && matches!(r.act, ProposedAct::SignIn { .. });
-                (untried || at_it).then(|| {
-                    let card = key.reference();
+        let drawn: Vec<&'a ProposalRow> = drawn.into_iter().collect();
+        self.said_yes.iter().flat_map(move |(key, awaits)| {
+            let card = key.reference();
+            let naming = drawn
+                .iter()
+                .filter(|d| d.sources.iter().any(|s| s.to_string() == card))
+                .count();
+            // A key that is gone is an answer: one more card naming this one takes a key away,
+            // and one fewer only adds one.
+            let tapped = card.clone();
+            let brought =
+                (naming + 1..=NAMING).map(move |n| ObjectKey(format!("brought:{tapped}:{n}")));
+            let ends = match *awaits {
+                Awaits::Yes { tries, stood } => row(key).map(|r| {
+                    let untried = r.tries == tries && r.state == stood;
+                    let at_it = r.tries == tries + 1 && r.state == ProposalState::Started;
                     let start = untried.then(|| ObjectKey(format!("start:{card}")));
-                    let code = uncoded.then(|| ObjectKey(format!("code:{card}")));
-                    [Some(ObjectKey(card)), start, code].into_iter().flatten()
-                })
-            })
-            .flatten()
+                    let own = (untried || at_it).then(|| ObjectKey(card.clone()));
+                    [own, start]
+                }),
+                Awaits::Fix => None,
+            };
+            brought.chain(ends.into_iter().flatten().flatten())
+        })
     }
 
     /// The cards this tab said yes to.
     pub(crate) fn tapped(&self) -> impl Iterator<Item = &Key> {
-        self.said_yes.keys()
+        let yes = |awaits: &Awaits| matches!(awaits, Awaits::Yes { .. });
+        (self.said_yes.iter()).filter_map(move |(key, awaits)| yes(awaits).then_some(key))
     }
 
     /// Taps the link's card again with the link it was last tapped with.

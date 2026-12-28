@@ -1102,6 +1102,7 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
+            card,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),

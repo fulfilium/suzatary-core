@@ -665,6 +665,84 @@ fn a_blank_code_pairs_nothing() {
     assert!(!silent("BCDF-GHJK"));
 }
 
+/// THE CARD A TAP MAKES IS DRAWN AT ONCE: a link refused for its origin files the card that asks
+/// to allow it, and the refusal can be drawn before that card is read. It names the tapped card, so
+/// the page still waits for it then, and it waits behind no updates line. It does wait on a page
+/// that said no yes. `allow.json` is read back to before the press.
+#[test]
+fn the_card_a_refusal_files_is_drawn_at_once_after_the_refusal_was() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let mut after = recorded["before"].as_array().expect("inputs").clone();
+    after.retain(|one| one["type"] != "Answered");
+    let mut before = after.clone();
+    let grant = |of: &Value| of["asked"] == "proposal:setup/3" || of["row"]["index"] == 3;
+    let drop_from = |list: &mut Value| list.as_array_mut().expect("a list").retain(|r| !grant(r));
+    for one in &mut before {
+        let ask = one["ask"].as_str().map(str::to_owned);
+        let body = &mut one["reading"]["v"]["body"];
+        match ask.as_deref() {
+            Some("rows:cards:setup") => {
+                drop_from(&mut body["proposals"]);
+                let link = &mut body["proposals"][0]["row"];
+                link["state"] = "standing".into();
+                link["tries"] = 0.into();
+                link["outcome"] = "".into();
+            }
+            Some("rows:proposals") => drop_from(&mut body["proposals"]),
+            Some("overview") => {
+                for group in body["groups"].as_array_mut().expect("groups") {
+                    for line in group["lines"].as_array_mut().expect("lines") {
+                        let cards = line["cards"].as_array_mut().expect("cards");
+                        cards.retain(|c| c != "proposal:setup/3");
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let last = |ask: &str| {
+        let mut ones = after.iter();
+        ones.rfind(|one| one["ask"] == ask)
+            .expect("it was read")
+            .clone()
+    };
+    let mut refused = last("rows:cards:setup");
+    drop_from(&mut refused["reading"]["v"]["body"]["proposals"]);
+    let readings = [
+        refused,
+        last("rows:proposals"),
+        last("rows:cards:setup"),
+        last("overview"),
+    ];
+    for own in [true, false] {
+        let mut rt = if own {
+            value_sent(&before).0
+        } else {
+            let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+                context: context(true),
+                at: settings::Section::Top,
+            });
+            for one in &before {
+                rt.step(scene_input(one));
+            }
+            rt
+        };
+        // A page with no row on the screen takes every reading, so report all of them.
+        rt.look(None, &(0..10_000).collect::<Vec<_>>());
+        for reading in &readings {
+            rt.hear(scene_input(reading), Hearing::Reading, &Covered::default());
+        }
+        assert_eq!(rt.waiting() == 0, own, "own: {own}");
+        // The card leaving again is not waited for.
+        rt.hear(
+            scene_input(&readings[0]),
+            Hearing::Reading,
+            &Covered::default(),
+        );
+        assert!(rt.waiting() > 0, "own: {own}");
+    }
+}
+
 /// THE CODE A SIGN-IN ASKS FOR IS DRAWN AT ONCE: the tap that starts a sign-in files the card that
 /// takes its code, and the page draws that card once three readings have it: the open proposals, the
 /// card's rows and the overview. In whichever order they come, and whether or not the page heard first
@@ -698,6 +776,8 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
     code["state"] = "standing".into();
     code["tries"] = 0.into();
     code["outcome"] = "".into();
+    code["proposal"] = "p0123456789abcdef0123456789abcdef".into();
+    code["sources"] = json!(["proposal:setup/4", "proposal:setup/0"]);
     code["act"] = json!({"kind": "sign_in_code", "url": "https://example.test/authorize", "sentence": "Paste the code."});
     push(
         &mut rows["reading"]["v"]["body"]["proposals"],

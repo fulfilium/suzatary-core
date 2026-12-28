@@ -370,8 +370,8 @@ impl Program for Settings {
     crate::runtime::holds_input!();
 
     /// The reading that says the chain trusts this key answers the person's own ask, and so does one
-    /// that ends a try of a card this tab said yes to, drops that card from its line, or brings the
-    /// card that takes a sign-in's code.
+    /// that ends a try of a card this tab said yes to, drops that card from its line, or brings a
+    /// card its tap made.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
         let pairing = match &m.pairing {
             Pairing::Asked {
