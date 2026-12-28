@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.51] - 2026-12-28
+
+### Added
+- The answers a device can hold today, one device for each state an answer can stop in, are kept as v2.2.47 stored them
+  and read by a test. A build that stores an answer another way has these to move.
+
+### Changed
+- What the box says to an answer from a device is one function of the answer, the seat that signed it and the cards the
+  box holds. It says what it said before.
+
 ## [2.2.50] - 2026-12-28
 
 ### Changed
