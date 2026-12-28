@@ -634,7 +634,6 @@ impl Cards {
     pub(crate) fn view<M: 'static>(
         &self,
         d: Drawn<'_>,
-        before: Option<Node<M>>,
         within: Vec<Node<M>>,
         lift: fn(Key, Ev) -> M,
     ) -> Node<M> {
@@ -659,7 +658,7 @@ impl Cards {
                 slot(n.map(|n| n.map(move |ev| lift(k.clone(), ev))))
             })
             .collect();
-        el.child(slot(before)).child(mapped).child(within).node()
+        el.child(mapped).child(within).node()
     }
 }
 
@@ -1653,7 +1652,7 @@ pub(crate) fn taken(a: &Answer) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use proptest::prelude::*;
     use serde_json::json;
@@ -1678,7 +1677,7 @@ mod tests {
     }
 
     /// A row of the sign-in card at `state`, with `outcome`.
-    fn row(state: &str, outcome: &str) -> ProposalRow {
+    pub(crate) fn row(state: &str, outcome: &str) -> ProposalRow {
         serde_json::from_value(serde_json::json!({
             "index": 0, "proposal": "p0", "over": ["o0"], "decided": {"kind": "undecided"},
             "act": {"kind": "auth", "account": "ada@example.test", "sentence": "Sign in."},
@@ -1784,7 +1783,7 @@ mod tests {
             names: names.names(None),
             opened: false,
         };
-        format!("{:?}", cards.view(drawn, None, Vec::new(), |_, ev| ev))
+        format!("{:?}", cards.view(drawn, Vec::new(), |_, ev| ev))
     }
 
     proptest::proptest! {

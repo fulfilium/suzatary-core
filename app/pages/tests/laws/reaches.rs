@@ -173,14 +173,14 @@ proptest! {
         let row = json!({"index": 0, "act": act, "card": card, "why": "Because", "sources": ["todo:life/renewcard"],
             "at": "2026-10-05T04:00:00", "proposal": "p0", "over": ["o0"], "decided": {"kind": "undecided"}, "state": "standing", "outcome": "", "tries": 0, "turn": 1,
             "coding": null, "announced": null, "revises": null});
-        let open = json!({"payload": {"at": "", "proposals": [{"id": "ps", "asked": "proposal:s/0", "serves": null,
-            "headline": "", "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"}, "value": null,
-            "at": "2026-10-05T04:00:00"}], "failed": []}, "held": []});
+        let open = json!({"at": "", "proposals": [{"id": "ps", "asked": "proposal:s/0", "serves": null,
+            "headline": "", "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"},
+            "at": "2026-10-05T04:00:00"}]});
         let held = |ask, body: &Value| inbox::Msg::Host(Box::new(settled(ask, body)));
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(true), open: String::new(), now: 1_790_000_000_000 });
         crate::inbox::read_chains(&mut m);
         inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Proposals), &open));
-        inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [row]})));
+        inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &crate::cards::drawn_cards("s", &[(row, None)])));
         let (_, first) = viewtree::Painter::start(inbox::Inbox::view(&m));
         let mut dom = viewtree::dom::Dom::default();
         dom.apply(&first);

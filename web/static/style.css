@@ -2481,20 +2481,54 @@ h1[tabindex="-1"]:focus {
   cursor: default;
 }
 
-/* A store's sync in bytes (web/src/shell/syncing.ts): a quiet line under the
-   header, one per store syncing, its neutral pie before its words, gone once
-   each is done. */
+/* What syncs, in bytes (web/src/shell/syncing.ts): a quiet line in the
+   header's free room, its neutral pie before its words, gone once all is done.
+   It has no height of its own, so the header never grows and the page under it
+   stays where it is. */
 .syncbar {
-  margin: var(--s-near) auto;
-  padding: var(--s-near) var(--s-3);
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-near);
+  height: 0;
   color: var(--note);
   font: var(--t-note);
+  line-height: 1.15;
+}
+
+.syncbar[hidden] {
+  display: none;
 }
 
 .syncline {
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--s-with);
+  gap: var(--s-near);
+}
+
+.syncline > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.syncrest {
+  flex: none;
+}
+
+/* The tabs and the door leave no room beside them here, so the line stands at
+   the tabs' foot, above the stale notice, and a click goes through it. */
+@media (min-width: 62rem) {
+  .syncbar {
+    position: absolute;
+    top: calc(var(--s-3h) + env(safe-area-inset-top) + var(--tap));
+    right: 0;
+    pointer-events: none;
+  }
 }
 
 /* What this device's readings left out (web/src/shell/leftout.ts): the stale
@@ -5521,7 +5555,6 @@ h1[tabindex="-1"]:focus {
   main,
   footer,
   .stalebar,
-  .syncbar,
   .excludedbar,
   .needsyouhost {
     max-width: none;

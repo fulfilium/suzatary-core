@@ -168,7 +168,10 @@ pub fn tap(
     )?;
     let drawn: DrawnList = serde_json::from_slice(&drawn.body).context("the drawn card")?;
     let row = match drawn.answers.into_iter().next().context("no drawn card")? {
-        DrawnAnswer::Drawn { cards } => cards.proposals.into_iter().next().context("no card")?,
+        DrawnAnswer::Drawn { cards } => {
+            let drawn = cards.proposals.into_iter().next().context("no card")?;
+            drawn.row
+        }
         DrawnAnswer::Refused { status, message } => bail!("{status} drawing the card: {message}"),
     };
     let id = ProposalId::new(&row.proposal).context("a proposal id")?;

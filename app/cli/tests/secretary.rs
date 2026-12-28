@@ -1193,11 +1193,7 @@ fn the_inbox_lists_each_proposal_and_where_it_stands() {
 
     let before = inbox(&live.base);
     assert_eq!(before.len(), 2, "{before:?}");
-    assert!(
-        before
-            .iter()
-            .all(|row| row["state"]["kind"] == "open" && row["value"] == "absent")
-    );
+    assert!(before.iter().all(|row| row["state"]["kind"] == "open"));
     assert_eq!(before[0]["asked"], json!(format!("proposal:{tapped}/0")));
 
     tap(&live, &tapped).expect(200, &[]);

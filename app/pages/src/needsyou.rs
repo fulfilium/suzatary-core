@@ -100,7 +100,7 @@ impl NeedsYou {
             return;
         }
         let all = m.readings.all();
-        let waiting = open(&all);
+        let waiting: Vec<Waiting<'_>> = open(&all).collect();
         let keys: BTreeSet<String> = waiting.iter().map(|w| w.key().to_owned()).collect();
         let route = &m.route;
         m.shown.retain(|k| {

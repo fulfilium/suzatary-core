@@ -106,7 +106,7 @@ fn a_card_that_leaves_is_no_longer_read() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     assert_eq!(cards_read(&m), 1, "a drawn card is read");
@@ -147,7 +147,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     inbox::Inbox::update(&mut m, open(&[2, 7]));
@@ -261,8 +261,8 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
         index: 0,
     };
     let row = json!({"id": "ps", "asked": "proposal:s/0", "serves": null, "headline": "", "by": {"kind": "secretary"},
-        "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-10-05T04:00:00"});
-    let rows = json!({"payload": {"at": "", "proposals": [row], "failed": []}, "held": []});
+        "why": "", "state": {"kind": "open"}, "at": "2026-10-05T04:00:00"});
+    let rows = json!({"at": "", "proposals": [row]});
     inbox::Inbox::update(
         &mut m,
         answered(inbox::Hold::Rows(Watched::Proposals), &rows),
@@ -271,7 +271,7 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": [secret_card("standing")]}),
+            &drawn_cards("s", &[(secret_card("standing"), None)]),
         ),
     );
     inbox::Inbox::update(
@@ -333,9 +333,9 @@ proptest! {
         let key = card::Key { conversation: "s".to_owned(), index: 0 };
         let rows = |others: &Value, at: Option<usize>| {
             let mut rows = others.clone();
-            let list = rows["payload"]["proposals"].as_array_mut().expect("rows");
+            let list = rows["proposals"].as_array_mut().expect("rows");
             let secret = json!({"id": "ps", "asked": "proposal:s/0", "serves": null, "headline": "", "by": {"kind": "secretary"},
-                "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-10-05T04:00:00"});
+                "why": "", "state": {"kind": "open"}, "at": "2026-10-05T04:00:00"});
             if let Some(at) = at {
                 list.insert(at.min(list.len()), secret);
             }
@@ -343,7 +343,7 @@ proptest! {
         };
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(writes), open: String::new(), now: 1_790_000_000_000 });
         read_chains(&mut m);
-        inbox::Inbox::update(&mut m, rows(&json!({"payload": {"at": "", "proposals": [], "failed": []}, "held": []}), Some(0)));
+        inbox::Inbox::update(&mut m, rows(&json!({"at": "", "proposals": []}), Some(0)));
         let (mut painter, first) = viewtree::Painter::start(inbox::Inbox::view(&m));
         let mut dom = viewtree::dom::Dom::default();
         dom.apply(&first);
@@ -357,7 +357,7 @@ proptest! {
             let msg = match step {
                 Standing::Msg(msg) => msg,
                 Standing::Rows(others, at) => rows(&others, at),
-                Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [secret_card(state)]})),
+                Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &drawn_cards("s", &[(secret_card(state), None)])),
                 Standing::Body(None) => inbox::Msg::Host(Box::new(held_as(inbox::Hold::Rows(Watched::Cards("s".to_owned())), Reading::Error { e: "the box did not answer".to_owned() }))),
                 Standing::Ui(ev) => inbox::Msg::Card(key.clone(), ev),
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
@@ -409,8 +409,8 @@ fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
 fn rows_of<'a>(rows: impl IntoIterator<Item = (&'a str, usize, Value)>) -> Value {
     let proposals: Vec<Value> = rows.into_iter().enumerate().map(|(n, (c, i, state))| json!({"id": format!("p{n}"),
         "asked": format!("proposal:{c}/{i}"), "serves": null, "headline": "", "by": {"kind": "secretary"},
-        "why": "", "state": state, "value": null, "at": "2026-11-10T04:00:00"})).collect();
-    json!({"payload": {"at": "", "proposals": proposals, "failed": []}, "held": []})
+        "why": "", "state": state, "at": "2026-11-10T04:00:00"})).collect();
+    json!({"at": "", "proposals": proposals})
 }
 
 /// A draw while a card is still on its way shows no row, so what arrives later moves nothing
@@ -426,7 +426,7 @@ fn nothing_is_drawn_until_every_card_is_read() {
     let cards = |conversation: &str| {
         answered(
             inbox::Hold::Rows(Watched::Cards(conversation.to_owned())),
-            &json!({"title": conversation, "proposals": [row.clone()]}),
+            &drawn_cards(conversation, &[(row.clone(), None)]),
         )
     };
     let (mut m, _) = inbox::Inbox::init(inbox::Flags {
@@ -513,7 +513,7 @@ fn a_fold_press_delivered_twice_leaves_the_fold_open() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     inbox::Inbox::update(
@@ -586,7 +586,7 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
         card["decided"] = stance.clone();
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": [card]}),
+            &drawn_cards("s", &[(card, None)]),
         )
     };
     let in_pile_only = |m: &inbox::Model, said: &str| {
@@ -665,22 +665,20 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
     let cards = |rows: &[Value]| {
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": rows}),
+            // The code is the more urgent, so it goes above the sign-in and moves it.
+            &drawn_cards(
+                "s",
+                &rows
+                    .iter()
+                    .cloned()
+                    .zip([Some(0.5), Some(0.1)])
+                    .collect::<Vec<_>>(),
+            ),
         )
     };
     let open = |count: usize| {
         let rows = (0..count).map(|index| ("s", index, json!({"kind": "open"})));
-        let mut open = rows_of(rows);
-        // The code is the more urgent, so it goes above the sign-in and moves it.
-        for (row, value) in open["payload"]["proposals"]
-            .as_array_mut()
-            .expect("rows")
-            .iter_mut()
-            .zip([0.5, 0.1])
-        {
-            row["value"] = value.into();
-        }
-        answered(inbox::Hold::Rows(Watched::Proposals), &open)
+        answered(inbox::Hold::Rows(Watched::Proposals), &rows_of(rows))
     };
     for own in [true, false] {
         for rows_first in [true, false] {

@@ -29,7 +29,6 @@ import type {
   Left,
   LeftObject,
   Listing,
-  Moved,
   MovedLines,
   OnTable,
   Plan,
@@ -257,9 +256,9 @@ export interface Literals {
  * taps this tab wrote. A reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
 export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
-  inbox: (at: string, chains: Chains, memory?: string) => Printed;
-  /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
-  taps: (rows: string, decisions: string) => string;
+  inbox: (at: string, memory?: string) => string;
+  /** `cards` (`[DrawnCard]`, as the box drew them) with each tap as this tab holds it. */
+  taps: (cards: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
 }
@@ -538,7 +537,7 @@ export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null =
   return all === undefined ? null : orThrow("sync bars", all, arr(answers.BarLine));
 };
 
-/** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
+/** What the worker keeps between two questions (`app/wasm/src/session.rs`). */
 interface Session {
   moved: (held: string) => string;
   kept: (name: string, version: number) => void;
@@ -546,8 +545,9 @@ interface Session {
   drew: (words: string) => void;
   free: () => void;
 }
-export const movedIn = (s: Session, held: readonly (readonly [string, number])[]): Moved =>
-  orThrow("moved", s.moved(JSON.stringify(held)), answers.Moved);
+/** The chains of `held` whose version is not the one last kept. */
+export const movedIn = (s: Session, held: readonly (readonly [string, number])[]): readonly string[] =>
+  orThrow("moved", s.moved(JSON.stringify(held)), arr(str));
 export const drawnIn = (s: Session): readonly string[] => orThrow("drawn", s.drawn(), arr(str));
 
 /** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
@@ -575,9 +575,8 @@ function said<T, S>(what: string, read: Printed, decoder: d.Decoder<S>): Beside<
   }
 }
 
-/** Said beside it: the chains it was priced without. */
-export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload | null, chains: Chains): Beside<InboxProposalsPayload, InboxProposalsPayload["failed"]> =>
-  said("inbox", proposals.inbox(at, chains, memoryOf(memory)), arr(payload.FailedChain));
+export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload | null): text.Text<InboxProposalsPayload> =>
+  text.said(proposals.inbox(at, memoryOf(memory)));
 
 /** The list, the title lines the rows a list last drew with words (`drawn`) lack now, and the rows it draws with words. */
 export const listingOf = (lines: Lines, inbox: Proposals, drawn: readonly string[]): Listing =>

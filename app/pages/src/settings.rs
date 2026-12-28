@@ -397,13 +397,7 @@ impl Program for Settings {
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
-        let cards = card::listening(
-            rows.iter().filter_map(|r| match r {
-                Row::Card(_, c, row) => Some((c.id, *row)),
-                Row::Unresolved(_) => None,
-            }),
-            Hold::Card,
-        );
+        let cards = card::listening(rows.iter().filter_map(|r| r.card()), Hold::Card);
         [
             hold(Hold::Overview, Question::Overview.path()),
             watch(Hold::Device, Local::Device),
@@ -756,16 +750,14 @@ fn title(g: Group) -> &'static str {
 
 fn open_cards(rows: &[Row<'_>]) -> Vec<(String, card::Key)> {
     rows.iter()
-        .filter_map(|r| match r {
-            Row::Card(_, c, row) => Some((c.id.to_owned(), card::Key::of(c.id, row))),
-            Row::Unresolved(_) => None,
-        })
+        .filter_map(|r| r.card())
+        .map(|(id, row)| (id.to_owned(), card::Key::of(id, row)))
         .collect()
 }
 
 fn row_of<'a>(rows: &[Row<'a>], key: &card::Key) -> Option<&'a ProposalRow> {
     rows.iter().find_map(|r| match r {
-        Row::Card(_, c, row) if card::Key::of(c.id, row) == *key => Some(*row),
+        Row::Card(_, c, drawn) if card::Key::of(c.id, &drawn.row) == *key => Some(&drawn.row),
         Row::Card(..) | Row::Unresolved(_) => None,
     })
 }
@@ -780,7 +772,7 @@ fn shown_cards(m: &Model) -> Vec<(String, ProposalRow)> {
             Reading::Val { v } => v
                 .proposals
                 .iter()
-                .map(|p| (id.clone(), p.clone()))
+                .map(|p| (id.clone(), p.row.clone()))
                 .collect(),
             Reading::Loading | Reading::Error { .. } => Vec::new(),
         })
@@ -974,12 +966,9 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         .cards
         .iter()
         .filter_map(|c| {
-            rows.iter().find_map(|r| match r {
-                Row::Card(_, conv, row) if card::Key::of(conv.id, row).reference() == *c => {
-                    Some((conv.id, *row))
-                }
-                Row::Card(..) | Row::Unresolved(_) => None,
-            })
+            rows.iter()
+                .filter_map(|r| r.card())
+                .find(|(id, row)| card::Key::of(id, row).reference() == *c)
         })
         .collect();
     let bare: Vec<_> = cards.iter().map(|(_, r)| *r).collect();
@@ -999,13 +988,13 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         .map(|&(conversation, row)| {
             let within = match pair {
                 Some((link, grant)) if link.index == row.index => {
-                    vec![view! { Div "proposalallow" [m.cards.view(drawn(conversation, grant), None, Vec::new(), Msg::Card)] }]
+                    vec![view! { Div "proposalallow" [m.cards.view(drawn(conversation, grant), Vec::new(), Msg::Card)] }]
                 }
                 Some(_) | None => Vec::new(),
             };
             (
                 format!("card:{}", card::Key::of(conversation, row).reference()),
-                m.cards.view(drawn(conversation, row), None, within, Msg::Card),
+                m.cards.view(drawn(conversation, row), within, Msg::Card),
             )
         })
         .collect()
@@ -1222,14 +1211,14 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
 
 fn group(m: &Model, g: &OverviewGroup, own: Option<&str>, phone: Option<Node<Msg>>) -> Node<Msg> {
     let signs_in = g.group == Group::Models
-        && g.lines
-            .iter()
-            .any(|l| {
-                let rows = m.rows.rows();
-                l.cards.iter().any(|c| {
-                    rows.iter().any(|r| matches!(r, Row::Card(_, conv, row) if card::Key::of(conv.id, row).reference() == *c && kind(row) == Kind::SignIn))
+        && g.lines.iter().any(|l| {
+            let rows = m.rows.rows();
+            l.cards.iter().any(|c| {
+                rows.iter().filter_map(|r| r.card()).any(|(id, row)| {
+                    card::Key::of(id, row).reference() == *c && kind(row) == Kind::SignIn
                 })
-            });
+            })
+        });
     let unanswered = view! { P "settingshealth settingshealth-failing settingsunanswered" ["No model answers on this box yet. Connect one:"] };
     let head = [
         Some(("title", view! { H2 [title(g.group)] })),

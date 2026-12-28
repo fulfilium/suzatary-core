@@ -49,11 +49,28 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
         })
 }
 
-pub(crate) fn conversation_cards(id: &'static str) -> impl Strategy<Value = Value> {
-    proptest::collection::vec(any::<bool>(), 0..3).prop_flat_map(move |shown| {
-        let rows: Vec<_> = (0..shown.len()).map(proposal).collect();
-        rows.prop_map(move |proposals| json!({"title": id, "proposals": proposals}))
-    })
+pub(crate) fn proposals() -> impl Strategy<Value = Vec<Value>> {
+    (0usize..3).prop_flat_map(|shown| (0..shown).map(proposal).collect::<Vec<_>>())
+}
+
+/// The cards of a conversation as the box draws them, each with its price.
+pub(crate) fn drawn_cards(title: &str, cards: &[(Value, Option<f64>)]) -> Value {
+    let cards: Vec<Value> = cards
+        .iter()
+        .map(|(row, value)| json!({"row": row, "value": value}))
+        .collect();
+    json!({"title": title, "proposals": cards})
+}
+
+fn conversation_cards(id: &'static str) -> impl Strategy<Value = Value> {
+    let value = prop::sample::select(vec![Some(0.4), None, Some(0.8)]);
+    proposals()
+        .prop_flat_map(move |rows| {
+            rows.into_iter()
+                .map(|row| (Just(row), value.clone()))
+                .collect::<Vec<_>>()
+        })
+        .prop_map(move |cards| drawn_cards(id, &cards))
 }
 
 pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {
@@ -62,7 +79,6 @@ pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {
             prop::sample::select(vec!["setup", "talk"]),
             0usize..3,
             prop::sample::select(vec![json!({"kind": "open"}), json!({"kind": "completed", "at": "2026-10-05T04:00:00"}), json!({"kind": "unreadable", "reason": "garbled"})]),
-            prop::sample::select(vec![json!(0.4), json!(null), json!(0.8)]),
         ),
         0..4,
     )
@@ -70,13 +86,13 @@ pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {
         let proposals: Vec<Value> = ps
             .into_iter()
             .enumerate()
-            .map(|(n, (c, i, state, value))| {
+            .map(|(n, (c, i, state))| {
                 json!({"id": format!("p{n}"), "asked": format!("proposal:{c}/{i}"), "serves": "todo:life/renewcard",
-                    "headline": "A card", "by": {"kind": "setup"}, "why": "Because", "state": state, "value": value,
+                    "headline": "A card", "by": {"kind": "setup"}, "why": "Because", "state": state,
                     "at": "2026-10-05T04:00:00"})
             })
             .collect();
-        json!({"payload": {"at": "2026-10-05T04:00:00", "proposals": proposals, "failed": []}, "held": ["life"]})
+        json!({"at": "2026-10-05T04:00:00", "proposals": proposals})
     })
 }
 

@@ -4,18 +4,19 @@
 import type {
   ConversationPayload,
   ConversationsPayload,
+  DrawnCard,
   FoldPayload,
-  ProposalRow,
   InboxProposalsPayload,
   MemoryPayload,
   Order,
   PhoneApp,
+  ProposalRow,
   SearchPayload,
   SkeletonScope,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { ChainStore, Chains, Core, Beside, Window } from "./core"
+import type { ChainStore, Chains, Core, Window } from "./core"
 import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -132,10 +133,9 @@ export namespace questions {
     Shown: { q: { readonly on: boolean }; a: null }
     // Answers with what the reset could not do.
     Reset: { q: { readonly store: stores.Name }; a: readonly string[] }
-    // Says what it was priced without as the inbox's reader.
-    Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<{ readonly payload: InboxProposalsPayload; readonly held: readonly string[] }> }
+    Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<InboxProposalsPayload> }
     // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
-    Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
+    Taps: { q: { readonly cards: readonly DrawnCard[] }; a: text.Text<readonly DrawnCard[]> }
     // The decision on a card the device could not make, let go.
     LetGo: { q: { readonly proposal: string }; a: null }
     // The same for the row the mark names.
@@ -252,26 +252,15 @@ export namespace questions {
         if (fetched.includes(false) || !chains.held().some(lacks)) return read()
       }
     }
-    const setNow = (): string => {
+    const setNow = (): void => {
       const held = chains.held()
-      const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
+      const changed = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of held) {
         if (!changed.includes(c.name)) continue
         told(`chain/${c.name}`, holdIn(set, c.name, c.store))
         session.kept(c.name, c.store.version())
       }
-      return named
     }
-    const FIRST_PULL_MS = 1500
-    const pulled = (): Promise<void> =>
-      Promise.all(
-        chains.held().map(c =>
-          c.sync.sync.landed()
-            ? Promise.resolve()
-            : Promise.race([chains.exchange(c.name).then(() => undefined, () => undefined), new Promise<void>(done => setTimeout(done, FIRST_PULL_MS))]),
-        ),
-      ).then(() => readAll(() => undefined))
-    const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     const reading = <A>(name: string, read: (c: chainsync.Chain) => A): Promise<A> => chains.ready(name).then(c => readAll(() => read(c)))
 
     const held = new core.Lines()
@@ -352,8 +341,8 @@ export namespace questions {
       return after.type === "Say" ? after.said : read()
     }
 
-    const inbox = last.of<{ readonly version: number; readonly set: string; readonly memory: string }, Beside<InboxProposalsPayload, InboxProposalsPayload["failed"]>>(
-      (a, b) => a.version === b.version && a.set === b.set && a.memory === b.memory,
+    const inbox = last.of<{ readonly version: number; readonly memory: string }, text.Text<InboxProposalsPayload>>(
+      (a, b) => a.version === b.version && a.memory === b.memory,
     )
 
     const refused = new Set<string>()
@@ -441,12 +430,10 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return Promise.all([ready("Inbox", turn), pulled()]).then(() =>
+          return ready("Inbox", turn).then(() =>
             whole(async () => {
               const of = proposals()
-              const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
-              told("inbox", excluded.told(excluded.NONE, read.said))
-              return text.object({ payload: read.text, held: text.printed(heldNames()) })
+              return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
             }),
           )
         case "Conversations":
@@ -553,7 +540,7 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "Taps":
-          return stores.decisions.standings().then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
+          return stores.decisions.standings().then(own => text.said<readonly DrawnCard[]>(proposals().taps(JSON.stringify(q.cards), JSON.stringify(own))))
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":

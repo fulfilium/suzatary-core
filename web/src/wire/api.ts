@@ -43,7 +43,7 @@ const drawnOf = asked.together((of: readonly Asked[]) => {
     .then(lists => lists.flatMap(list => list.answers));
 });
 
-/** Drawn by the box, since no replica in the tab holds the todo chains whole. The conversations asked in one turn of the
+/** Drawn and priced by the box, since no replica in the tab holds the todo chains whole. The conversations asked in one turn of the
  * event loop go together. One the box refuses inside its answer fails alone; a request that fails fails all asked with it. */
 export const drawnProposals = async (id: string, indices: readonly number[]): Promise<DrawnPayload> => {
   const answer = await drawnOf({ id, indices });

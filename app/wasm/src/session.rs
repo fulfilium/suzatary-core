@@ -4,8 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
+use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
@@ -19,29 +18,12 @@ struct Version(String, u32);
 struct Versions(BTreeMap<String, u32>);
 
 impl Versions {
-    fn moved(&self, held: &[Version]) -> Moved {
-        let changed = held
-            .iter()
+    fn moved(&self, held: &[Version]) -> Vec<String> {
+        held.iter()
             .filter(|Version(name, version)| self.0.get(name) != Some(version))
             .map(|Version(name, _)| name.clone())
-            .collect();
-        let mut set: Vec<String> = held
-            .iter()
-            .map(|Version(name, version)| format!("{name}:{version}"))
-            .collect();
-        set.sort();
-        Moved {
-            set: set.join(";"),
-            changed,
-        }
+            .collect()
     }
-}
-
-/// The reading set's name, and the chains whose version moved since it was last named.
-#[derive(Serialize, TS)]
-pub(crate) struct Moved {
-    set: String,
-    changed: Vec<String>,
 }
 
 #[wasm_bindgen]
@@ -61,9 +43,8 @@ impl Session {
         }
     }
 
-    /// `held` (`[[chain, version]]`) is every chain held: answers `{set, changed}`, the name of
-    /// the set (each chain with its version, sorted) and the chains whose version is not the one
-    /// last kept by [`Session::kept`].
+    /// `held` (`[[chain, version]]`) is every chain held: answers `[chain]`, those whose version is
+    /// not the one last kept by [`Session::kept`].
     pub fn moved(&self, held: &str) -> Result<String, JsError> {
         let held: Vec<Version> = parsed("held chains", held)?;
         json(&self.versions.moved(&held))
@@ -109,20 +90,9 @@ mod tests {
             let given: Vec<Version> = now.iter().map(|(n, v)| Version(n.clone(), *v)).collect();
             let moved = Versions(kept.clone()).moved(&given);
             for (name, version) in &now {
-                prop_assert_eq!(moved.changed.contains(name), kept.get(name) != Some(version));
+                prop_assert_eq!(moved.contains(name), kept.get(name) != Some(version));
             }
-            prop_assert!(moved.changed.iter().all(|name| now.contains_key(name)));
-        }
-
-        /// Two sets of chains have one name exactly when they hold the same versions, in any order.
-        #[test]
-        fn the_name_of_a_set_is_its_versions(a in held(), b in held()) {
-            let name = |held: &mut dyn Iterator<Item = (&String, &u32)>| {
-                let given: Vec<Version> = held.map(|(n, v)| Version(n.clone(), *v)).collect();
-                Versions::default().moved(&given).set
-            };
-            prop_assert_eq!(name(&mut a.iter()), name(&mut a.iter().rev()));
-            prop_assert_eq!(name(&mut a.iter()) == name(&mut b.iter()), a == b);
+            prop_assert!(moved.iter().all(|name| now.contains_key(name)));
         }
     }
 }

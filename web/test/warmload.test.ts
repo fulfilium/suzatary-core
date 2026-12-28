@@ -399,17 +399,16 @@ const storesRead = async (t: Tab): Promise<string> => {
   const stream = await t.ask({ type: "Stream", chosen: [], pages: 1 })
   assert.ok(stream.type === "Held" && stream.v !== null, JSON.stringify(stream))
   const bar: unknown = JSON.parse(utf8.decode(stream.v.text.bytes)).read.bar
-  return JSON.stringify({ rows: (JSON.parse(utf8.decode(rows.bytes)) as { payload: unknown }).payload, bar })
+  return JSON.stringify({ rows: JSON.parse(utf8.decode(rows.bytes)), bar })
 }
 // The same, as cores handed the box's whole stores, cold, read them.
 const storesCold = (): string => {
   const [i, m, a] = [inboxStoreOf(new core.Proposals(), inbox.slice(0, proposals)), storeOf(new core.Memberships(), topicStores.topics), storeOf(new core.TopicAliases(), topicStores["topic-aliases"])]
-  const chains = new core.Chains()
   const reading = new core.TopicReading(m, a)
   try {
-    return JSON.stringify({ rows: JSON.parse(utf8.decode(inboxOf(i, AT, null, chains).text.bytes)), bar: JSON.parse(utf8.decode(barOf(reading).bytes)) })
+    return JSON.stringify({ rows: JSON.parse(utf8.decode(inboxOf(i, AT, null).bytes)), bar: JSON.parse(utf8.decode(barOf(reading).bytes)) })
   } finally {
-    for (const x of [reading, chains, i, m, a]) x.free()
+    for (const x of [reading, i, m, a]) x.free()
   }
 }
 

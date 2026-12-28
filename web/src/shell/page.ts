@@ -16,6 +16,8 @@ export namespace page {
       el("a", { class: "brand", href: "#/" }, "Suzatary"),
       // One bar of words: across the top on a wide screen, fixed to the foot on a phone (`app/pages/src/destination.rs`).
       el("nav", { id: "tabbar", class: "tabbar", "aria-label": "sections" }),
+      // In the header's free room, so a sync that begins or ends moves nothing drawn under it (`shell/syncing.ts`).
+      bar("syncing", "syncbar"),
       // Before the live mark, so the mark stands at the header's end whether this door is drawn or not.
       el("button", { id: "beside", type: "button", class: "secretarytoggle", "aria-label": "Show the secretary", hidden: true }, "Secretary"),
       el("span", { id: "live", class: "live", title: "connecting…", "aria-label": "connecting…" }),
@@ -28,7 +30,6 @@ export namespace page {
     // The first thing Tab reaches: nine pages of navigation before the content is a page nobody reaches with a keyboard.
     el("a", { class: "skip", href: "#view" }, "Skip to the page"),
     header(),
-    bar("syncing", "syncbar"),
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
     bar("toast", names.of("toast"), "notice"),
     el("div", { id: "needsyou", class: "needsyouhost", "aria-live": "assertive" }),

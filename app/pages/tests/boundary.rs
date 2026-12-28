@@ -33,7 +33,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<settings::ThisDevice>();
     d.visit::<suzatary_pages::inbox::Flags>();
     d.visit::<suzatary_pages::pending::Asks>();
-    d.visit::<suzatary_pages::waiting::InboxRead>();
+    d.visit::<suzatary_topics::wire::topics::InboxProposalsPayload>();
     d.visit::<suzatary_pages::secretary::Flags>();
     d.visit::<suzatary_pages::secretary::Streamed>();
     d.visit::<suzatary_pages::conversation::Flags>();

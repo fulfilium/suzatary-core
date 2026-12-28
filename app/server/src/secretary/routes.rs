@@ -6,7 +6,7 @@
 use crate::server::Server;
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::sign::{PublicKey, Signed};
-use suzatary_api::wire::{DrawnAnswer, DrawnList, DrawnPayload, RecordPayload};
+use suzatary_api::wire::{DrawnAnswer, DrawnCard, DrawnList, DrawnPayload, RecordPayload};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
@@ -57,6 +57,7 @@ use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
 use suzatary_services::plugin::{Manifest, Release};
 use suzatary_signatures::believed::ChainSides as _;
+use suzatary_signatures::chain_set::ChainSet;
 use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
 use suzatary_store::store::Prodrome;
@@ -344,6 +345,7 @@ pub fn newest(
 pub fn drawn(
     caps: &Server<'_>,
     cards: &Cards<'_>,
+    prices: &ChainSet<'_>,
     asked: &[(ConversationId, Vec<usize>)],
 ) -> Answered<DrawnList> {
     let fold = inbox::fold(caps.secretary.inbox)?;
@@ -374,13 +376,16 @@ pub fn drawn(
                     .iter()
                     .map(|&index| {
                         let standing = stored.standing(index, &fold)?;
-                        Ok(readings::drawn(
-                            &stored,
-                            index,
-                            &standing,
-                            &drawn,
-                            memory.as_ref(),
-                        ))
+                        Ok(DrawnCard {
+                            row: readings::drawn(
+                                &stored,
+                                index,
+                                &standing,
+                                &drawn,
+                                memory.as_ref(),
+                            ),
+                            value: inbox::value(&standing.object, prices),
+                        })
                     })
                     .collect::<Result<_, Refusal>>()?;
                 Ok(DrawnPayload {

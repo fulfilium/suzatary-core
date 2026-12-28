@@ -15,7 +15,7 @@ use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para, told};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para};
 
 use crate::named::Known;
 use crate::places::Place;
@@ -166,16 +166,10 @@ impl Program for Inbox {
         let [places, resting] = Restore::watching();
         let rows = m.readings.rows();
         let sources = crate::named::once(rows.iter().flat_map(|r| match r {
-            Row::Card(_, _, row) => row.sources.clone(),
+            Row::Card(_, _, card) => card.row.sources.clone(),
             Row::Unresolved(_) => Vec::new(),
         }));
-        let cards = card::listening(
-            rows.iter().filter_map(|r| match r {
-                Row::Card(_, c, row) => Some((c.id, *row)),
-                Row::Unresolved(_) => None,
-            }),
-            Hold::Card,
-        );
+        let cards = card::listening(rows.iter().filter_map(|r| r.card()), Hold::Card);
         m.readings
             .listening(Hold::Rows)
             .chain(cards)
@@ -310,7 +304,8 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
     let mut kept = Vec::new();
     for &row in rows {
         match row {
-            Row::Card(w, conversation, card) => {
+            Row::Card(w, conversation, drawn) => {
+                let card = &drawn.row;
                 let key = card::Key::of(conversation.id, card);
                 match spot(card.state, &m.cards.stance(&key, card)) {
                     Spot::Open => open.push(row),
@@ -362,7 +357,7 @@ fn row_of<'a>(
     key: &card::Key,
 ) -> Option<&'a suzatary_topics::wire::topics::ProposalRow> {
     rows.iter().find_map(|r| match r {
-        Row::Card(_, c, row) if card::Key::of(c.id, row) == *key => Some(*row),
+        Row::Card(_, c, drawn) if card::Key::of(c.id, &drawn.row) == *key => Some(&drawn.row),
         Row::Card(..) | Row::Unresolved(_) => None,
     })
 }
@@ -430,7 +425,7 @@ fn placed(m: &mut Model) -> Vec<Effect> {
 
 fn field(r: Row<'_>) -> String {
     match r {
-        Row::Card(_, c, row) => format!("card/{}", card::Key::of(c.id, row).print()),
+        Row::Card(_, c, drawn) => format!("card/{}", card::Key::of(c.id, &drawn.row).print()),
         Row::Unresolved(w) => format!("decision/{}", w.key()),
     }
 }
@@ -456,17 +451,9 @@ fn waiting_sentence(work: usize, steps: usize) -> String {
 fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
     let waits = shown.waiting();
     let opened = m.opening.key() == Some(waits.key());
-    let unpriced = waits.unpriced().map(|chain| {
-        told(
-            "notyetpriced",
-            format!(
-                "Not yet priced: this device holds nothing of {} yet, so it is listed last.",
-                crate::listname::said(chain)
-            ),
-        )
-    });
     match shown {
-        Row::Card(_, conversation, proposal) => {
+        Row::Card(_, conversation, card) => {
+            let proposal = &card.row;
             let placed = if card::is_setup(&proposal.card.by) {
                 Placed::Setup
             } else {
@@ -481,11 +468,11 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 names: m.known.names(None),
                 opened,
             };
-            m.cards.view(drawn, unpriced, Vec::new(), Msg::Card)
+            m.cards.view(drawn, Vec::new(), Msg::Card)
         }
         Row::Unresolved(w) => {
             let said: Vec<Node<Msg>> = match w {
-                Waiting::Proposal(p, _) => vec![
+                Waiting::Proposal(p) => vec![
                     para("proposalbody", p.headline.as_str()),
                     para("proposalwhy", p.why.as_str()),
                 ],
@@ -516,7 +503,6 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                 "batch decision-unresolved"
             };
             view! { Section {Class => class, Data("decision") => w.key(), Data("field") => format!("decision/{}", w.key())} [
-                unpriced,
                 said,
                 para("problem", m.readings.problem(w)),
             ] }

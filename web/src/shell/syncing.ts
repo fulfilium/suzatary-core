@@ -38,23 +38,19 @@ export namespace syncing {
     r.node.remove()
   }
 
-  // Each line keeps its pie from one update to the next, so the pie settles to the new share.
+  // The first line in words, and how many stand behind it. The line keeps its pie from one update to the next, so the
+  // pie settles to the new share.
   export const install = (bar: HTMLElement): ((lines: readonly BarLine[]) => void) => {
-    const rows: Row[] = []
-    return lines => {
-      bar.hidden = lines.length === 0
-      lines.forEach((l, i) => {
-        const r = rows[i]
-        if (r !== undefined && retold(r, l)) return
-        const made = row(l)
-        if (r === undefined) bar.append(made.node)
-        else {
-          r.node.before(made.node)
-          gone(r)
-        }
-        rows[i] = made
-      })
-      rows.splice(lines.length).forEach(gone)
+    const rest = el("span", { class: "syncrest" })
+    bar.append(rest)
+    let drawn: Row | undefined
+    return ([first, ...others]) => {
+      bar.hidden = first === undefined
+      rest.textContent = others.length === 0 ? "" : ` and ${others.length} more`
+      if (first !== undefined && drawn !== undefined && retold(drawn, first)) return
+      if (drawn !== undefined) gone(drawn)
+      drawn = first === undefined ? undefined : row(first)
+      if (drawn !== undefined) rest.before(drawn.node)
     }
   }
 }

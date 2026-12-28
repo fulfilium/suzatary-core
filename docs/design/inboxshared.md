@@ -214,7 +214,12 @@ gives the time to the first card before and after, with 671's bench. What it mea
 - **A price changed on this device, and the box has not read it.** The card keeps its place. The todo's own page shows
   the new price at once. When the box answers with the new price, the new order is a reading, so it waits behind
   "2 updates" like every other one (`stillpage.md`). The list never moves under a reader's finger.
-- **No network:** the last price heard stands. A card that has none goes last, as an unpriced card does today.
+- **No network, in an open tab:** the last price heard stands.
+- **No network after a fresh start:** a drawn card is held in memory alone, so there is no card and no price, as before
+  this change. The person sees each proposal's headline and its reason, with no button, the oldest first, below the
+  decisions that have a price. That is acceptable: nothing in such a row can be answered, so the order of these rows
+  says what was asked first and hides nothing that is urgent and can be done. When the network is back, the cards and
+  their prices come together.
 - Gone with it: the pricing through `ChainSet` in the browser's reading of the Inbox, `held`, and the reading's `failed`.
 
 ## 4. The worker
