@@ -21,6 +21,7 @@ mod log;
 mod only;
 mod prodrome;
 mod recording;
+mod remembered;
 mod signing;
 mod version;
 
@@ -43,5 +44,6 @@ pub use log::{Decide, Edit, Log};
 pub use only::Only;
 pub use prodrome::{Prodrome, Reads, WriteLock, append_to, begun, left_out, linearised};
 pub use recording::{recording, wrote};
+pub use remembered::Remembered;
 pub use signing::{Signer, Signing, sign};
 pub use version::Version;

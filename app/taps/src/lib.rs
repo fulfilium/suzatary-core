@@ -1,8 +1,7 @@
 //! The Inbox as a part of the state that every device and the box share.
 //!
 //! A device writes one thing, the owner's [`Tap`] on a card. The box writes the rest: it asks,
-//! answers and removes. [`Taps`] is what a page draws a tap over, and [`Door`] is what the box
-//! says of one.
+//! answers and removes. [`Taps`] is what a page draws a tap over.
 
 #![forbid(unsafe_code)]
 
@@ -10,19 +9,14 @@ use std::collections::BTreeMap;
 
 use prodrome_data::event::{Actor, canonical};
 use prodrome_data::literal::Datetime;
-use prodrome_data::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon_store::objects::History;
-use prosopon_store::office::{Case, Judges, Verdict};
 use prosopon_store::proof::Signed;
 use prosopon_store::shelf::{Folded, Recorded};
 use serde::Serialize;
 use suzatary_inbox::secretary::inbox::{Fold, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-use suzatary_inbox::secretary::inbox_rule;
-use suzatary_inbox::secretary::sending::Sending;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_signatures::signatures::Seat;
 use viewtree::state::{Part, Writers};
 
 /// The owner's answer to one card.
@@ -122,49 +116,5 @@ impl Folded<Taps, Signed> for Taps {
             .objects()
             .map(|object| (object.id.as_str().to_owned(), Stand::of(object)));
         Ok(stands.collect())
-    }
-}
-
-/// What each card that the box holds does when it is performed.
-struct Cards;
-
-impl Part for Cards {
-    type Value = BTreeMap<ProposalId, Sending>;
-    type Event = Tap;
-    type Key = ProposalId;
-    const WRITERS: Writers = Writers::Commute;
-    /// A tap changes nothing of what a card does.
-    fn apply(_: &mut Self::Value, _: &Tap) {}
-    fn key(tap: &Tap) -> ProposalId {
-        tap.proposal.clone()
-    }
-}
-
-impl Folded<Taps, Signed> for Cards {
-    fn read(history: &History<'_, InboxEvent, Signed>) -> Result<Self::Value, String> {
-        Ok(inbox_rule::cards(history.dag()))
-    }
-}
-
-/// The box's door to the Inbox, which knows the deployment's root key.
-#[derive(Debug, Clone)]
-pub struct Door {
-    pub root: PublicKey,
-}
-
-impl Judges<Taps, Signed> for Door {
-    fn judge(&mut self, case: &Case<'_, Taps, Signed>) -> Result<Verdict, String> {
-        let by = if *case.by == self.root {
-            Seat::Operator
-        } else {
-            Seat::Device
-        };
-        let judged = inbox_rule::judge(case.event, by, &case.now::<Cards>()?);
-        Ok(match judged {
-            Ok(()) => Verdict::Takes,
-            Err(words) => Verdict::Refuses {
-                words: words.to_owned(),
-            },
-        })
     }
 }

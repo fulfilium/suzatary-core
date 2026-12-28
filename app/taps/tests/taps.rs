@@ -1,4 +1,4 @@
-//! What the box says of a tap ([`Door`]), and what a page draws before it has heard ([`Taps`]).
+//! What a page draws of its own tap before the box has heard it ([`Taps`]).
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ use prodrome_data::genesis::{Genesis, mk_genesis};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 use proptest::sample::subsequence;
-use prosopon_store::office::{Office, Record, Verdict};
+use prosopon_store::office::{Office, Record};
 use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
 use prosopon_store::run::Run;
 use suzatary_connect::cast::keys;
@@ -16,11 +16,9 @@ use suzatary_inbox::drawn::{a_response, asked};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox::{Asked, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
-use suzatary_inbox::secretary::inbox_rule::{NOT_HELD, ONLY_THE_BOX_ASKS};
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_inbox::secretary::sending::OPERATOR_MAY_NOT_SEND;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_taps::{Door, Tap, Taps};
+use suzatary_taps::{Tap, Taps};
 use viewtree::state::Part;
 
 fn at(second: u32) -> Datetime {
@@ -64,7 +62,7 @@ fn change(
 }
 
 /// The box's Inbox with `written` in it, each signed by the root key, and the phone's key known.
-fn office(written: Vec<Envelope<InboxEvent>>) -> Office<Taps, Signed, Door> {
+fn office(written: Vec<Envelope<InboxEvent>>) -> Office<Taps, Signed> {
     let root = keys::root();
     let known = [
         (actor("assistant"), root.clone()),
@@ -91,7 +89,7 @@ fn office(written: Vec<Envelope<InboxEvent>>) -> Office<Taps, Signed, Door> {
     };
     let mut office = Office::open(&InboxVocabulary, writer, "inbox", []).expect("the store opens");
     office.restore(&record).expect("the store goes on");
-    office.judging(Door { root })
+    office
 }
 
 fn asking() -> [(ProposalId, Envelope<InboxEvent>); 2] {
@@ -113,61 +111,6 @@ fn dismiss() -> TapAnswer {
     TapAnswer::Dismiss {
         reason: "not now".to_owned(),
     }
-}
-
-/// What the box says of `written`, posted beside its signature by the key of `seed`.
-fn said_of(written: &Envelope<InboxEvent>, seed: &str) -> Option<Verdict> {
-    let mut office = office(asking().map(|(_, asking)| asking).into());
-    let proof = Envelope::<InboxEvent>::Signed(keys::secret(seed).sign(&seal_hash(written)));
-    office
-        .receive(
-            &(),
-            [canonical_envelope(written), canonical_envelope(&proof)],
-        )
-        .expect("a whole history");
-    office.verdict(&seal_hash(written))
-}
-
-/// The root key's tap may not send mail, and a key that nobody knows is not heard at all.
-#[test]
-fn only_the_owners_device_sends() {
-    let [(mail, mail_asked), (restore, restore_asked)] = asking();
-    let refused = Some(Verdict::Refuses {
-        words: OPERATOR_MAY_NOT_SEND.to_owned(),
-    });
-    let takes = Some(Verdict::Takes);
-    let table = [
-        (&mail, &mail_asked, perform(), keys::PHONE, takes.clone()),
-        (&mail, &mail_asked, perform(), keys::ROOT, refused),
-        (&mail, &mail_asked, dismiss(), keys::ROOT, takes.clone()),
-        (&restore, &restore_asked, perform(), keys::ROOT, takes),
-        (&mail, &mail_asked, perform(), keys::DEDUP, None),
-    ];
-    for (card, asked, answer, seed, said) in table {
-        let over = vec![seal_hash(asked)];
-        let tap = change(over, "device0", card, 1, Said::Tapped(answer.clone()));
-        assert_eq!(
-            said_of(&tap, seed),
-            said,
-            "{answer:?} of {card:?} by {seed}"
-        );
-    }
-}
-
-/// A device writes taps on cards that the box asked, and nothing else.
-#[test]
-fn a_device_only_taps() {
-    let [(mail, asked), _] = asking();
-    let removes = change(vec![seal_hash(&asked)], "device0", &mail, 1, Said::Removed);
-    let unasked = ProposalId::new("p0").expect("an id");
-    let nobody = change(Vec::new(), "device0", &unasked, 1, Said::Tapped(dismiss()));
-    let words = |words: &str| {
-        Some(Verdict::Refuses {
-            words: words.to_owned(),
-        })
-    };
-    assert_eq!(said_of(&removes, keys::PHONE), words(ONLY_THE_BOX_ASKS));
-    assert_eq!(said_of(&nobody, keys::PHONE), words(NOT_HELD));
 }
 
 /// One write of a drawn history: on which card, over which of the writes before it, saying what.

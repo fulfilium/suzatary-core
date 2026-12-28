@@ -16,7 +16,6 @@ prodrome_json.workspace = true
 prodrome_data.workspace = true
 prosopon-store.workspace = true
 suzatary-inbox.workspace = true
-suzatary-signatures.workspace = true
 serde.workspace = true
 viewtree.workspace = true
 
