@@ -325,11 +325,13 @@ footer {
 
 /* ⚠️ UNTIL THE LIBRARY'S BAR TAKES ITS COLUMNS FROM ITS APP: "Conversations" is cut in the library's column on a
    phone, and nine tabs do not fit in the one it has for them. The ends are as wide as their longest words, so the
-   window's width alone places everything. */
-#strip .prosopon-topline-line {
-  --back: 8.25rem;
-  --door: 5rem;
-  grid-template-columns: var(--back) minmax(0, 1fr) var(--door);
+   window's width alone places everything. With text at twice its size the library's own two lines stand. */
+@media (min-width: 20rem) {
+  #strip .prosopon-topline-line {
+    --back: 8.25rem;
+    --door: 5rem;
+    grid-template-columns: var(--back) minmax(0, 1fr) var(--door);
+  }
 }
 
 /* A phone's tabs stand at its foot, so their row holds nothing. */
