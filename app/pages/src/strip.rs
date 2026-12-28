@@ -50,6 +50,19 @@ pub(crate) struct Route {
     pub(crate) shared: String,
 }
 
+impl Route {
+    /// A page of talks, or one with a talk on it.
+    fn talks(&self) -> bool {
+        matches!(
+            self.page,
+            PageKind::Secretary
+                | PageKind::Conversations
+                | PageKind::Conversation
+                | PageKind::Aside
+        ) || self.conversation.is_some()
+    }
+}
+
 /// The kind of page the address names: `Route`'s `type`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
@@ -121,7 +134,9 @@ pub struct Model {
     waited: Option<BTreeSet<String>>,
     /// The cards that began to wait since, less those the person put off.
     asks: BTreeSet<String>,
-    conversations: Vec<ConversationRow>,
+    /// `None` until this tab has shown a talk: to read them is to pull the lines, which no other
+    /// page needs.
+    conversations: Option<Vec<ConversationRow>>,
     facts: Option<Facts>,
     heard: Option<Heard>,
     elsewhere: Elsewhere,
@@ -261,6 +276,7 @@ impl Model {
             .chain(
                 self.conversations
                     .iter()
+                    .flatten()
                     .filter(|row| matches!(row.answer, AnswerState::Writing))
                     .filter(|row| Some(row.id.as_str()) != here)
                     .map(answering),
@@ -520,7 +536,7 @@ impl Program for Strip {
             route: Route::default(),
             waited: None,
             asks: BTreeSet::new(),
-            conversations: Vec::new(),
+            conversations: None,
             facts: None,
             heard: None,
             elsewhere: Elsewhere::default(),
@@ -536,7 +552,6 @@ impl Program for Strip {
             .listening(Hold::Rows)
             .chain([
                 watch(Hold::Route, Local::Route),
-                watch(Hold::Conversations, Local::Conversations),
                 watch(
                     Hold::Heard,
                     Local::Kept {
@@ -545,6 +560,11 @@ impl Program for Strip {
                 ),
                 watch(Hold::Shell, Local::Shell),
             ])
+            .chain(
+                m.conversations
+                    .is_some()
+                    .then(|| watch(Hold::Conversations, Local::Conversations)),
+            )
             .collect()
     }
 
@@ -560,6 +580,9 @@ impl Program for Strip {
                     }
                     Hold::Route => {
                         if let Reading::Val { v } = read::<Route>(reading) {
+                            if v.talks() {
+                                m.conversations.get_or_insert_default();
+                            }
                             m.route = v;
                             m.wait();
                         }
@@ -567,7 +590,7 @@ impl Program for Strip {
                     }
                     Hold::Conversations => {
                         if let Reading::Val { v } = read::<ConversationsPayload>(reading) {
-                            m.conversations = v.conversations;
+                            m.conversations = Some(v.conversations);
                         }
                         m.settle()
                     }
