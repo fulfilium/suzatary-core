@@ -316,6 +316,13 @@ depends = ["base", "connect", "conversations", "digest", "health", "held", "inbo
 scripts = []
 
 [[unit]]
+name = "taps"
+path = "app/taps"
+shape = "crate"
+depends = ["inbox", "prodrome-data", "prodrome-json", "prosopon-store", "signatures", "viewtree"]
+scripts = []
+
+[[unit]]
 name = "cards"
 path = "app/cards"
 shape = "crate"
@@ -642,6 +649,12 @@ name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
 use = 10303
+
+[[library.external]]
+name = "prosopon-store"
+path = "crates/prosopon-store"
+shape = "crate"
+use = 22955
 
 [[library.external]]
 name = "components"

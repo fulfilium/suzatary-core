@@ -3541,6 +3541,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-store"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=36b89b5ff7bad33863c863eb140834a7a65b6359#36b89b5ff7bad33863c863eb140834a7a65b6359"
+dependencies = [
+ "chrono",
+ "prodrome-core",
+ "prodrome-json",
+ "prodrome-wasm-exports",
+ "prosopon",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "url",
+ "viewtree",
+]
+
+[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5642,6 +5659,21 @@ dependencies = [
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
+]
+
+[[package]]
+name = "suzatary-taps"
+version = "0.0.0"
+dependencies = [
+ "prodrome-data",
+ "prodrome-json",
+ "proptest",
+ "prosopon-store",
+ "serde",
+ "suzatary-connect",
+ "suzatary-inbox",
+ "suzatary-signatures",
+ "viewtree",
 ]
 
 [[package]]

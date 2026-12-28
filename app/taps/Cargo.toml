@@ -1,0 +1,33 @@
+[package]
+name = "suzatary-taps"
+description = "Suzatary's Inbox as a part that every device and the box share: the owner's taps, and how each card stands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+autotests = false
+
+[lib]
+name = "suzatary_taps"
+path = "src/lib.rs"
+
+[dependencies]
+prodrome_json.workspace = true
+prodrome_data.workspace = true
+prosopon-store.workspace = true
+suzatary-inbox.workspace = true
+suzatary-signatures.workspace = true
+serde.workspace = true
+viewtree.workspace = true
+
+[dev-dependencies]
+suzatary-connect = { workspace = true, features = ["nothing"] }
+suzatary-inbox = { workspace = true, features = ["nothing"] }
+proptest.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
