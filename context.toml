@@ -319,7 +319,7 @@ scripts = []
 name = "taps"
 path = "app/taps"
 shape = "crate"
-depends = ["inbox", "prodrome-data", "prodrome-json", "prosopon-store", "signatures", "viewtree"]
+depends = ["inbox", "prodrome-data", "prodrome-json", "prosopon-store", "viewtree"]
 scripts = []
 
 [[unit]]
