@@ -66,9 +66,9 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "the palette's"
     );
     assert_eq!(
-        unread::<needsyou::NeedsYou>(),
+        unread::<strip::Strip>(),
         Vec::<String>::new(),
-        "the popup's"
+        "the strip's"
     );
     assert_eq!(
         unread::<settings::Settings>(),

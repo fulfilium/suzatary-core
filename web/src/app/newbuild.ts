@@ -1,5 +1,5 @@
 // The page's half of the app shell: an old build's page reloads by itself only when its cached files are gone
-// (`lost`); a newer build is offered across the top, and the one a page started on is said once.
+// (`lost`); a newer build is offered in the strip, and the one a page started on is said once.
 
 import http from "../wire/http"
 import type d from "../wire/decoder"
@@ -79,23 +79,6 @@ export namespace newbuild {
     : { type: "None" }
 
   type Acts = { readonly reload: () => void; readonly dismiss: () => void }
-
-  export const view = (l: shell.Line, acts: Acts): Node[] => {
-    const button = (label: string, cls: string, run: () => void) => el("button", { type: "button", class: cls, onclick: run }, label)
-    // Both buttons stay when Reload is pressed, so the line keeps its height and the page below stays still.
-    const spent = (label: string, cls: string) => el("button", { type: "button", class: cls, disabled: true }, label)
-    const ready = (version: string) => el("span", { class: "updatedwhat" }, `Suzatary ${version} is ready`)
-    switch (l.type) {
-      case "None":
-        return []
-      case "Updated":
-        return [el("span", { class: "updatedwhat" }, `Updated to Suzatary ${l.version} (${l.revision})`), button("Dismiss", "updateddismiss", acts.dismiss)]
-      case "Ready":
-        return [ready(l.version), button("Reload", "updatedreload", acts.reload), button("Dismiss", "updateddismiss", acts.dismiss)]
-      case "Leaving":
-        return [ready(l.version), spent("Opening…", "updatedreload"), spent("Dismiss", "updateddismiss")]
-    }
-  }
 
   export type Effects = {
     readonly about: () => Promise<About>

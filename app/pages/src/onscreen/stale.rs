@@ -17,7 +17,7 @@ impl Fold {
     /// A fold of this browser's own while the stream is up says nothing: its numbers are this
     /// moment's, and an act it holds is marked on its own row.
     #[must_use]
-    pub(crate) fn banner(&self, BannerAsk { link, offsets }: BannerAsk) -> Banner {
+    pub fn banner(&self, BannerAsk { link, offsets }: BannerAsk) -> Banner {
         let Fold::Shown { by, .. } = self else {
             return Banner::Hidden;
         };

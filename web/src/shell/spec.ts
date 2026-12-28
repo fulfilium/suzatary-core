@@ -1,5 +1,5 @@
 // What the app tells the framework's tiles host (`../prosopon/tiles`): its machine is the desk, its pages are the table's,
-// and a crumb is drawn as the shell's back button or link.
+// and a row draws no crumbs, since the way back stands in the strip (`app/pages/src/strip.rs`).
 
 import type { DeskLeaf } from "../wire/generated/pages"
 import type { tiles } from "../prosopon/tiles"
@@ -7,9 +7,6 @@ import desk from "./desk"
 import pages from "../pages/table"
 import address from "./address"
 import tokens from "../view/tokens"
-import { backButton } from "../view/page"
-import { el } from "../view/dom"
-import { chevronIcon } from "../view/icons"
 
 export namespace spec {
   type Around = desk.Around & {
@@ -17,22 +14,6 @@ export namespace spec {
     readonly arrived: (desk: desk.T) => void
     readonly release: (key: number) => void
   }
-
-  // A row's crumbs: Back where the desk says Back lands on its page, and a link where it does not. Each goes to the tree
-  // focused on its page, so it stays in its tab.
-  const crumbs = (row: { readonly crumbs: readonly { readonly leaf: DeskLeaf; readonly to: string; readonly at: string }[] }): HTMLElement[] =>
-    row.crumbs.flatMap(c => {
-      switch (c.at) {
-        case "Back":
-          return [backButton(c.leaf.label, c.to)]
-        case "Before":
-          return [el("a", { class: "back", href: c.to }, chevronIcon(), c.leaf.label)]
-        case "After":
-          return [el("a", { class: "crumbafter", href: c.to }, c.leaf.label, chevronIcon())]
-        default:
-          return []
-      }
-    })
 
   export const of = (view: HTMLElement, module: () => Promise<desk.Glue>, around: Around): tiles.Spec<DeskLeaf, desk.T> => {
     let glue: desk.Glue | null = null
@@ -49,7 +30,7 @@ export namespace spec {
         return glue.running_kept(json)
       },
       load: (leaf, mount) => pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer }),
-      crumbs,
+      crumbs: () => [],
       links: (on, open) => {
         on.addEventListener("click", e => {
           const href = address.followed(e)

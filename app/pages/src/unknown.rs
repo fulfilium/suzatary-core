@@ -68,7 +68,6 @@ impl Program for Unknown {
             width: Width::Column,
             title: "No such page".to_owned(),
             masthead: Masthead::Page,
-            back: None,
             legend: Some(format!("Nothing is routed at #{hash}.")),
             now: Vec::new(),
             shape: Shape::Lines,

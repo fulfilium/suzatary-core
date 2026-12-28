@@ -276,22 +276,22 @@ pub struct Shown {
     pub drawing: tileshost::Drawing<Face>,
     pub bar: Bar,
     pub here: Face,
-    pub back: Option<Back>,
+    pub(crate) back: Option<Back>,
 }
 
 /// The strip's way back, named by the page it goes to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[ts(rename = "DeskBack")]
-pub struct Back {
-    pub label: String,
-    pub to: String,
-    pub by: By,
+pub(crate) struct Back {
+    pub(crate) label: String,
+    pub(crate) to: String,
+    pub(crate) by: By,
 }
 
 /// `Behind` is the page the history's entry before the reader's has in focus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[ts(rename = "DeskBackBy")]
-pub enum By {
+pub(crate) enum By {
     Behind,
     Link,
 }
@@ -299,13 +299,13 @@ pub enum By {
 /// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
-    // `crumb` bounds the destinations the bar shows; a row below the root is drawn whole. The bar's
-    // band stands at the top on every viewport and is cut off before the host sees a rectangle.
+    // `crumb` bounds the destinations the bar shows. No row takes room: the strip has the way back
+    // and the tabs, so the arrangement gives the crumbs and draws none.
     // Where pages have no room side by side the focused one is drawn alone: no height is enough
     // for a stack, so a phone shows one page.
     Measures {
         divider: Px(measure::DIVIDER),
-        row: Px(measure::TAP),
+        row: Px(0),
         crumb: Px(measure::CRUMB),
         tall: Px(u32::MAX),
         root_row: RootRow::Top,
@@ -480,12 +480,11 @@ impl Model {
         let behind = self.behind.as_ref().filter(|b| same(b.focused().page()));
         let by = behind.map_or(By::Link, |_| By::Behind);
         let label = destination::word(&list).to_owned();
-        let to = match behind {
-            Some(b) => address(b),
-            None => {
-                let at = Act::Focus(self.tiles.by_key(leftmost.key)?);
-                address(&tiles::follow(tiles::act(self.tiles.clone(), at), list))
-            }
+        let to = if let Some(b) = behind {
+            address(b)
+        } else {
+            let at = Act::Focus(self.tiles.by_key(leftmost.key)?);
+            address(&tiles::follow(tiles::act(self.tiles.clone(), at), list))
         };
         Some(Back { label, to, by })
     }

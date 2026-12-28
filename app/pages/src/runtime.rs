@@ -202,6 +202,8 @@ pub enum AppEffect<A> {
     Press { key: Keyed },
     /// Put the box where its page was kept.
     Restore { lands: Lands },
+    /// An act of the strip that the shell does.
+    Strip { press: crate::strip::Press },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
@@ -245,6 +247,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             },
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
+            AppEffect::Strip { press } => AppEffect::Strip { press },
         }
     }
 }
@@ -505,6 +508,8 @@ pub enum Local {
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
+    /// What the shell tells of this device and its line to the box (`Facts`).
+    Shell,
 }
 
 /// What the box can say the words of, by the parts of the reference that name it.
@@ -546,7 +551,8 @@ pub struct LocalAnswers {
     inset: f64,
     chrome: crate::dock::Chrome,
     rested: crate::restore::Resting,
-    route: crate::needsyou::Route,
+    route: crate::strip::Route,
+    shell: Option<crate::facts::Facts>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

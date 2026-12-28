@@ -27,6 +27,7 @@ pub enum Kind {
     Undoable,
     Press,
     Restore,
+    Strip,
 }
 
 /// A page let go still performs the effect.
@@ -48,7 +49,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 15] = [
+    const OWN: [Kind; 16] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::SetRegister,
@@ -64,6 +65,7 @@ impl Kind {
         Kind::Undoable,
         Kind::Press,
         Kind::Restore,
+        Kind::Strip,
     ];
 
     /// Every effect: the framework's, then this application's.
@@ -87,7 +89,8 @@ impl Kind {
             | Kind::Sync
             | Kind::PhoneSettings
             | Kind::Core
-            | Kind::Reset => gone(Performs),
+            | Kind::Reset
+            | Kind::Strip => gone(Performs),
             Kind::Press => gone(Drops),
             Kind::Restore => gone(Waits),
         }
@@ -122,6 +125,7 @@ impl Kind {
             Case::Application(AppEffect::Undoable { .. }) => Kind::Undoable,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
             Case::Application(AppEffect::Restore { .. }) => Kind::Restore,
+            Case::Application(AppEffect::Strip { .. }) => Kind::Strip,
         }
     }
 }

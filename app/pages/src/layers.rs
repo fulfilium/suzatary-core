@@ -24,6 +24,8 @@ pub(crate) enum Sheeted {
     Topic,
     /// The tab bar's More sheet.
     More,
+    /// The strip's panel.
+    Strip,
 }
 
 impl Named for Sheeted {
@@ -33,6 +35,7 @@ impl Named for Sheeted {
         Sheeted::Find,
         Sheeted::Topic,
         Sheeted::More,
+        Sheeted::Strip,
     ];
 
     fn id(self) -> LayerId {
@@ -42,11 +45,12 @@ impl Named for Sheeted {
             Sheeted::Find => "find",
             Sheeted::Topic => "topic",
             Sheeted::More => "more",
+            Sheeted::Strip => "strip",
         })
     }
 }
 
-pub(crate) type Sheets = Stack<Sheeted, 5>;
+pub(crate) type Sheets = Stack<Sheeted, 6>;
 
 /// A sheet that holds a form, in the window's layer, which stands above the page's header and tab bar.
 pub(crate) fn raised<M: Clone + 'static>(

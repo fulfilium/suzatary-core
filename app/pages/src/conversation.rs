@@ -768,7 +768,6 @@ impl Program for Conversation {
                     title: title(m),
                     masthead: Masthead::Page,
                     width: crate::chrome::Width::Column,
-                    back: None,
                     legend: None,
                     now: vec![told(
                         "memorylink",

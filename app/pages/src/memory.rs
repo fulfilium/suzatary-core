@@ -89,7 +89,6 @@ pub struct Model {
 #[derive(Debug, Clone)]
 pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
-    Back,
     Retry,
     Run(Act),
 }
@@ -186,11 +185,6 @@ impl Program for Memory {
                     };
                 }
             },
-            Msg::Back => {
-                return vec![Effect::Back {
-                    fallback: Place::Secretary(&[]).href(),
-                }];
-            }
             Msg::Retry => {
                 return READS
                     .map(|q| Effect::Again {
@@ -227,7 +221,6 @@ impl Program for Memory {
             title: "Memory".to_owned(),
             masthead: Masthead::Page,
             width: crate::chrome::Width::Column,
-            back: Some(("Secretary", Msg::Back)),
             legend,
             now: Vec::new(),
             shape: Shape::Rows,

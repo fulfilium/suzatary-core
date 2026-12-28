@@ -248,7 +248,6 @@ impl Program for Mail {
             title: if searching { "Mail search" } else { "Mail" }.to_owned(),
             masthead: Masthead::Page,
             width: crate::chrome::Width::Column,
-            back: None,
             legend: None,
             now: vec![told("", legend), search],
             shape: Shape::Rows,

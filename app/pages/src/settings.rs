@@ -520,7 +520,6 @@ impl Program for Settings {
             title: "Settings".to_owned(),
             masthead: Masthead::Page,
             width: crate::chrome::Width::Column,
-            back: None,
             legend: None,
             now: Vec::new(),
             shape: Shape::Lines,

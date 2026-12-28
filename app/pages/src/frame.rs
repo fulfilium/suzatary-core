@@ -8,7 +8,7 @@ use viewtree::reads::{Again, Frame, Head, Standing};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width};
 use crate::zone::{self, Offset};
 
-pub(crate) struct Framed;
+pub struct Framed;
 
 impl Frame for Framed {
     /// The person's zone as the other pages are given it: the offsets their instants are said by.
@@ -42,7 +42,6 @@ impl Frame for Framed {
             title: head.title,
             masthead: Masthead::Page,
             width: Width::Column,
-            back: None,
             legend: None,
             now: head.text,
             shape: Shape::Lines,

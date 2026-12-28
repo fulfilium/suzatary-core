@@ -1,12 +1,15 @@
-//! What runs or failed outside the page in view, as one value, and the four things the strip reads
-//! from it: its words, its circle, its rows and its sentence.
+//! What runs or failed outside the page in view, as one value, and what the strip reads from it: its
+//! words, its rows and its sentence.
 
 use std::collections::BTreeSet;
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// What a thing is about. The order of the cases is the order of urgency, and nothing else holds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
+#[ts(rename = "StripKind")]
 pub(crate) enum Kind {
     Refused,
     Unsaved,
@@ -21,20 +24,10 @@ pub(crate) enum Kind {
     NewVersion,
 }
 
-/// How the small circle is drawn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Look {
-    Quiet,
-    Failed,
-    Asks,
-    Waits,
-    Offline,
-    Runs,
-    New,
-}
-
 /// What a press on a row does. Each is an act or a move the app has outside the strip too.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "StripWay")]
 pub(crate) enum Way {
     Open {
         href: String,
@@ -50,17 +43,20 @@ pub(crate) enum Way {
     /// unsent changes go with it, where that is known.
     LetGoWith {
         copy: String,
+        #[ts(type = "number | null")]
         drops: Option<usize>,
     },
     Reset {
         copy: String,
+        #[ts(type = "number | null")]
         drops: Option<usize>,
     },
     Reload,
     Dismiss,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
+#[ts(rename = "StripThing")]
 pub(crate) struct Thing {
     pub(crate) kind: Kind,
     /// Names it, and no other thing, for as long as it lasts.
@@ -74,13 +70,6 @@ pub(crate) struct Thing {
 /// Every thing that runs or failed elsewhere, most urgent first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Elsewhere(BTreeSet<Thing>);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Circle {
-    pub(crate) look: Look,
-    /// Drawn as a stroke, so that a thing said before "Offline" does not hide it.
-    pub(crate) offline: bool,
-}
 
 /// What the middle of the strip says, longest form first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,17 +93,20 @@ impl Kind {
         }
     }
 
-    fn look(self) -> Look {
+    /// What is so of one that is over, whoever ended it.
+    pub(crate) fn ended(self) -> &'static str {
         match self {
-            Kind::Refused | Kind::Unsaved | Kind::LeftOut | Kind::CannotSign => Look::Failed,
-            Kind::Asks => Look::Asks,
-            Kind::NotSent => Look::Waits,
-            Kind::Offline => Look::Offline,
-            Kind::Answering | Kind::Connecting | Kind::Syncing => Look::Runs,
-            Kind::NewVersion => Look::New,
+            Kind::Refused | Kind::Unsaved => "Not kept here any more.",
+            Kind::LeftOut => "Nothing is left out here now.",
+            Kind::CannotSign => "This device can sign.",
+            Kind::Asks => "Does not ask here any more.",
+            Kind::NotSent => "Does not wait any more.",
+            Kind::Offline | Kind::Connecting => "Connected.",
+            Kind::Answering => "Not writing any more.",
+            Kind::Syncing => "Synced.",
+            Kind::NewVersion => "Not offered any more.",
         }
     }
-
     fn words(self, n: usize) -> Words {
         let changes = if n == 1 { "change" } else { "changes" };
         let forms = |longest: String, shorter: &[String]| Words {
@@ -189,13 +181,6 @@ impl Elsewhere {
         })
     }
 
-    pub(crate) fn circle(&self) -> Circle {
-        Circle {
-            look: self.0.first().map_or(Look::Quiet, |t| t.kind.look()),
-            offline: self.offline(),
-        }
-    }
-
     /// The newest failure the person has not opened.
     pub(crate) fn sentence(&self, heard: &Heard) -> Option<&Thing> {
         heard
@@ -215,20 +200,20 @@ impl Elsewhere {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 enum Reading {
     Unread,
     Read,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 struct Told {
     key: String,
     reading: Reading,
 }
 
 /// The failures this device told the person of, oldest first, and which of them the person opened.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 #[serde(transparent)]
 pub(crate) struct Heard(Vec<Told>);
 
@@ -309,34 +294,32 @@ pub(crate) mod laws {
     }
 
     proptest! {
-        /// Words, circle and rows are quiet together, so a circle alone always means "up to date".
+        /// A middle that says nothing always means "up to date".
         #[test]
-        fn the_words_the_circle_and_the_rows_are_quiet_together(e in elsewhere()) {
+        fn the_words_and_the_rows_are_quiet_together(e in elsewhere()) {
             let empty = e.rows().next().is_none();
             prop_assert_eq!(e.words().is_none(), empty);
-            prop_assert_eq!(e.circle().look == Look::Quiet, empty);
         }
 
-        /// A press shows first what the words and the circle spoke of.
+        /// A press shows first what the words spoke of.
         #[test]
-        fn the_words_and_the_circle_speak_of_the_first_row(e in elsewhere()) {
+        fn the_words_speak_of_the_first_row(e in elsewhere()) {
             if let Some(first) = e.rows().next() {
                 let same: Elsewhere = e.rows().filter(|t| t.kind == first.kind).cloned().collect();
                 let spoken = same.words().map(|w| w.longest);
                 let words = e.words().into_iter().flat_map(|w| std::iter::once(w.longest).chain(w.shorter));
                 prop_assert!(words.into_iter().any(|w| Some(w) == spoken));
-                prop_assert_eq!(e.circle().look, same.circle().look);
                 prop_assert!(e.rows().all(|t| first.kind <= t.kind));
             }
         }
 
         /// The sentence is a row, a failure, and never less urgent than what the words speak of.
         #[test]
-        fn a_sentence_is_one_of_the_rows_and_the_circle_is_failed(e in elsewhere(), h in heard()) {
+        fn a_sentence_is_one_of_the_rows_and_the_first_row_failed_too(e in elsewhere(), h in heard()) {
             if let Some(said) = e.sentence(&h.meet(&e)) {
                 prop_assert!(said.kind.failed());
                 prop_assert!(e.rows().any(|t| t == said));
-                prop_assert_eq!(e.circle().look, Look::Failed);
+                prop_assert!(e.rows().next().is_some_and(|t| t.kind.failed()));
             }
         }
 
@@ -358,7 +341,6 @@ pub(crate) mod laws {
         #[test]
         fn offline_is_never_hidden(e in elsewhere()) {
             let off = e.rows().any(|t| t.kind == Kind::Offline);
-            prop_assert_eq!(e.circle().offline, off);
             prop_assert_eq!(e.words().is_some_and(|w| w.longest.to_lowercase().contains("offline")), off);
         }
     }

@@ -13,10 +13,10 @@ use viewtree::{Node, Program, view};
 use crate::actions::ordered;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::{Folded, Unsents};
-use crate::needsyou::{PageKind, Route};
 use crate::pile::Taps;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
+use crate::strip::{PageKind, Route};
 use crate::todoparts::{Acting, Asked, Verb, applicable, headline, offered, press, preview};
 use crate::zone::ms;
 use prosopon::{Slot, read, watch};
@@ -367,7 +367,6 @@ impl Program for Typst {
             width: Width::Wide,
             title: "Todos, drawn by Typst".to_owned(),
             masthead: Masthead::Page,
-            back: None,
             legend: None,
             now: Vec::new(),
             shape: Shape::Rows,

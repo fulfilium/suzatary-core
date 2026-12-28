@@ -1,20 +1,8 @@
 // The box moving is heard by what the page reads, never told to the page.
 
-import { el } from "./dom"
-import { chevronIcon } from "./icons"
-import address from "../shell/address"
-
 interface Mounted {
   readonly destroy: () => void
 }
 
 // A page with its code loaded, drawn in one synchronous step.
 export type Draw = (root: HTMLElement) => Mounted
-
-/** Back, or the fallback route when the tab has nothing to go back to (a deep link opened cold). */
-export const backButton = (label: string, fallback: string): HTMLElement =>
-  el("button", {
-    type: "button",
-    class: "back",
-    onclick: () => address.back(fallback),
-  }, chevronIcon(), label)
