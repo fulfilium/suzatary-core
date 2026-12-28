@@ -34,7 +34,7 @@ export namespace inboxthread {
     readonly held: Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
-    // The box's stream named the Inbox.
+    // The box's stream named the Inbox, or opened and may have missed naming it.
     readonly heard: () => void
   }
 
@@ -54,20 +54,24 @@ export namespace inboxthread {
   export const flags = (who: Who, { root, store }: Opening, held: device.T["held"]): string =>
     JSON.stringify({ run: seed.drawn(), who, root, store: JSON.parse(store), device: held })
 
-  // The box's stream says when it has something new, so a letter that it has answered waits for that word before it
-  // goes again.
-  const letters = (may: Promise<"Posts" | "Reads">, moved: (then: () => void) => () => void): sources.Holds<readonly Given[]> => {
-    let answered: string | null = null
+  // The box's words that the Inbox moved, counted, and who waits for the next.
+  type Words = { readonly said: () => number; readonly next: (then: () => void) => () => void }
+
+  // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
+  // was on its way may tell of what its answer does not hold.
+  const letters = (may: Promise<"Posts" | "Reads">, words: Words): sources.Holds<readonly Given[]> => {
+    let answered: { readonly body: string; readonly at: number } | null = null
     const word = (signal: AbortSignal): Promise<void> =>
       new Promise(go => {
-        const unhear = moved(() => (unhear(), go()))
+        const unhear = words.next(() => (unhear(), go()))
         signal.addEventListener("abort", unhear)
       })
     return sources.over(async (body, signal) => {
-      if (body === answered) await word(signal)
+      if (body === answered?.body && words.said() === answered.at) await word(signal)
       answered = null
+      const at = words.said()
       const response = await http.answered(LETTERS, (await may) === "Posts" ? { type: "Posts", body } : { type: "Reads" }, signal)
-      if (response.ok) answered = body
+      if (response.ok) answered = { body, at }
       return response
     })
   }
@@ -102,6 +106,8 @@ export namespace inboxthread {
 
   export const of = (core: Core, moved: () => void): T => {
     const hearers = new Set<() => void>()
+    let said = 0
+    const words: Words = { said: () => said, next: then => (hearers.add(then), () => void hearers.delete(then)) }
     let opened: (opening: Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
     let taps: () => readonly OwnTap[] = () => []
@@ -120,7 +126,7 @@ export namespace inboxthread {
       holds(program)
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
-      const box = letters(met.then(({ may }) => may), then => (hearers.add(then), () => void hearers.delete(then)))
+      const box = letters(met.then(({ may }) => may), words)
       return { program: watched(program, moved), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {
@@ -128,7 +134,10 @@ export namespace inboxthread {
       opening: () => opening,
       held,
       taps: () => taps(),
-      heard: () => [...hearers].forEach(then => then()),
+      heard: () => {
+        said += 1
+        for (const then of [...hearers]) then()
+      },
     }
   }
 }

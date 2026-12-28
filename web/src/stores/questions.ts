@@ -290,7 +290,10 @@ export namespace questions {
       stream.open(
         stream.of(storeevents.PATH),
         {
-          opened: () => stores.opened(),
+          opened: () => {
+            stores.opened()
+            inboxThread.heard()
+          },
           frame: data => {
             const f = readFrame(data)
             if (f === null) return

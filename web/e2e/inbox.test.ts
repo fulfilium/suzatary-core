@@ -346,7 +346,7 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
   await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
-  await app.page.refuseRequests(["/api/stores/inbox/objects"], "the box is not taking posts");
+  await app.page.refuseRequests(["/api/stores/inbox/letters"], "the box is not taking posts");
   try {
     await app.page.click(`${row} .act-confirm`);
     await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
