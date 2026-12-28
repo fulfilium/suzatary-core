@@ -734,6 +734,13 @@ fn the_card_a_refusal_files_is_drawn_at_once_after_the_refusal_was() {
             rt.hear(scene_input(reading), Hearing::Reading, &Covered::default());
         }
         assert_eq!(rt.waiting() == 0, own, "own: {own}");
+        // The card leaving again is not waited for.
+        rt.hear(
+            scene_input(&readings[0]),
+            Hearing::Reading,
+            &Covered::default(),
+        );
+        assert!(rt.waiting() > 0, "own: {own}");
     }
 }
 

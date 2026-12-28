@@ -206,11 +206,19 @@ pub(super) fn code_grant<'a>(
 }
 
 fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String) -> Owed {
-    Owed::one(Proposal::Act(act), why).since(connected(inbox, account))
+    let connect = connected(inbox, account);
+    Owed::one(Proposal::Act(act), why)
+        .since(connect.as_ref().map(|(at, _)| *at))
+        .about(
+            &connect
+                .map(|(_, card)| card.into())
+                .into_iter()
+                .collect::<Vec<_>>(),
+        )
 }
 
-/// When `account` was last connected from a card.
-fn connected(inbox: &inbox::Fold, account: &EmailAddress) -> Option<Datetime> {
+/// When `account` was last connected from a card, and that card.
+fn connected(inbox: &inbox::Fold, account: &EmailAddress) -> Option<(Datetime, ProposalRef)> {
     inbox
         .objects()
         .filter(|object| match &object.asked.proposal {
@@ -222,11 +230,11 @@ fn connected(inbox: &inbox::Fold, account: &EmailAddress) -> Option<Datetime> {
         })
         .filter_map(|object| match object.reading.shown() {
             Some(answer) if matches!(answer.response, Responded::Done(Done::Acted { .. })) => {
-                Some(answer.at)
+                Some((answer.at, object.asked.asked.clone()))
             }
             _ => None,
         })
-        .max()
+        .max_by_key(|(at, _)| *at)
 }
 
 fn outside(declared: &Declared, plugin: &PluginName, origin: &Origin) -> bool {

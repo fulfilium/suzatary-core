@@ -53,8 +53,8 @@ is drawn at once, and any other reading is news, so an outside write that lands 
 held. So that retiring the record of a tap is not news, a card that no longer asks reads the same
 with that record and without it (`secretary::decided::join`). A card the person
 said yes to is also an own act until its try ends, so the reading that ends it is drawn at once.
-A card that such a tap makes, a calendar's Allow or a sign-in's code, names the tapped card among
-its sources, and the reading that draws one more card naming it is drawn at once too.
+A card that such a tap or a Fix makes, a calendar's Allow or a sign-in's code, names the tapped card
+among its sources, and the reading that draws one more card naming it is drawn at once too.
 
 For the box's readings, an own act's result has come with this: a write is not done with for a page
 while a reading of that page which can carry its result has not come since the box performed it. So
