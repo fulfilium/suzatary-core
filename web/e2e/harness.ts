@@ -690,6 +690,8 @@ export const STRIP = "#strip .prosopon-topline-line";
 export const NEWS = "#strip .prosopon-news";
 export const BACK = "#strip .prosopon-topline-way :is(a, button)";
 export const DOOR = "#strip .prosopon-topline-act button";
+/** What the strip says in full of the newest failure nobody has read. */
+export const SENTENCE = "#strip .prosopon-topline-says";
 export const ELSEWHERE = "#strip .elsewhere:not(.settled)";
 
 /** True once the strip's middle says `words`, in whichever of its forms fits. */
