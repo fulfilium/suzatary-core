@@ -105,6 +105,14 @@ fn with_no_model_answering_the_sign_in_keeps_the_subscription_token() {
         "the button is the link the CLI drew"
     );
     assert_eq!(code["state"], "acted", "{code}");
+    let connected = format!(
+        "proposal:{}/0",
+        suzatary_base::conversation_id::SETUP.as_str()
+    );
+    assert!(
+        code["sources"].to_string().contains(&connected),
+        "the code card names the card whose tap began it: {code}"
+    );
     assert_eq!(
         finished["proposals"][0]["state"], "acted",
         "the sign-in ended with it"

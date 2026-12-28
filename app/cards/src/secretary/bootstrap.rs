@@ -11,8 +11,9 @@ use crate::secretary::noticed::Owed;
 use suzatary_connect::settings::{Settable, Settables};
 use suzatary_health::health::{Healths, Instant, Reading};
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_inbox::secretary::sign_in::SignInUrl;
+use suzatary_inbox::secretary::sign_in::Waiting;
 
 /// What the box knows of its model.
 #[derive(Clone, Copy)]
@@ -49,17 +50,25 @@ impl Answering<'_> {
     }
 }
 
-/// The cards the model owes: each open sign-in's code card, and while it does not answer, the
-/// subscription's sign-in.
+/// The cards the model owes: each open sign-in's code card, naming the card whose tap began it,
+/// and while the model does not answer, the subscription's sign-in.
 #[must_use]
-pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
+pub fn owed(answering: &Answering<'_>, open: &[Waiting], inbox: &inbox::Fold) -> Owed {
     let codes = open
         .iter()
-        .map(|url| {
+        .map(|waiting| {
+            let began = inbox.get(&waiting.began);
+            let tapped: Vec<_> = began
+                .map(|object| object.asked.asked.clone().into())
+                .into_iter()
+                .collect();
             Owed::one(
-                Proposal::Act(Act::SignInCode { url: url.clone() }),
+                Proposal::Act(Act::SignInCode {
+                    url: waiting.url.clone(),
+                }),
                 "a sign-in waits for the code its page shows",
             )
+            .about(&tapped)
         })
         .fold(Owed::default(), Owed::then);
     if answering.any() {

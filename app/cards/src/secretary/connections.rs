@@ -257,9 +257,11 @@ pub type Filer<'a> = (
     &'a dyn Clock,
 );
 
-/// File the box's card asking to let `plugin`, a bundle of `release`, reach `origin`.
+/// File the box's card asking to let `plugin`, a bundle of `release`, reach `origin`, naming the
+/// tapped card it was asked on.
 pub fn grant(
     to: Filer<'_>,
+    asked: &ProposalRef,
     plugin: &PluginName,
     origin: &Origin,
     release: &Release,
@@ -272,7 +274,8 @@ pub fn grant(
                 origin: origin.clone(),
             }),
             asking(plugin, origin, release),
-        ),
+        )
+        .about(&[asked.clone().into()]),
     )
 }
 

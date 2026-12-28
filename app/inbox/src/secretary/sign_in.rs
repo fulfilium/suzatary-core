@@ -48,10 +48,18 @@ impl SignInUrl {
 #[error("{0:?} is not an https link on a bare host")]
 pub struct NotASignIn(pub String);
 
+/// A sign-in the box holds open.
+#[derive(Debug, Clone)]
+pub struct Waiting {
+    pub url: SignInUrl,
+    /// The card whose tap began it.
+    pub began: ProposalId,
+}
+
 /// The sign-ins the box holds open, each waiting for its code; held in no
 /// capability record, so only a tap reaches one.
 pub trait Sessions: Sync {
-    fn open(&self) -> Vec<SignInUrl>;
+    fn open(&self) -> Vec<Waiting>;
 
     /// Type `code` into the sign-in at `url`, and answer the card that began it with the token
     /// the code is exchanged for, or why none came in words that never carry the code or a

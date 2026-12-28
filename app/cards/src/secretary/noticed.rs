@@ -272,7 +272,7 @@ pub struct Seen<'a> {
     /// The model's observed calls.
     pub answered: &'a Healths<String>,
     /// The sign-ins the box holds open.
-    pub open: &'a [suzatary_inbox::secretary::sign_in::SignInUrl],
+    pub open: &'a [suzatary_inbox::secretary::sign_in::Waiting],
     /// The connection tables now; `None` (unreadable) holds every card.
     pub declared: Option<&'a suzatary_connect::connect::Declared>,
     /// Every source's results; `None` (unreadable) holds every card.
@@ -307,7 +307,7 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
     };
     let in_use = seen.settables.restricted(|by| by.in_use(seen.pushed));
     let owed = super::fixes::owed(&in_use, answered(Answer::Missing), inbox)
-        .then(super::bootstrap::owed(&answering, seen.open))
+        .then(super::bootstrap::owed(&answering, seen.open, inbox))
         .then(seen.declared.map_or_else(
             || Owed::default().holding(),
             |declared| {
