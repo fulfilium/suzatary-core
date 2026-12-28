@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { newsSays, openPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
+import { newsSays, openPanel, shutPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
@@ -243,6 +243,7 @@ app.scene("a Done and a new todo made before the first copy of the list lands ar
   assert.equal(await heldObjects(), 0, "this device still holds nothing of the chain");
   assert.equal((await fold(app.page)).find((entry) => entry.todo === todo)?.state, "open", "nothing reached the box yet");
 
+  await shutPanel(app.page)
   await saveTodo(app.page, "Typed before the first copy");
   const typedWaits = `${panelRow("Typed before the first copy")} !== undefined`;
   await app.page.waitFor(newsSays("2 not sent"), { timeout: 8000 });

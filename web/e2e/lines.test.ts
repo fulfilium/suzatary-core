@@ -276,7 +276,7 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
 })
 
 app.scene("the list draws and the badge is counted with no request for the lines, which are pulled when the secretary opens", async () => {
-  // The popup reads the proposals from the inbox, which the boot may pull; the lines wait for a page that reads them.
+  // The strip reads the proposals from the inbox, which the boot may pull; the lines wait for a page that reads them.
   await app.resize(PHONE)
   // The lines' pulls, never their stream, which a capture would wait on forever.
   const LINES = ["/api/stores/lines/skeleton", "/api/stores/lines/content"]
