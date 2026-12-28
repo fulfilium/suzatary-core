@@ -103,7 +103,7 @@ impl Finding {
     }
 
     /// Whether the finding's value is a public key, read from `text`, the file the scanner read.
-    /// It stands when the rule is another, when its columns hold more than one field of 64 hex
+    /// It stands when the rule is another, when its columns are not one field holding 64 hex
     /// digits, or when no whole and well formed literal of the file names that value.
     #[must_use]
     pub fn judge(&self, text: &str) -> Verdict {

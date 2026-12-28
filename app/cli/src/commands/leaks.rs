@@ -52,8 +52,8 @@ enum Scanner {
     },
     /// Read the scanner's report on stdin, one `<n>\t<line>\t<start>\t<end>\t<rule>` row a
     /// finding, over the copy `scan-copy` wrote, and print each finding that stands as
-    /// `path:line`. A `generic-api-key` finding that is the key field of a whole `Signed`
-    /// literal is a public key and is counted, never printed.
+    /// `path:line`. A `generic-api-key` finding whose value a whole `Signed` or `KeyAdded`
+    /// literal of its file names is a public key and is counted, never printed.
     ScanReport {
         /// The index `scan-copy` printed.
         index: PathBuf,
