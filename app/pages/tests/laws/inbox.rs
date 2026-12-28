@@ -761,3 +761,82 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
         }
     }
 }
+
+/// Law: what became of the person's own tap is drawn at once, though the card's row and the letter
+/// that tells the page's own Inbox come one after the other, whichever is first.
+#[test]
+fn a_tap_that_was_not_sent_is_said_at_once() {
+    use prosopon::kept::Line;
+    use prosopon_store::server::Says;
+    use suzatary_pages::shared::{Msg, Sharing};
+    use viewtree::live;
+    use viewtree::program::{Covered, Hearing, Program as _};
+    let key = card::Key {
+        conversation: "s".to_owned(),
+        index: 0,
+    };
+    let card = |row: Value| {
+        Msg::Page(answered(
+            inbox::Hold::Rows(Watched::Cards("s".to_owned())),
+            &drawn_cards("s", &[(row, None)]),
+        ))
+    };
+    let host = |asking, body: Value| {
+        inbox::Msg::Host(Box::new(Input::Answered {
+            ask: inbox::Ask::Card(asking),
+            answer: Answer::Done {
+                body: Text::printed(&body),
+            },
+        }))
+    };
+    for row_first in [true, false] {
+        let (mut rt, _) = Runtime::<Sharing<inbox::Inbox>>::start(inbox::Flags {
+            context: context(true),
+            open: String::new(),
+            now: 1_790_000_000_000,
+        });
+        let rows = answered(
+            inbox::Hold::Rows(Watched::Proposals),
+            &rows_of([("s", 0, json!({"kind": "open"}))]),
+        );
+        let filled = card::Ev::Entered(card::Entry::Filled);
+        let steps = chains_read().into_iter().chain([rows]).map(Msg::Page);
+        let taps = [
+            inbox::Msg::Card(key.clone(), filled),
+            inbox::Msg::Card(key.clone(), card::Ev::Yes(0)),
+            host(sealing(key.clone(), "p0"), a_sealed_value()),
+            host(moment(key.clone(), "p0"), json!(1_790_000_000_000_u64)),
+        ];
+        let steps = steps.chain([card(secret_card("standing"))]);
+        for step in steps.chain(taps.map(Msg::Page)) {
+            rt.step(step);
+        }
+        let hold = waiting(&rt);
+        let names = vec![hold.thing.name()];
+        let over = Says::Device(Line::Gone { names });
+        rt.step(Msg::Heard(Box::new(live::Spoken::Device(
+            live::Heard::Took(over),
+        ))));
+        let tap = hold.rests[0].text().expect("a print");
+        let (told, over) = suzatary_taps::drawn::not_sent("p0", tap);
+        let mut failed = secret_card("failed");
+        failed["tries"] = 1.into();
+        failed["over"] = json!(over);
+        // A page with no row on the screen takes every reading, so report all of them.
+        rt.look(None, &(0..10_000).collect::<Vec<_>>());
+        let mut readings = [card(failed), letter(&told)];
+        if !row_first {
+            readings.reverse();
+        }
+        for reading in readings {
+            rt.hear(reading, Hearing::Reading, &Covered::default());
+        }
+        let mut dom = viewtree::dom::Dom::default();
+        dom.apply(&viewtree::Painter::start(Sharing::<inbox::Inbox>::view(rt.model())).1);
+        let page = dom.page();
+        let drawn = [("data-pile", "p0"), ("data-field", "card/s/0")]
+            .map(|(name, value)| drawn_with(&page, name, value));
+        assert_eq!(drawn, [0, 1], "row first: {row_first}");
+        assert_eq!(rt.waiting(), 0, "row first: {row_first}");
+    }
+}

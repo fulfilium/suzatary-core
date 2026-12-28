@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::change::mk_change;
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, parse_envelope, seal_hash};
 use prodrome_data::genesis::{Genesis, mk_genesis};
 use prodrome_data::literal::Datetime;
 use prodrome_data::sign::PublicKey;
@@ -16,6 +16,7 @@ use suzatary_connect::cast::keys;
 use suzatary_inbox::drawn::asked;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
+use suzatary_inbox::secretary::responded::{Responded, Tried};
 use viewtree::replica::Needs;
 
 use crate::Taps;
@@ -145,6 +146,24 @@ fn asking(card: &str) -> Envelope<InboxEvent> {
 #[must_use]
 pub fn over(card: &str) -> Vec<String> {
     vec![seal_hash(&asking(card)).to_hex()]
+}
+
+/// What the box tells a page once it tried the tap printed as `tap` on `card` and nothing was sent, and what the card's row is then drawn from.
+#[must_use]
+pub fn not_sent(card: &str, tap: &str) -> (serde_json::Value, Vec<String>) {
+    let id = ProposalId::new(card).expect("a card's id");
+    let tap = parse_envelope(&InboxVocabulary, tap).expect("a tap's print");
+    let tried = Said::Responded(Responded::Tried {
+        attempt: 1,
+        tried: Tried::NotSent {
+            reason: "The post failed.".to_owned(),
+        },
+    });
+    let tried = change(vec![seal_hash(&tap)], "assistant", &id, 1, tried);
+    let over = vec![seal_hash(&tried).to_hex()];
+    let told = office(vec![asking(card), tap, tried]).frame(&Needs::everything());
+    let told = serde_json::to_value(told.expect("the box tells its Inbox")).expect("a print");
+    (told, over)
 }
 
 /// What the page of a person who writes opens with, on a device that keeps nothing yet, where the box holds `cards`.

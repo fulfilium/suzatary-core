@@ -1,10 +1,7 @@
 use crate::cards::*;
 use crate::common::*;
-use prosopon::kept::Given;
-use prosopon_store::server::Gives;
 use suzatary_pages::shared;
-use viewtree::live;
-use viewtree::program::{Covered, Hearing, Program as _};
+use viewtree::program::{Covered, Hearing};
 
 fn overview() -> impl Strategy<Value = Value> {
     let line = |n: u8, standing: Value, cards: Value| {
@@ -197,46 +194,14 @@ fn a_card_tap_answered_asks_the_overview_again() {
         rt.step(shared::Msg::Page(step));
     }
     let mut answer = opening(&[])["store"].clone();
-    answer["refused"][waiting(&rt).as_str()] = "The box said no.".into();
-    let spoken = live::Spoken::Other(
-        "server".to_owned(),
-        live::Heard::Took(prodrome_json::from_str(&answer.to_string()).expect("an answer")),
-    );
-    let effects = rt.step(shared::Msg::Heard(Box::new(spoken))).1;
+    answer["refused"][waiting(&rt).rests[0].name().to_hex().as_str()] = "The box said no.".into();
+    let effects = rt.step(letter(&answer)).1;
     assert!(
         effects
             .iter()
             .any(|e| matches!(e, Effect::Again { path, .. } if path == "/api/overview")),
         "{effects:?}"
     );
-}
-
-/// The name of the one tap that waits for its Undo, as another window of this device would send it.
-fn waiting(rt: &Runtime<shared::Sharing<settings::Settings>>) -> String {
-    let given = |source: &shared::Sub<_>| {
-        let shared::Sub::Shared(source) = source else {
-            return Vec::new();
-        };
-        match &**source {
-            live::Source::Store(live::Telling {
-                syncing:
-                    live::Syncing::Send {
-                        letter: Gives::Device(given),
-                        ..
-                    },
-                ..
-            }) => given.clone(),
-            live::Source::Store(_) | live::Source::Undo(_) | live::Source::Waits(_) => Vec::new(),
-        }
-    };
-    shared::Sharing::<settings::Settings>::subscriptions(rt.model())
-        .iter()
-        .flat_map(|(_, source)| given(source))
-        .find_map(|given| match given {
-            Given::Root(root) => root.rests.first().map(|tap| tap.name().to_hex()),
-            Given::Unsigned(_) | Given::Replace { .. } => None,
-        })
-        .expect("the tap waits for its Undo")
 }
 
 /// The page of a person who writes, once it read `before` and the Inbox that asked its cards.

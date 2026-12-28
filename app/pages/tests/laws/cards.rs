@@ -1,4 +1,9 @@
 use crate::common::*;
+use prosopon::kept::{Given, Root};
+use prosopon_store::server::Gives;
+use suzatary_pages::shared;
+use viewtree::live;
+use viewtree::program::Program as _;
 
 /// A link to store (a typed value), a grant (a confirmed yes), or an email (a confirmed send),
 /// standing, failed, or answered.
@@ -52,6 +57,42 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
 /// The Inbox of a page of a person who writes, where the box asked `cards`.
 pub(crate) fn opening(cards: &[&str]) -> Value {
     suzatary_taps::drawn::opening(cards)
+}
+
+/// What the box said to the page, as the page hears it.
+pub(crate) fn letter<M>(answer: &Value) -> shared::Msg<M> {
+    shared::Msg::Heard(Box::new(live::Spoken::Other(
+        "server".to_owned(),
+        live::Heard::Took(prodrome_json::from_str(&answer.to_string()).expect("an answer")),
+    )))
+}
+
+/// The hold of the one tap that waits for its Undo, and that tap beneath it.
+pub(crate) fn waiting<P: shared::Shares<Msg: 'static>>(rt: &Runtime<shared::Sharing<P>>) -> Root {
+    let given = |source: &shared::Sub<_>| {
+        let shared::Sub::Shared(source) = source else {
+            return Vec::new();
+        };
+        match &**source {
+            live::Source::Store(live::Telling {
+                syncing:
+                    live::Syncing::Send {
+                        letter: Gives::Device(given),
+                        ..
+                    },
+                ..
+            }) => given.clone(),
+            live::Source::Store(_) | live::Source::Undo(_) | live::Source::Waits(_) => Vec::new(),
+        }
+    };
+    shared::Sharing::<P>::subscriptions(rt.model())
+        .iter()
+        .flat_map(|(_, source)| given(source))
+        .find_map(|given| match given {
+            Given::Root(root) => (!root.rests.is_empty()).then_some(root),
+            Given::Unsigned(_) | Given::Replace { .. } => None,
+        })
+        .expect("the tap waits for its Undo")
 }
 
 fn asked(proposal: &str) -> suzatary_inbox::secretary::inbox::ProposalId {

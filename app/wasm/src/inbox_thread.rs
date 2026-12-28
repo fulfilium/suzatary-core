@@ -16,7 +16,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::host::Host;
 use viewtree::replica::Store;
-use viewtree::state::Said;
+use viewtree::state::{ObjectKey, Said, Standing};
 use wasm_bindgen::prelude::*;
 
 use crate::{json, refused};
@@ -47,6 +47,8 @@ pub struct InboxThread {
     /// The last objects of what [`Self::folded`] is made of.
     tips: BTreeSet<Hash>,
     folded: OnceCell<Fold>,
+    /// Where this device's taps stood at [`Self::version`].
+    stood: Vec<(ObjectKey, Standing)>,
     version: u32,
 }
 
@@ -60,6 +62,7 @@ impl InboxThread {
             host,
             tips: BTreeSet::new(),
             folded: OnceCell::new(),
+            stood: Vec::new(),
             version: 0,
         };
         thread.moved()?;
@@ -146,15 +149,22 @@ impl InboxThread {
         Ok(self.folded.get_or_init(|| Fold::of(&nodes)))
     }
 
-    /// An answer of the box that brings nothing leaves the fold as it is.
+    /// An answer of the box that brings nothing leaves the fold as it is. One that only says where a tap stands moves
+    /// the version alone.
     fn moved(&mut self) -> Result<(), JsError> {
         let store = self.host.model().store().map_err(refused)?;
         let tips = store.read().dag().tips();
+        let own = store.own().map_err(refused)?.into_iter();
+        let stood = own.map(|own| (own.key, own.standing)).collect();
+        if tips == self.tips && stood == self.stood {
+            return Ok(());
+        }
         if tips != self.tips {
             self.tips = tips;
             self.folded = OnceCell::new();
-            self.version += 1;
         }
+        self.stood = stood;
+        self.version += 1;
         Ok(())
     }
 }

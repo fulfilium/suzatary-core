@@ -50,7 +50,7 @@ const told = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8"))
 export const OPENING: inboxthread.Opening = { root: told.root, store: JSON.stringify(told.inbox_opening) }
 
 /** The Inbox of the fixture as the worker holds it once it opened. The caller frees it. */
-export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxthread.flags({ type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
+export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxthread.flags(null, { type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
 
 // What the box answers for the Inbox at `path`: its first letter.
 export const inboxAnswered = (path: string): Response | null => (path === inboxthread.LETTERS ? new Response(OPENING.store) : null)
@@ -70,7 +70,7 @@ Object.assign(globalThis, {
 export const openInbox = <W extends ReturnType<typeof questions.serve>>(serve: W): W => {
   const { port1 } = new MessageChannel()
   serve.inbox({ inbox: port1, signs: { type: "Reads" } })
-  serve.inbox({ inbox: { root: OPENING.root, may: "Reads" } })
+  serve.inbox({ inbox: { root: OPENING.root, actor: null } })
   return serve
 }
 

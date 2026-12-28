@@ -1084,17 +1084,12 @@ export const CHAIN_LITERALS = `
         literals.push(...answer.objects);
       }`
 
-/** Script run in the page: `inbox` is the core's inbox holding the box's whole skeleton and every literal a reading reads. */
+/** Script run in the page: `inbox` is the core's inbox as a new device that only reads opens it. */
 export const INBOX_HELD = `
-      const skeleton = await (await fetch("/api/stores/inbox/skeleton")).json();
-      const inbox = new core.Proposals();
-      inbox.piece(JSON.stringify(skeleton), 0);
-      inbox.land().free();
-      const read = skeleton.nodes.filter((n) => !(n.header.node === "structure" && n.header.kind === "Signed")).map((n) => n.hash).sort();
-      for (let at = 0; at < read.length; at += 64) {
-        const answer = await (await fetch("/api/stores/inbox/content?hashes=" + read.slice(at, at + 64).join(","))).json();
-        inbox.hold(JSON.stringify(answer.objects.map((o) => ({ hash: o.hash, text: o.literal }))), "[]");
-      }`
+      const { root } = await (await fetch("/api/me")).json();
+      const store = await (await fetch("/api/stores/inbox/letters")).json();
+      const run = "0".repeat(64);
+      const inbox = new core.InboxThread(JSON.stringify({ run, who: { type: "Reads" }, root, store, device: { type: "Clearable", things: [] } }));`
 
 /** Opens the pile of what was settled, if it is shut. */
 export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .prosopon-fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;

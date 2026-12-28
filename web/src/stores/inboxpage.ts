@@ -36,7 +36,7 @@ export namespace inboxpage {
   export const flags = async (actor: string | null): Promise<string> => {
     const { signs, kept } = await open()
     const opening = await remote.ask({ type: "Opening" }, lanes.FIRST)
-    return inboxthread.flags(actor === null || signs.type === "Reads" ? { type: "Reads" } : { type: "Writes", actor, key: signs.key.public }, opening, kept.held)
+    return inboxthread.flags(actor, signs, opening, kept.held)
   }
 
   // The lines of one page. The one to the device says what one page holds, so each has its own.

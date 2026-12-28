@@ -23,11 +23,10 @@ pub type Held = Shelf<Taps, Signed, Server>;
 #[derive(Debug, FromJson)]
 #[serde(tag = "type")]
 enum Who {
-    /// A page of somebody the box names, on a device that signs with `key`.
+    /// Somebody the box names, on a device that signs with `key`. The thread is this too: a store shows as its own only
+    /// what its writer wrote.
     Writes { actor: String, key: String },
-    /// The thread of a device that signs with `key`: it holds what the pages write and writes nothing itself.
-    Keeps { key: String },
-    /// Any store of a device that holds no key, and a page of somebody whom the box does not let write.
+    /// A device that holds no key, or somebody whom the box does not let write.
     Reads,
 }
 
@@ -55,10 +54,6 @@ impl TryFrom<Seed> for Opening {
         // A store has a writer even where nothing is written.
         let (actor, key) = match seed.who {
             Who::Writes { actor, key } => (actor, PublicKey::new(&key).map_err(|e| e.to_string())?),
-            Who::Keeps { key } => (
-                "thread".to_owned(),
-                PublicKey::new(&key).map_err(|e| e.to_string())?,
-            ),
             Who::Reads => ("reader".to_owned(), root.clone()),
         };
         let writer = Writer {

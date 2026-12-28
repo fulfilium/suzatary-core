@@ -19,9 +19,10 @@ export namespace inboxthread {
   // What this device signs with. A browser that keeps no key only reads.
   export type Signs = { readonly type: "Signs"; readonly key: signer.Key } | { readonly type: "Reads" }
   // What a store of the Inbox does with it (`suzatary_taps::opening`).
-  export type Who = { readonly type: "Writes"; readonly actor: string; readonly key: string } | { readonly type: "Keeps"; readonly key: string } | { readonly type: "Reads" }
-  // What the box said of itself and of the person: the key it signs with, and whether it takes a letter from them.
-  export type Met = { readonly root: string; readonly may: "Posts" | "Reads" }
+  type Who = { readonly type: "Writes"; readonly actor: string; readonly key: string } | { readonly type: "Reads" }
+  // What the box said of itself and of the person: the key it signs with, and whom a write of theirs names, null where
+  // it takes none from them.
+  export type Met = { readonly root: string; readonly actor: string | null }
   // What the page says to the worker: the port that its thread speaks through, and the box met.
   export type Asked = { readonly inbox: MessagePort; readonly signs: Signs } | { readonly inbox: Met }
   // What a page opens its own part of the Inbox with, beside what the device keeps.
@@ -51,15 +52,18 @@ export namespace inboxthread {
     return line.signed(kept, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
   }
 
-  export const flags = (who: Who, { root, store }: Opening, held: device.T["held"]): string =>
-    JSON.stringify({ run: seed.drawn(), who, root, store: JSON.parse(store), device: held })
+  const who = (actor: string | null, signs: Signs): Who =>
+    actor === null || signs.type === "Reads" ? { type: "Reads" } : { type: "Writes", actor, key: signs.key.public }
+
+  export const flags = (actor: string | null, signs: Signs, { root, store }: Opening, held: device.T["held"]): string =>
+    JSON.stringify({ run: seed.drawn(), who: who(actor, signs), root, store: JSON.parse(store), device: held })
 
   // The box's words that the Inbox moved, counted, and who waits for the next.
   type Words = { readonly said: () => number; readonly next: (then: () => void) => () => void }
 
   // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
   // was on its way may tell of what its answer does not hold.
-  const letters = (may: Promise<"Posts" | "Reads">, words: Words): sources.Holds<readonly Given[]> => {
+  const letters = (actor: string | null, words: Words): sources.Holds<readonly Given[]> => {
     let answered: { readonly body: string; readonly at: number } | null = null
     const word = (signal: AbortSignal): Promise<void> =>
       new Promise(go => {
@@ -70,7 +74,7 @@ export namespace inboxthread {
       if (body === answered?.body && words.said() === answered.at) await word(signal)
       answered = null
       const at = words.said()
-      const response = await http.answered(LETTERS, (await may) === "Posts" ? { type: "Posts", body } : { type: "Reads" }, signal)
+      const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, signal)
       if (response.ok) answered = { body, at }
       return response
     })
@@ -117,16 +121,17 @@ export namespace inboxthread {
     const met = new Promise<Met>(ok => (meets = ok))
     const open = async (signs: Signs): Promise<thread.Kept<readonly Given[]>> => {
       const kept = await device.open(KEPT, thread.restart)
+      const { root, actor } = await met
       const by = {
-        root: (await met).root,
+        root,
         store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()),
       }
       opened(by)
-      const program = new core.InboxThread(flags(signs.type === "Signs" ? { type: "Keeps", key: signs.key.public } : signs, by, kept.held))
+      const program = new core.InboxThread(flags(actor, signs, by, kept.held))
       holds(program)
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
-      const box = letters(met.then(({ may }) => may), words)
+      const box = letters(actor, words)
       return { program: watched(program, moved), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {

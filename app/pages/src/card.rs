@@ -1527,8 +1527,9 @@ impl Cards {
 
     /// What this tab still waits on for the cards it tapped, counted among a page's unanswered
     /// writes so the reading that ends one is drawn at once: a card it said yes to while the row is
-    /// as it was at the tap or the box is at it, and one more card among those `drawn` naming a
-    /// tapped card, as a card its tap made does.
+    /// as it was at the tap or the box is at it, the tap itself until the page's own Inbox has heard
+    /// what became of it, and one more card among those `drawn` naming a tapped card, as a card its
+    /// tap made does.
     pub(crate) fn unended<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
@@ -1550,9 +1551,11 @@ impl Cards {
                 Awaits::Yes { tries, stood } => row(key).map(|r| {
                     let untried = r.tries == tries && r.state == stood;
                     let at_it = r.tries == tries + 1 && r.state == ProposalState::Started;
+                    let going = r.state.asks() && matches!(self.shared.stance(r), Stance::Going);
                     let start = untried.then(|| ObjectKey(format!("start:{card}")));
                     let own = (untried || at_it).then(|| ObjectKey(card.clone()));
-                    [own, start]
+                    let going = going.then(|| ObjectKey(format!("going:{card}")));
+                    [own, start, going]
                 }),
                 Awaits::Fix => None,
             };
