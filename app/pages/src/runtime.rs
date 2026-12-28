@@ -158,7 +158,7 @@ pub enum AppEffect<A> {
     /// A write kept in the tab's replica of its store, answered once with `Kept`.
     Act { ask: A, act: Act },
     /// What an answer needs beside its words and only the tab can make, answered with
-    /// [`Sealed`](crate::shared::Sealed).
+    /// the sealed value or the vouch.
     Seal { ask: A, at: AskedCard, seal: Proof },
     /// Forget the value kept under `kept`: nothing sends it again.
     ForgetSecret { kept: String },
@@ -518,7 +518,7 @@ pub enum Nameable {
 #[derive(TS)]
 #[ts(rename_all = "PascalCase")]
 #[allow(dead_code)]
-pub struct LocalAnswers {
+pub(crate) struct LocalAnswers {
     device: Option<crate::settings::ThisDevice>,
     proposals: suzatary_topics::wire::topics::InboxProposalsPayload,
     decisions: suzatary_api::wire::FoldPayload,
@@ -567,7 +567,7 @@ pub(crate) enum Register {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
-pub struct Scrolled {
+pub(crate) struct Scrolled {
     pub(crate) by: Mover,
     pub(crate) at: Place,
 }

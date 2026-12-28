@@ -219,7 +219,9 @@ viewtree::export_machine!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Stacking = layers::Sheets);
 
-pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
+/// The boundary's types that only this crate names.
+pub fn boundary(visit: &mut impl ts_rs::TypeVisitor) {
+    visit.visit::<runtime::LocalAnswers>();
     visit.visit::<onscreen::Fold>();
     visit.visit::<onscreen::Event>();
     visit.visit::<onscreen::WakeAsk>();

@@ -71,7 +71,7 @@ pub enum Mode {
 /// `Local::Draft`: the box's question, and a conflict's others.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DraftRead")]
-pub struct Read {
+pub(crate) struct Read {
     pub(crate) draft: Question,
     pub(crate) others: Vec<Question>,
 }

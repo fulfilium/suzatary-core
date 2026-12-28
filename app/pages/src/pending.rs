@@ -1,5 +1,5 @@
 //! What a control draws of an ask of the box whose result the history does not show yet, read
-//! from the asks store. A card answer is drawn from its decision's standing (`card::Stance`).
+//! from the asks store. A card's answer is drawn from the Inbox's own part (`shared::Stance`).
 //! A write a page has sent and the tab has not yet kept is the page's own effect in flight,
 //! which no replica holds.
 
@@ -13,7 +13,7 @@ use crate::runtime::Act;
 
 /// The latest asking of each ask a page draws, as the tab's asks store holds them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, FromJson, TS)]
-pub struct Asks {
+pub(crate) struct Asks {
     pub(crate) asked: Vec<AskRow>,
 }
 

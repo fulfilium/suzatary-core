@@ -75,6 +75,21 @@ fn asks_begun(instance: &Instance) -> Arc<Objects<suzatary_stores::asks::AskEven
     Arc::new(asks)
 }
 
+/// Where what a device signs is kept.
+fn signed(instance: &Instance) -> Signed {
+    Signed {
+        requests: Arc::new(Requests::open(
+            instance.requests(),
+            instance.paths.answers.clone(),
+        )),
+        asks: asks_begun(instance),
+        pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
+            instance.paths.pairing.clone(),
+        )),
+        nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes)),
+    }
+}
+
 pub(crate) async fn listen(
     instance: &Instance,
     serving: Serving,
@@ -115,17 +130,7 @@ pub(crate) async fn listen(
         rest.clone(),
         Arc::new(instance.deployment.clone()),
         serving.door,
-        Signed {
-            requests: Arc::new(Requests::open(
-                instance.requests(),
-                instance.paths.answers.clone(),
-            )),
-            asks: asks_begun(instance),
-            pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
-                instance.paths.pairing.clone(),
-            )),
-            nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes)),
-        },
+        signed(instance),
         Performers {
             postman: Arc::new(serving.postman),
             acting: Arc::new((serving.acting)(stores, Arc::clone(&workers))),

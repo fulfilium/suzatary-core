@@ -77,7 +77,7 @@ pub enum Stream {
 viewtree::kinded!(Stream: Overview);
 
 #[derive(Debug, Clone, FromJson, TS)]
-pub struct ThisDevice {
+pub(crate) struct ThisDevice {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
