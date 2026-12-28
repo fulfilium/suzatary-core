@@ -1,5 +1,6 @@
 // What the tab asks the box and holds no replica of: one register per question, its answers ordered by the ask that
-// brought each, so a late answer to an earlier ask is never shown and a failed ask leaves the answer that stands.
+// brought each, so a late answer to an earlier ask is never shown and a failed ask leaves the answer that stands. With
+// no answer the newest failure stands in the same way until a later ask lands, or a person asks to try again.
 // Asked when first read, when read again after nobody read it, when the box moves, and, where the newest ask failed, when the box is reached; one nobody reads is never asked.
 
 import data from "../algebra/data"
@@ -33,12 +34,9 @@ export namespace asked {
   // The failure of the newest ask made; null where it has not failed.
   const unmet = <V>(r: Register<V>): Register<V>["failed"] => r.failed !== null && r.failed.n === r.asked ? r.failed : null
 
-  // An answer stands; with none, the newest ask's failure is said, else it is on its way.
-  export const read = <V>(r: Register<V>): lo.T<V> => {
-    if (r.answer !== null) return lo.val(r.answer.v)
-    const failed = unmet(r)
-    return failed === null ? lo.loading : lo.error(failed.v)
-  }
+  // An answer stands; with none, the newest failure stands while it is asked again; with neither, it is on its way.
+  export const read = <V>(r: Register<V>): lo.T<V> =>
+    r.answer !== null ? lo.val(r.answer.v) : r.failed !== null ? lo.error(r.failed.v) : lo.loading
 
   // Whether what is held may be behind: the newest ask failed after an answer stood, or, `slow`, one is long on its way.
   export const behind = <V>(r: Register<V>, slow: boolean): reading.Behind | null => {
@@ -62,6 +60,9 @@ export namespace asked {
   // Unread registers kept per shape: one evicted is asked again when read, so the bound never changes what is read.
   export const KEPT = 64
 
+  // `retry` is a person's `again`: the failure they answer is forgotten, so what they asked for reads as on its way.
+  export type Question<V> = reading.Reading<V> & { readonly retry: () => void }
+
   // A register per question, named by `print`; an answer `same` as the one standing moves nothing and wakes nobody. With
   // `kept` 0 a register is forgotten once nobody reads it, so what a reader is handed was asked after it began to read.
   export const family = <A, V>(
@@ -69,7 +70,7 @@ export namespace asked {
     ask: (a: A) => Promise<V>,
     same: (x: V, y: V) => boolean = data.same,
     kept: number = KEPT,
-  ): ((a: A) => reading.Reading<V>) => {
+  ): ((a: A) => Question<V>) => {
     // `asking` an ask in flight, `due` that the box moved since it was made: one more is made when it lands.
     type Cell = { r: Register<V>; seen: lo.T<V>; said: reading.Behind | null; readonly ears: Set<() => void>; readonly a: A; asking: boolean; due: boolean; slow: boolean }
     const cells = new Map<string, Cell>()
@@ -141,6 +142,12 @@ export namespace asked {
           return () => (c.ears.delete(moved), shrink())
         },
         again: () => again(cell()),
+        retry: () => {
+          const c = cell()
+          c.r = { ...c.r, failed: null }
+          told(c)
+          again(c)
+        },
         behind: () => cell().said,
       }
     }

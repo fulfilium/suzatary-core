@@ -222,7 +222,7 @@ export namespace program {
     Sync: () => void storesync.sync(),
     PhoneSettings: () => portal.openNotificationSettings(window),
     // The re-read comes back through the page's own source, so the ask is answered at once with nothing.
-    Again: (e, at) => (held(e.path).again(), answered(at, e.ask)(effects.done({}))),
+    Again: (e, at) => (held(e.path).retry(), answered(at, e.ask)(effects.done({}))),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),

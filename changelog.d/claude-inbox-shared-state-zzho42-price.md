@@ -7,3 +7,5 @@
 ### Fixed
 - A sync that begins or ends under an open page moves nothing on it. Its line stands in the header, where before it stood
   above the page and pushed every card down, with its buttons.
+- With the box out of reach, a part of a page that could not load says so until an answer comes. Before, each new try took
+  the words away for a moment. Try again still shows that the page asks.

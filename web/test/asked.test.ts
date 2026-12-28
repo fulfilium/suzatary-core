@@ -27,13 +27,13 @@ const folded = (asks: number, events: readonly Event[]): asked.Register<number> 
     Array.from({ length: asks }, (_, i) => i + 1).reduce<asked.Register<number>>(asked.asking, asked.empty),
   )
 
-test("law: the reading is the answer of the greatest ask answered, whatever order the answers came in", () =>
+test("law: the reading is the answer of the greatest ask answered, or with none the failure of the greatest that failed, whatever order they came in", () =>
   forAll(400, r => {
     const { asks, events } = history(r)
     const answers = events.flatMap(e => (e.type === "Answer" ? [e] : [])).sort((a, b) => b.n - a.n)
     const newest = answers[0]
-    const failed = events.some(e => e.type === "Fail" && e.n === asks)
-    assert.deepEqual(asked.read(folded(asks, events)), newest !== undefined ? lo.val(newest.v) : failed ? lo.error(`ask ${asks} failed`) : lo.loading)
+    const failed = events.flatMap(e => (e.type === "Fail" ? [e.n] : [])).reduce((m, n) => Math.max(m, n), 0)
+    assert.deepEqual(asked.read(folded(asks, events)), newest !== undefined ? lo.val(newest.v) : failed > 0 ? lo.error(`ask ${failed} failed`) : lo.loading)
   }))
 
 test("law: registers join commutatively, associatively and idempotently", () =>
