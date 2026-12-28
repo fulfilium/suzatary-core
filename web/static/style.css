@@ -4416,6 +4416,11 @@ h1[tabindex="-1"]:focus {
   margin-bottom: 0;
 }
 
+/* A talk alone on the screen is left by the strip's way back. */
+#view:not(.prosopon-tiled) .hidesecretary {
+  display: none;
+}
+
 .hidesecretary {
   flex: none;
   min-height: var(--tap);

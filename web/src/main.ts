@@ -23,6 +23,7 @@ import program from "./pages/program";
 import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
+import soon from "./prosopon/soon";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
@@ -167,6 +168,8 @@ const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
   const mine = ++pressed;
   const own = host.goes();
   await host.idle();
+  // The strip hears the move in a task of its own, so its door is drawn by the task after.
+  if (to === "Door") await new Promise<void>(soon.run);
   const c = committed();
   if (mine !== pressed || host.goes() !== own || c === null) return;
   const drawn = c.pinned.type === "Drawn";
@@ -203,17 +206,13 @@ const hide = async (key: number): Promise<void> => {
   await focusAfter("Door");
 };
 
-// The way back out of a talk that has the focus is a hide of it, so the page under it does not show it again.
+// The way back to the page a talk covers is a hide of the talk, so that page does not show it again. A press made while
+// another page was on its way is for the page left, so it does nothing on the page that came.
 const back = async (to: string): Promise<void> => {
   await host.idle();
   const c = committed();
-  if (c !== null && c.pinned.type === "Drawn" && c.here.route.type === "aside") {
-    const leaf = c.pinned.leaf.route;
-    if (leaf.type === "aside") {
-      presses.set(c.desk.hidden(leaf.about, c.pinned.under.route, say()));
-      listen(false);
-    }
-  }
+  if (current?.shown().back?.to !== to) return;
+  if (c !== null && c.pinned.type === "Drawn" && c.here.route.type === "aside" && c.pinned.without === to) return hide(c.pinned.key);
   address.back(to);
 };
 

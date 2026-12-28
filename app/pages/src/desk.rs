@@ -9,7 +9,7 @@ use tiles::{
     Act, Axis, Entry, Fit, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles, Tree, Unfit,
     Viewport,
 };
-use tileshost::{Dressed, Painted, Shares, Stands, Way};
+use tileshost::{Dressed, Painted, Pinned, Shares, Stands, Way};
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
@@ -288,7 +288,8 @@ pub(crate) struct Back {
     pub(crate) by: By,
 }
 
-/// `Behind` is the page the history's entry before the reader's has in focus.
+/// `Behind` is the page the history's entry before the reader's has in focus, or the page that a
+/// talk alone on the screen covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[ts(rename = "DeskBackBy")]
 pub(crate) enum By {
@@ -449,10 +450,28 @@ impl Model {
         }
     }
 
-    /// The nearest crumb before the drawn pages, of the leftmost row that has one; else the list the
-    /// leftmost page took the place of, the reader's own search of it where the history has that one
-    /// behind; else nothing, and nothing where that list stands in the row already.
+    /// The page a talk alone on the screen covers; else the nearest crumb before the drawn pages, of
+    /// the leftmost row that has one; else the list the leftmost page took the place of, the reader's
+    /// own search of it where the history has that one behind; else nothing, and nothing where that
+    /// list stands in the row already.
     fn back(&self, drawing: &tileshost::Drawing<Face>) -> Option<Back> {
+        if let (
+            [alone],
+            Pinned::Drawn {
+                key,
+                without,
+                under,
+                ..
+            },
+        ) = (&drawing.tiles[..], &drawing.pinned)
+            && alone.key == *key
+        {
+            return Some(Back {
+                label: under.label.clone(),
+                to: without.clone(),
+                by: By::Behind,
+            });
+        }
         let mut rows: Vec<_> = drawing.rows.iter().collect();
         rows.sort_by_key(|r| (r.rect.x, r.rect.y));
         let crumb = rows.iter().find_map(|r| {
