@@ -1617,105 +1617,23 @@ footer {
 }
 
 /* --- tiles ------------------------------------------------------------------
-   The host (web/src/prosopon/tiles.ts) places each tile, crumb row and divider by
-   its rectangle. A tile is a query container: a page asks its tile's width,
-   never the window's. One tile alone flows and the document scrolls; tiles
-   drawn together stand in what the chrome leaves
-   of the window, each scrolling itself. */
+   The library's style places the tiles and draws their dividers; what follows is this application's own. */
 
-/* Tiles drawn together take what the window's chrome leaves of the window:
-   the body is a column one window tall, and `main` its rest. */
-body:has(#view.prosopon-tiled) {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-}
-
-/* Its auto margins would shrink it to its words in that column. */
+/* Beside tiles the body is a column, where the header's auto margins would shrink it to its words. */
 body:has(#view.prosopon-tiled) > header {
   width: 100%;
 }
 
-.prosopon-tiled {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  /* Its children are all placed, so without a width its auto margins would shrink it to nothing in the column. */
-  width: 100%;
-}
-
-.prosopon-tiled > .prosopon-tile,
-.prosopon-tiled > .prosopon-tilelines > * {
-  position: absolute;
-  box-sizing: border-box;
-}
-
-.prosopon-tiled > .prosopon-tile {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* With no crumb row and no divider, the layer holds no box at all. */
-.prosopon-tilelines:empty {
-  display: none;
-}
-
-.prosopon-tiled > .prosopon-tilelines {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.prosopon-tiled > .prosopon-tilelines > * {
-  pointer-events: auto;
-}
-
-/* A divider is a hairline down the middle of the gap the desk leaves, and the
-   gap is where a mouse takes it. A finger takes its handle, a tap target at its
-   middle; the drag is the divider's own, never the page's scroll. */
-.prosopon-tileline {
-  touch-action: none;
-  user-select: none;
-  cursor: col-resize;
-}
-
-/* A divider with one stop has nowhere to go: a hairline, no handle. */
-.prosopon-tileline[data-fixed][data-axis] {
-  cursor: default;
-}
-
-.prosopon-tileline[data-fixed]::after {
-  content: none;
-}
-
-.prosopon-tileline[data-axis="Across"] {
-  background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
-}
-
-.prosopon-tileline[data-axis="Down"] {
-  cursor: row-resize;
-  background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat;
-}
-
+/* The library's handle is as wide as its bar; a finger needs a tap target, so a clear border stands around the bar. */
 .prosopon-tileline::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--tap);
-  height: var(--tap);
-  transform: translate(-50%, -50%);
-  background: linear-gradient(var(--rule), var(--rule)) center / var(--s-near) var(--s-6) no-repeat;
+  box-sizing: content-box;
+  border: 0 solid transparent;
+  border-inline-width: calc((var(--tap) - var(--s-near)) / 2);
+  background-clip: padding-box;
 }
 
 .prosopon-tileline[data-axis="Down"]::after {
-  background-size: var(--s-6) var(--s-near);
-}
-
-.prosopon-tileline:hover::after,
-.prosopon-tileline.prosopon-dragged::after,
-.prosopon-tileline:focus-visible::after {
-  background-image: linear-gradient(var(--act), var(--act));
+  border-width: calc((var(--tap) - var(--s-near)) / 2) 0;
 }
 
 /* A tile IS its column; a second max-width inside it would strand the page
