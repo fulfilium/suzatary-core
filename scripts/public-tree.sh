@@ -119,8 +119,8 @@ store_path() {
 # every file named by a number, so gitleaks's default path allowlist (`*.svg`, lock files,
 # `node_modules/`) passes over nothing; where sealed text belongs a slot is a placeholder (`suzatary
 # leaks scan-copy`). `.gitleaksignore` fingerprints admit; `gitleaks:allow` admits nothing. `suzatary
-# leaks scan-report` reads the findings, and admits a `generic-api-key` one only where it is the key
-# of a whole `Signed(object, key, signature)` literal: a public key. Prints `file:line`, never the
+# leaks scan-report` reads the findings, and admits a `generic-api-key` one only when a whole `Signed`
+# or `KeyAdded` literal of the file names its value: a public key. Prints `file:line`, never the
 # secret, and how many keys it admitted. gitleaks exits 0 or 3 (found) when it ran.
 secrets() {
   local code=0

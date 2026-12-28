@@ -35,6 +35,8 @@ app.scene("More opens a sheet whose controls are visible and take a press", asyn
   await app.open(BASE);
   await app.page.clickNode(more);
   await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
+  // The row of lists is drawn once the served chains have arrived, after the first paint.
+  await app.page.waitFor(`document.querySelector("#moresheet .chainrow") !== null`);
   assert.equal(await app.page.evaluate<string>(`${more}.getAttribute("aria-expanded")`), "true", "More says it is open");
   const links = await app.page.evaluate<{ text: string; shown: boolean }[]>(`[...document.querySelectorAll("#moresheet button")].map((a) => {
     const r = a.getBoundingClientRect();

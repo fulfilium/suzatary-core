@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { readdirSync } from "node:fs"
 
 import shell from "../src/app/shell"
-import site, { FACES, ITALIC } from "../src/app/site"
+import site, { FACES } from "../src/app/site"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
@@ -34,8 +34,6 @@ const path = (r: Rng) =>
     () => "events",
     () => r.string(SLUG + "/.", r.int(20)),
   ])()
-
-const FONTS = [...FACES, ITALIC]
 
 test("law: a build's file is routed under the build its name says, a file named by its bytes to the content cache, the page and its loader are the worker's own, the box's build is the worker's to answer, and nothing else is the shell's", () =>
   forAll(500, r => {
@@ -127,7 +125,7 @@ test("law: index.html, the same file for every build, holds only the loader and 
 
 test("the shell keeps every vendored font the stylesheet can ask for", () => {
   const vendored = readdirSync("web/static/fonts").filter(f => f.endsWith(".woff2")).sort()
-  assert.deepEqual([...FONTS].sort(), vendored)
+  assert.deepEqual([...FACES].sort(), vendored)
 })
 
 test("the Typst kit is kept on first use, never precached with the shell, and the module is named by its bytes", () => {
@@ -161,10 +159,8 @@ test("law: what the browser sends to the box without waking the worker is what t
     assert.deepEqual(site.route(SCOPE + rel, SCOPE, r.pick(["GET", "POST"])), { type: "Pass" }, rel)
   }))
 
-test("the italic is kept as a page first draws in it, and the look's faces with the shell", () => {
-  assert.ok(site.manifest.kept.includes(`fonts/${ITALIC}`))
-  assert.ok(!FILES.includes(`fonts/${ITALIC}`))
+test("every face is kept with the shell, and no text waits on one", () => {
   for (const f of FACES) assert.ok(FILES.includes(`fonts/${f}`), f)
   const css = ["look", "style"].map(f => readFileSync(`web/static/${f}.css`, "utf8")).join("\n")
-  for (const f of FONTS) assert.match(css, new RegExp(`font-display: (swap|optional);\\s*src: url\\("?(\\./)?fonts/${f.replace(/\./g, "\\.")}"?\\)`), `no text waits on ${f}`)
+  for (const f of FACES) assert.match(css, new RegExp(`font-display: optional;\\s*src: url\\("?(\\./)?fonts/${f.replace(/\./g, "\\.")}"?\\)`), `no text waits on ${f}`)
 })
