@@ -21,6 +21,7 @@ import type { Fulfillment } from "../src/wire/generated/wire";
 import * as box from "../src/wire/box";
 import http from "../src/wire/http";
 import site from "../src/app/site";
+import stay from "../src/prosopon/stay";
 
 // The Typst module's name in the build under test, which names it by its bytes (`site.manifest.content`).
 export const TYPST_MODULE: string = (() => {
@@ -326,8 +327,8 @@ export async function longDigestCard(page: Page, press: Press = tapped): Promise
  * question a tap leaves below the screen.
  */
 export async function tapAtTheFoot(page: Page, selector: string): Promise<void> {
-  // A page just opened is still moving its scroll to the end, so the control is placed once it holds still.
-  await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 300))))`);
+  // A page just opened is still moving its scroll to the end, and drops a press on what came or moved within the window.
+  await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, ${stay.WINDOW_MS}))))`);
   const [x, y] = await page.evaluate<[number, number]>(`(() => {
     const node = document.querySelector(${JSON.stringify(selector)});
     const floor = (document.querySelector(".compose") ?? document.querySelector(".tabbar"))?.getBoundingClientRect().top ?? innerHeight;
