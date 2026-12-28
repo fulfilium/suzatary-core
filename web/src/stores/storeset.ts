@@ -188,7 +188,7 @@ export namespace storeset {
         bars,
         moved: conversations => {
           say({ type: "Moved", conversations })
-          writes.heard("lines")
+          void writes.heard("lines").catch(() => {})
           settling("lines")
           if (strandedIn(held).length > 0) void restart("lines").catch(failed("lines"))
         },
@@ -348,11 +348,13 @@ export namespace storeset {
     const ended = (at: decisions.Place): void => void handOver(at).catch(() => {})
     decided.due(ended)
     const released = (): Promise<void> => decided.release().then(ats => ats.forEach(ended))
-    // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
-    // brought something new.
-    ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
-    // Every other hand-over of the lines reads the device's row first, so a missed wake waits for no load.
-    const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines"))
+    // A line another tab kept is a move of the lines here, so it is handed over here too (the box answers `already` to
+    // the second).
+    ownlines.heard(() => void lines.ownHeard().catch(failed("lines")))
+    // After a line is sealed: the device's row is read first, so a missed wake waits for no load. A sealed line's own move
+    // may have handed it over by then; a line no reading could seal yet needs the hand-over, which settles it again.
+    const handOverLines = (formed: decisions.Formed): Promise<void> =>
+      lines.ownHeard().then(() => (formed.type === "Unspelled" ? writes.handOver("lines") : writes.heard("lines")))
 
     // Which stores a reading has asked for so far: a reconnect pulls those alone.
     const wanted = new Set<"Inbox" | "Asks" | "All">()
@@ -451,7 +453,7 @@ export namespace storeset {
       const formed = first.type !== "Unspelled" ? first : await lines.engine.want().catch(() => false).then(() => decided.formed(place, id))
       measure("write:seal", start, { store: "lines" })
       if (line.type !== "SetUp") {
-        void handOverLines().catch(failed("lines"))
+        void handOverLines(formed).catch(failed("lines"))
         return { conversation: line.conversation }
       }
       switch (formed.type) {
@@ -463,8 +465,7 @@ export namespace storeset {
           break
       }
       const [name] = formed.names
-      // Reads what another tab kept, and posts what no hand-over under way already carries.
-      await handOverLines()
+      await handOverLines(formed)
       // A refused line the device has since released is held nowhere, and `answer` would call it taken.
       const [seen] = d.orThrow("what a store says of its objects", held.seen(JSON.stringify([name])), d.arr(spoken.Seen))
       const conversation = opened.get(name) ?? held.line_of(name)

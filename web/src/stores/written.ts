@@ -56,8 +56,9 @@ export namespace written {
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
     readonly handOver: (name: N) => Promise<void>
-    // Hands over again what `name` holds unsent where the box's side moved since its last post: a line refused for now.
-    readonly heard: (name: N) => void
+    // Called at every move of `name`, whoever made it: once the hand-overs under way end, what it holds unsent is handed
+    // over where a writing of it was not in the last one, or where the box's side moved since, for a line refused for now.
+    readonly heard: (name: N) => Promise<void>
     // A move of `name` the caller made, kept; each newly refused write said once, in the box's words.
     readonly settled: (name: N, step: () => Stepped | undefined) => Promise<void>
     // Each refusal of `name` the person was not told of yet, said with their words: what a load found.
@@ -154,23 +155,31 @@ export namespace written {
 
     // NO TURN IS HELD ACROSS A REQUEST: each post goes outside every turn and each answer settles in a turn of its own.
     const lanes = new Map<N, Promise<void>>()
-    const handOver = (name: N): Promise<void> => {
-      const next = (lanes.get(name) ?? Promise.resolve()).then(() => settledThenPosted(name)).then(
+    const inLane = (name: N, turn: () => Promise<void>): Promise<void> => {
+      const next = (lanes.get(name) ?? Promise.resolve()).then(turn)
+      lanes.set(name, next.catch(() => {}))
+      return next
+    }
+    const handed = (name: N): Promise<void> =>
+      settledThenPosted(name).then(
         ended => retried(name, ended),
         (x: unknown) => {
           retried(name, "Whole")
           throw x
         },
       )
-      lanes.set(name, next.catch(() => {}))
-      return next
+    const handOver = (name: N): Promise<void> => inLane(name, () => handed(name))
+    const unsent = (name: N): readonly Posted[] => d.orThrow("unsent", entry(name).store.unsent(), Unsent).flat()
+    const held = (name: N): readonly string[] => unsent(name).map(o => o.hash)
+    // What each store's last hand-over offered, and the box's side it was offered over. The same writings over the same
+    // side wait for the pacer, those a stop left unposted too.
+    const offers = new Map<N, { readonly writings: ReadonlySet<string>; readonly side: string }>()
+    const news = (name: N): boolean => {
+      const last = offers.get(name)
+      const now = unsent(name)
+      return now.length > 0 && (last?.side !== entry(name).store.since() || now.some(o => !last.writings.has(postOf([o]))))
     }
-    const held = (name: N): readonly string[] => d.orThrow("unsent", entry(name).store.unsent(), Unsent).flat().map(o => o.hash)
-    // The box's side each store's last hand-over posted over; the same side would answer the same.
-    const over = new Map<N, string>()
-    const heard = (name: N): void => {
-      if (over.has(name) && over.get(name) !== entry(name).store.since() && held(name).length > 0) void handOver(name).catch(() => {})
-    }
+    const heard = (name: N): Promise<void> => inLane(name, async () => (news(name) ? handed(name) : undefined))
     const settledThenPosted = async (name: N): Promise<Ended> => {
       const again = (await entry(name).settle?.()) ?? false
       const ended = await posted(name)
@@ -184,7 +193,7 @@ export namespace written {
         await signIn(name)
         return d.orThrow("unsent", e.store.unsent(), Unsent)
       })
-      over.set(name, e.store.since())
+      offers.set(name, { writings: new Set(postings.flat().map(o => postOf([o]))), side: e.store.since() })
       for (const posting of postings) {
         try {
           const ready = (await e.ready?.(posting.flatMap(o => o.uploads))) ?? READY
