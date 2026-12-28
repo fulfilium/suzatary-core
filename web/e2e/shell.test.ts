@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeF
 
 import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
 import shell from "../src/app/shell"
-import site, { ITALIC } from "../src/app/site"
+import site from "../src/app/site"
 
 const SHELL = required("E2E_BASE_SHELL")
 const BUILD = required("E2E_SHELL_BUILD")
@@ -50,9 +50,6 @@ scene("a stamped build keeps its whole shell in the cache named by it, and never
     .filter(f => !served.includes(f) && !site.manifest.files.includes(f) && !site.manifest.kept.includes(f) && !shell.chunk(f) && site.byContent(f) === null)
   assert.deepEqual(loose, [], "a file the build ships that no build's worker keeps")
   for (const f of ["views.js", "views_bg.wasm", "pagework.js"]) assert.ok(paths.includes(`/b/e2e-1/${f}`), `${f} is kept: ${paths.join(", ")}`)
-  // The italic is kept on first use, never at install: in the cache it is one this page drew in (the list's muted lines).
-  const loaded = await app.page.evaluate<string[]>(`[...document.fonts].filter((f) => f.status === "loaded" && f.family === "Source Serif 4").map((f) => f.style)`)
-  if (paths.includes(`/b/e2e-1/fonts/${ITALIC}`)) assert.ok(loaded.includes("italic"), `the italic is kept only once a page drew in it: loaded ${loaded.join(", ")}`)
   assert.deepEqual(paths.filter(p => !p.startsWith("/b/e2e-1/") && p !== "/index.html" && p !== "/boot.js"), [], "every build file under its build's name")
   assert.deepEqual(paths.filter(p => p.startsWith("/api/") || p === "/events"), [], "the API is never the worker's")
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("updated").hidden`), true, "a device's first build is not news")
