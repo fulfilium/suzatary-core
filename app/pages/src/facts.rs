@@ -27,13 +27,16 @@ pub struct Facts {
     pub(crate) build: Build,
 }
 
-/// Whether the strip's far end offers the secretary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
-#[serde(rename_all = "lowercase")]
+/// What the strip's far end offers.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[serde(tag = "type")]
 #[ts(rename = "StripDoor")]
 pub(crate) enum Door {
     Secretary,
-    /// Its talk is on the screen already.
+    /// The talk about a thing is on the screen already.
+    Talk {
+        about: String,
+    },
     Empty,
 }
 

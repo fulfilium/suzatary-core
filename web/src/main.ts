@@ -441,14 +441,17 @@ const leftThings = (chain: string): StripLeft[] =>
     if (n.type === "Reset") return { type: "Unread", copy: n.copy, words: n.words, drops, reset: resetting.has(n.copy) ? "running" : "offered" };
     return { ...n, words: unsent().refused.find((r) => r.name === n.name)?.words ?? null, drops };
   });
-// The door is the drawing's on screen: none where it draws the secretary.
 const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
   const c = committed();
-  const door = c === null || c.pinned.type === "Drawn" ? null : c.desk.dock(c.here.route, say()).door;
+  const door = (): StripFacts["door"] => {
+    if (c === null) return { type: "Empty" };
+    if (c.pinned.type === "Drawn" && c.pinned.leaf.route.type === "aside") return { type: "Talk", about: c.pinned.leaf.route.about };
+    return { type: c.desk.dock(c.here.route, say()).door.type === "Header" ? "Secretary" : "Empty" };
+  };
   return {
     place: app.address(a),
     back: current?.shown().back ?? null,
-    door: door?.type === "Header" ? "secretary" : "empty",
+    door: door(),
     link: streamOf(a.stream.link),
     held: [...held],
     syncing: lines.map((l) => (l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said)),

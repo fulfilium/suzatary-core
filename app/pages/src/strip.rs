@@ -11,6 +11,7 @@ use viewtree::Attr::Class;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
+use crate::conversation::talked_in;
 use crate::desk::By;
 use crate::elsewhere::{Elsewhere, Heard, Kind, Thing, Way};
 use crate::facts::{Door, Facts};
@@ -134,8 +135,8 @@ pub struct Model {
     waited: Option<BTreeSet<String>>,
     /// The cards that began to wait since, less those the person put off.
     asks: BTreeSet<String>,
-    /// `None` until this tab has shown a talk: to read them is to pull the lines, which no other
-    /// page needs.
+    /// `None` until this tab has shown a talk, as its page or beside one: to read them is to pull
+    /// the lines, which no other page needs.
     conversations: Option<Vec<ConversationRow>>,
     facts: Option<Facts>,
     heard: Option<Heard>,
@@ -198,10 +199,8 @@ fn joined(rows: &[Row], elsewhere: &Elsewhere) -> Vec<Row> {
 }
 
 /// Its page shows the card itself.
-fn on_screen(w: Waiting<'_>, route: &Route) -> bool {
-    route.page == PageKind::Inbox
-        || (route.page == PageKind::Conversation
-            && matches!(w.at(), Where::Proposal(c, _) if Some(c.as_str()) == route.conversation.as_deref()))
+fn on_screen(w: Waiting<'_>, page: PageKind, talk: Option<&str>) -> bool {
+    page == PageKind::Inbox || matches!(w.at(), Where::Proposal(c, _) if Some(c.as_str()) == talk)
 }
 
 fn asking(w: Waiting<'_>) -> Thing {
@@ -242,6 +241,16 @@ fn answering(row: &ConversationRow) -> Thing {
 }
 
 impl Model {
+    /// The conversation on the screen, as the page or beside it.
+    fn talk(&self) -> Option<String> {
+        self.route.conversation.clone().or_else(|| {
+            self.facts.as_ref().and_then(|f| match &f.door {
+                Door::Talk { about } => Some(talked_in(about.parse().ok().as_ref())),
+                Door::Secretary | Door::Empty => None,
+            })
+        })
+    }
+
     /// The cards that began to wait after the first reading and that no page shows.
     fn wait(&mut self) {
         if !self.waiting.read() {
@@ -249,7 +258,10 @@ impl Model {
             return;
         }
         let all = self.waiting.all();
-        let hidden: Vec<Waiting<'_>> = open(&all).filter(|w| !on_screen(*w, &self.route)).collect();
+        let talk = self.talk();
+        let hidden: Vec<Waiting<'_>> = open(&all)
+            .filter(|w| !on_screen(*w, self.route.page, talk.as_deref()))
+            .collect();
         self.asks.retain(|k| hidden.iter().any(|w| w.key() == k));
         if let Some(waited) = &self.waited {
             self.asks.extend(
@@ -265,7 +277,7 @@ impl Model {
 
     fn read(&self, facts: &Facts) -> Elsewhere {
         let all = self.waiting.all();
-        let here = self.route.conversation.as_deref();
+        let here = self.talk();
         facts
             .things()
             .chain(
@@ -278,7 +290,7 @@ impl Model {
                     .iter()
                     .flatten()
                     .filter(|row| matches!(row.answer, AnswerState::Writing))
-                    .filter(|row| Some(row.id.as_str()) != here)
+                    .filter(|row| Some(row.id.as_str()) != here.as_deref())
                     .map(answering),
             )
             .collect()
@@ -313,7 +325,11 @@ impl Model {
         if self.facts.as_ref().is_none_or(|f| f.place != facts.place) {
             self.panel = Panel::Shut;
         }
+        if matches!(facts.door, Door::Talk { .. }) {
+            self.conversations.get_or_insert_default();
+        }
         self.facts = Some(facts);
+        self.wait();
         self.settle()
     }
 
@@ -513,9 +529,9 @@ fn bar(facts: Option<&Facts>) -> Bar<Msg> {
             },
         ),
     };
-    match facts.map(|f| f.door) {
+    match facts.map(|f| &f.door) {
         Some(Door::Secretary) => back.beside("Secretary", Go::Act(Msg::Secretary)),
-        Some(Door::Empty) | None => Bar::from(back),
+        Some(Door::Talk { .. } | Door::Empty) | None => Bar::from(back),
     }
 }
 

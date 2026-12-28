@@ -417,7 +417,7 @@ fn subject<'a>(m: &Model, p: &'a ConversationPayload) -> Option<&'a ProposalRow>
 }
 
 /// The conversation that holds the talk about a thing: a card's is the one it was made in.
-fn talked_in(about: Option<&Reference>) -> String {
+pub(crate) fn talked_in(about: Option<&Reference>) -> String {
     if let Some(Reference::Proposal(card)) = about {
         card.conversation.to_string()
     } else {

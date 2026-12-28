@@ -24,7 +24,11 @@ pub fn facts() -> impl Strategy<Value = Value> {
     (
         prop::sample::select(vec!["#life", "#mail"]),
         prop::sample::select(vec![Value::Null, back("Behind"), back("Link")]),
-        prop::sample::select(vec!["secretary", "empty"]),
+        prop::sample::select(vec![
+            json!({ "type": "Secretary" }),
+            json!({ "type": "Talk", "about": "todo:life/x" }),
+            json!({ "type": "Empty" }),
+        ]),
         prop::sample::select(vec![
             json!({ "type": "Quiet" }),
             json!({ "type": "Connected" }),
