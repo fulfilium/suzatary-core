@@ -210,7 +210,7 @@ pub(crate) fn page_headed<M: Clone + 'static>(
     let hidden = || view! { Div {viewtree::Attr::Hidden => true} };
     view! { Div {Class => column} [
         back.unwrap_or_else(|| view! { Span {viewtree::Attr::Hidden => true} }),
-        view! { Div "pagehead" [head, mark(crate::part::Mark::Rule)] },
+        view! { Div "pagehead" [head] },
         legend.unwrap_or_else(hidden),
         view! { Div "pagenow" [c.now] },
         said.unwrap_or_else(hidden),

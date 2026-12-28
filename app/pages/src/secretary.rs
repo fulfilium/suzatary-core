@@ -7,7 +7,7 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Body, Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole,
+    Body, Count, Disclosure, Edge, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole,
     Switch, Typed, button, button_unavailable, toggle,
 };
 use prodrome_json::FromJson;
@@ -1137,7 +1137,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         heading,
         Fold::Open,
         "topicsheetbody",
-        m.inset,
+        Edge::Foot(m.inset),
         opener,
     );
     Some(view! { Div "topicsheet" [

@@ -491,14 +491,14 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "7228b7a21179b530ed0c3ec4302b356f19797dcb"
+rev = "6f27a6253fee71ec09f7661527ec51a4ea56e3f8"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "prodrome-data"
 path = "data"
 shape = "crate"
-use = 31973
+use = 34796
 
 [[library.external]]
 name = "prodrome-memo"
@@ -526,7 +526,7 @@ path = "store"
 shape = "crate"
 # Its `store` re-exports the data crate's husk types and `Sender`, its `snapshot` the data crate's.
 reexports = ["prodrome-data"]
-use = 26081
+use = 28805
 
 [[library.external]]
 name = "prodrome-json"
@@ -616,41 +616,41 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "43565254daba33e471e31bf041621c5403276248"
+rev = "36b89b5ff7bad33863c863eb140834a7a65b6359"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "viewtree"
 path = "crates/viewtree"
 shape = "crate"
-use = 26937
+use = 48252
 
 [[library.external]]
 name = "tiles"
 path = "crates/tiles"
 shape = "crate"
-use = 12693
+use = 14338
 
 [[library.external]]
 name = "tileshost"
 path = "crates/tileshost"
 shape = "crate"
-use = 2936
+use = 3141
 
 [[library.external]]
 name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
-use = 5092
+use = 10303
 
 [[library.external]]
 name = "components"
 path = "crates/components"
 shape = "crate"
-use = 14350
+use = 40130
 
 [[library.external]]
 name = "typeset"
 path = "crates/typeset"
 shape = "crate"
-use = 4348
+use = 5545

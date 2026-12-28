@@ -3,7 +3,7 @@
 use components::layers::{LayerId, Opener};
 use components::sheet::Sheet as Panel;
 use components::stack::{Named, Stack};
-use components::{Fold, Inset};
+use components::{Edge, Fold, Inset};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Id};
@@ -65,7 +65,7 @@ pub(crate) fn raised<M: Clone + 'static>(
         title,
         fold,
         format!("{name}body"),
-        inset,
+        Edge::Foot(inset),
         opener,
     );
     view! { Div {Class => if open { "raised open" } else { "raised" }, Id => name} [

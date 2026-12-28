@@ -7,7 +7,7 @@ use crate::layers::Sheeted;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
-use components::{Fold, Inset};
+use components::{Edge, Fold, Inset};
 use prodrome_json::FromJson;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
@@ -245,7 +245,7 @@ fn frame(inset: Inset, label: &str, body: Node<Msg>) -> Node<Msg> {
         label,
         Fold::Open,
         "sheetbody",
-        inset,
+        Edge::Foot(inset),
         Opener::Page,
     );
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Close, || body))] }

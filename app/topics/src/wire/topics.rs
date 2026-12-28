@@ -404,7 +404,7 @@ pub enum Ruling {
     Later { why: String },
     /// Refused for good, in the box's words: the conversation reads without it, and its words stay
     /// on the device until the person acts on them.
-    Refused { why: String, words: Given },
+    Refused { why: String, words: GivenBack },
     /// Refused for good, in the box's words, and the line gave no words back: only what it did.
     /// `own` is the line itself, which acting on the refusal names; `Waiting::line` is the turn the
     /// refusal is drawn on.
@@ -438,7 +438,7 @@ pub enum Doing {
 /// What a line refused for good gives the person back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
-pub enum Given {
+pub enum GivenBack {
     /// A question whole, as the composer holds one, each file as the upload answered it, to seal
     /// again.
     Question {
@@ -450,7 +450,7 @@ pub enum Given {
     },
     /// A title, taken back where a title is edited.
     Title { title: String },
-    /// An edit's question whole, as [`Given::Question`], and the line of the question it edits:
+    /// An edit's question whole, as [`GivenBack::Question`], and the line of the question it edits:
     /// taken back as an edit of that question, so Send seals a fresh edit.
     Edit {
         question: String,
@@ -487,7 +487,7 @@ impl Ruling {
                         text,
                         references,
                         attachments,
-                    } => Given::Question {
+                    } => GivenBack::Question {
                         text,
                         references: references.iter().map(ToString::to_string).collect(),
                         files: attachments.iter().map(AttachmentRow::from).collect(),
@@ -496,13 +496,13 @@ impl Ruling {
                             .filter_map(|a| serde_json::to_value(a).ok().map(Opaque))
                             .collect(),
                     },
-                    Words::Title(title) => Given::Title { title },
+                    Words::Title(title) => GivenBack::Title { title },
                     Words::Edit {
                         question,
                         text,
                         references,
                         attachments,
-                    } => Given::Edit {
+                    } => GivenBack::Edit {
                         question: question.to_hex(),
                         text,
                         references: references.iter().map(ToString::to_string).collect(),

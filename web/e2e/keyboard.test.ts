@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 
 import { BASE, IN_PRICE_ORDER, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
+import stay from "../src/prosopon/stay";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -282,6 +283,8 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   const send = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".composesend", true));
   assert.ok(send.button && send.inWindow, `Send at 330 px tall: ${JSON.stringify(send)}`);
   const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  // Typing moved the composer, and a press on what has just moved does nothing. One raw press: a second aim would hide a miss.
+  await new Promise((done) => setTimeout(done, stay.WINDOW_MS));
   await app.page.pointer("Down", [x, y], "Mouse");
   await app.page.pointer("Up", [x, y], "Mouse");
   await app.page.waitFor(`document.querySelector("#compose").value === ""`);
@@ -293,6 +296,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   const rest = await app.page.evaluate<number>(`innerHeight - document.querySelector(".compose").getBoundingClientRect().bottom`);
   assert.ok(Math.abs(rest) <= 1, `the composer stands ${rest} px above the window's foot`);
   const [ax, ay] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await new Promise((done) => setTimeout(done, stay.WINDOW_MS));
   await app.page.pointer("Down", [ax, ay], "Mouse");
   await app.page.pointer("Up", [ax, ay], "Mouse");
   await app.page.waitFor(`document.querySelector("#compose").value === ""`);

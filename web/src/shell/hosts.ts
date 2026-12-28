@@ -1,9 +1,7 @@
-// The framework's browser hosts that need this application's words: which Escape a page takes itself, and which press
-// moves the list under a finger. The hosts are `prosopon/layers.ts` and `prosopon/stay.ts`.
+// The framework's host of layers, `prosopon/layers.ts`, with this application's word: which Escape a page takes itself.
 
 import layers from "../prosopon/layers"
 import names from "../prosopon/names"
-import stay from "../prosopon/stay"
 import loaded from "../pages/loaded"
 
 export namespace hosts {
@@ -13,12 +11,5 @@ export namespace hosts {
     void loaded.ready.then(glue =>
       layers.install(new glue.Stacking(), { claims: event => event.key === "Escape" && document.querySelector(names.at(".sourcefield-menu:not([hidden])")) !== null }),
     )
-
-  // A row that unfolds is the library's part; the pile of settled items is this application's.
-  const TAKEN = `${names.at(".unfolds")}, [data-pile]`
-  const TAKES = `${names.at(".unfolds .checkbox, .unfolds .button")}, [data-pile] ${names.at(".button")}`
-
-  // A checkbox, and a button of an open row or of the pile, can take its item away, and what stands below moves up.
-  export const stayOn = (): void => stay.install({ controls: "button, a[href], [data-intent]", marks: control => (control.matches(TAKES) ? control.closest(TAKEN) : null) })
 }
 export default hosts
