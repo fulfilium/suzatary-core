@@ -20,9 +20,10 @@ export namespace inboxthread {
   export type Signs = { readonly type: "Signs"; readonly key: signer.Key } | { readonly type: "Reads" }
   // What a store of the Inbox does with it (`suzatary_taps::opening`).
   export type Who = { readonly type: "Writes"; readonly actor: string; readonly key: string } | { readonly type: "Keeps"; readonly key: string } | { readonly type: "Reads" }
-  // What the page says to the worker: the port that its thread speaks through, and, once it has heard who the person is,
-  // whether the box takes a letter from them.
-  export type Asked = { readonly inbox: MessagePort; readonly signs: Signs } | { readonly inbox: "Posts" | "Reads" }
+  // What the box said of itself and of the person: the key it signs with, and whether it takes a letter from them.
+  export type Met = { readonly root: string; readonly may: "Posts" | "Reads" }
+  // What the page says to the worker: the port that its thread speaks through, and the box met.
+  export type Asked = { readonly inbox: MessagePort; readonly signs: Signs } | { readonly inbox: Met }
   // What a page opens its own part of the Inbox with, beside what the device keeps.
   export type Opening = { readonly root: string; readonly store: string }
 
@@ -99,19 +100,19 @@ export namespace inboxthread {
     }
   }
 
-  export const of = (core: Core, root: Promise<string>, moved: () => void): T => {
+  export const of = (core: Core, moved: () => void): T => {
     const hearers = new Set<() => void>()
     let opened: (opening: Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
     let taps: () => readonly OwnTap[] = () => []
     const opening = new Promise<Opening>(ok => (opened = ok))
     const held = new Promise<InboxThread>(ok => (holds = ok))
-    let says: (may: "Posts" | "Reads") => void = () => {}
-    const may = new Promise<"Posts" | "Reads">(ok => (says = ok))
+    let meets: (met: Met) => void = () => {}
+    const met = new Promise<Met>(ok => (meets = ok))
     const open = async (signs: Signs): Promise<thread.Kept<readonly Given[]>> => {
       const kept = await device.open(KEPT, thread.restart)
       const by = {
-        root: await root,
+        root: (await met).root,
         store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()),
       }
       opened(by)
@@ -119,11 +120,11 @@ export namespace inboxthread {
       holds(program)
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
-      const box = letters(may, then => (hearers.add(then), () => void hearers.delete(then)))
+      const box = letters(met.then(({ may }) => may), then => (hearers.add(then), () => void hearers.delete(then)))
       return { program: watched(program, moved), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {
-      serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : says(asked.inbox)),
+      serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : meets(asked.inbox)),
       opening: () => opening,
       held,
       taps: () => taps(),

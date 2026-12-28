@@ -336,7 +336,7 @@ function met(answer: MePayload): void {
   void views.then(viewsGlue => {
     const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
     app.dispatch({ type: "Met", me: who, served: answer.chains, zone: { name: answer.zone } });
-    remote.may(app.actor(app.now()) === null ? "Reads" : "Posts");
+    remote.met({ root: answer.root, may: app.actor(app.now()) === null ? "Reads" : "Posts" });
     keyed();
   });
 }

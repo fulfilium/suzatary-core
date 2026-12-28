@@ -4945,6 +4945,7 @@
           "life"
         ],
         "login": "her@example.invalid",
+        "root": "r00t",
         "zone": "America/New_York"
       },
       "maps": []

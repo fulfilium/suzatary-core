@@ -1964,6 +1964,7 @@ fn the_answers_vector_holds_every_answer() {
         actor: Some(CAST.owner.actor.to_owned()),
         chains: vec!["life".to_owned()],
         zone: "America/New_York".to_owned(),
+        root: "r00t".to_owned(),
     }]);
     let held = |todo: &str, title: &str, state, value: Option<f64>| {
         Some(cards_wire::HeldTodo {

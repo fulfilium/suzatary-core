@@ -106,8 +106,8 @@ export namespace remote {
     w.postMessage({ inbox: port2, signs } satisfies questions.In, [port2])
     return thread.over(() => runs)
   }
-  // Who the person is has been heard: whether the box takes a letter from them.
-  export const may = (inbox: "Posts" | "Reads"): void => worker().worker.postMessage({ inbox } satisfies questions.In)
+  // The box has said who it is and who the person is.
+  export const met = (inbox: inboxthread.Met): void => worker().worker.postMessage({ inbox } satisfies questions.In)
 
   export const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => worker().ask(q, lane)
   export const stood = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> => worker().stood(q, lane)

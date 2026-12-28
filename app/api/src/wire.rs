@@ -823,6 +823,8 @@ pub struct MePayload {
     pub chains: Vec<String>,
     /// The owner's zone: where a day is read and a time printed.
     pub zone: String,
+    /// The box's own key: what a device believes the box's words of the Inbox under.
+    pub root: String,
 }
 
 /// What a write spells: the todo it is about, its event, and the events a replica seals after it

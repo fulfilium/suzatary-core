@@ -52,12 +52,8 @@ export const OPENING: inboxthread.Opening = { root: told.root, store: JSON.strin
 /** The Inbox of the fixture as the worker holds it once it opened. The caller frees it. */
 export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxthread.flags({ type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
 
-// What the box answers for the Inbox at `path`: its first letter, and a chain that names the key it signs with.
-export const inboxAnswered = (path: string): Response | null => {
-  if (path === inboxthread.LETTERS) return new Response(OPENING.store)
-  if (path === "/api/life/skeleton") return new Response(JSON.stringify(chainSkeletonOf([], [], OPENING.root)), { headers: { "content-type": "application/json" } })
-  return null
-}
+// What the box answers for the Inbox at `path`: its first letter.
+export const inboxAnswered = (path: string): Response | null => (path === inboxthread.LETTERS ? new Response(OPENING.store) : null)
 
 // The page is served over plain http, so the Inbox keeps nothing on the device: these tests read the stores beside it.
 // What a worker's global has and node's has not. A fault of the thread fails the test it falls in.
@@ -72,10 +68,9 @@ Object.assign(globalThis, {
 
 /** A worker whose Inbox opens as a page that only reads opens it. */
 export const openInbox = <W extends ReturnType<typeof questions.serve>>(serve: W): W => {
-  void serve({ type: "Served", chains: ["life"] }, () => Promise.resolve())
-  void serve({ type: "Exchange", chain: "life" }, () => Promise.resolve())
   const { port1 } = new MessageChannel()
   serve.inbox({ inbox: port1, signs: { type: "Reads" } })
+  serve.inbox({ inbox: { root: OPENING.root, may: "Reads" } })
   return serve
 }
 

@@ -1950,6 +1950,7 @@ pub fn me(
             .map(str::to_owned)
             .collect(),
         zone: deployment.zone.name().to_owned(),
+        root: chain.root.as_str().to_owned(),
     }
 }
 
