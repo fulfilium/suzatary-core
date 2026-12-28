@@ -14,6 +14,8 @@ declare module "node:test" {
   export interface TestContext {
     readonly mock: { readonly timers: { enable(options: { apis: readonly ("setTimeout" | "setInterval")[] }): void; tick(ms: number): void } };
   }
+  /** The same clock for a whole file, for work that goes on after its test. */
+  export const mock: TestContext["mock"];
   export function test(name: string, fn: (t: TestContext) => void | Promise<void>): void;
   export function test(name: string, options: { skip: string | false }, fn: () => void | Promise<void>): void;
   export function describe(name: string, fn: () => void): void;

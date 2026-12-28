@@ -116,6 +116,7 @@ pub const fn shared(dir: TestDir) -> &'static [Shared] {
             Shared::One("web/test/bundle.test.ts", "web/src"),
             Shared::One("web/test/framework.test.ts", "web/src"),
             Shared::One("web/test/stored14.test.ts", "web/test/v14"),
+            Shared::One("web/test/stored15.test.ts", "web/test/v15"),
             Shared::Every("app/api/tests/web"),
             Shared::Every("app/io-chains/tests/fixtures"),
         ],
