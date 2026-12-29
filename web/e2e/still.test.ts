@@ -207,7 +207,11 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
-  await letGoOfRefusals();
+  // Answered again, the card clears its refusal from the strip.
+  await app.page.resumeRequests();
+  await confirmed(id);
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdrefused"))`, { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(NEWS_QUIET, { timeout: 15000 });
 });
 
 app.scene("the foot notice ends with the hold", async () => {
