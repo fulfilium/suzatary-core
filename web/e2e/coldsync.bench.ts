@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import type { Conditions, Page, Wired } from "./cdp"
-import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, atTheTerminal, suite, trustThisDevice, FORGET_COPY } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, atTheTerminal, suite, trustThisDevice, FORGET_DEVICE } from "./harness"
 import { BULK } from "./longtasks"
 
 const LINES_BASE = process.env["E2E_BASE_LINES"] ?? ""
@@ -172,7 +172,7 @@ const DRAWN_AT = `(() => {
 // The device's store deleted, from a file of the origin so no page of the app holds it open.
 const forget = async (): Promise<void> => {
   await app.page.navigate(`${LINES_BASE}/manifest.webmanifest`)
-  await app.page.evaluate(FORGET_COPY)
+  await app.page.evaluate(FORGET_DEVICE)
 }
 
 const QUIET_MS = 5000

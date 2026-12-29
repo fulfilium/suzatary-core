@@ -1140,8 +1140,14 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 export const letIn = (condition: string): string =>
   `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
 
-/** The browser lets go of every object it holds: true once they are gone, false where another page still holds the database. */
-export const FORGET_COPY = `Promise.all(["suzatary", "kept inbox"].map((name) => new Promise((ok) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); }))).then((gone) => gone.every(Boolean))`;
+const deleted = (...databases: readonly string[]): string =>
+  `Promise.all(${JSON.stringify(databases)}.map((name) => new Promise((ok) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); }))).then((gone) => gone.every(Boolean))`;
+
+/** The browser lets go of every object of the replica: true once they are gone, false where another page still holds the database. */
+export const FORGET_COPY = deleted("suzatary");
+
+/** The browser lets go of all it holds. A page of the app loads itself again when its part of the Inbox goes, so this is for a page that is none of the app's. */
+export const FORGET_DEVICE = deleted("suzatary", "kept inbox");
 
 /** What the page's own fold says of a todo. */
 export const stateOf = async (page: Page, todo: string): Promise<string | undefined> => (await fold(page)).find((entry) => entry.todo === todo)?.state;
