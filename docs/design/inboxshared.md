@@ -88,7 +88,8 @@ before the move did that.
 
 The box drew from its own store, so one pull brings the heads, unless the box is out of reach or went back to a backup
 between the two answers. Each pull asks for the drawing again too, so a box that went back answers with a drawing of what
-it has now.
+it has now. Until then the tap is only on the page. While the box is away the foot of the page says so, in the words of
+the next section.
 
 ### A device that cannot keep the tap
 
@@ -283,8 +284,9 @@ The library tests its own, with devices and a network that loses, repeats and re
 
 - **`a_tapped_card_never_waits_for_a_tap_again_unless_the_box_said_no`** (`app/pages/tests/laws/taps.rs`). At every step
   a card with a tap on this device that was not taken back is not drawn as one that asks for a tap. "The box said no" is a
-  refused tap, or a response that asks again. The device keeps and lapses, the box takes, refuses and answers, the
-  letters and the drawn rows come in any order, and the page is opened again at any time.
+  refused tap, or a response that asks again. A phone and a laptop keep and lapse, the box takes, refuses and answers, the
+  letters and the drawn rows come in any order or not at all, a page is opened again at any time, and the box begins
+  again from an older copy.
 - **A mail is handed to the server at most once** if Sent shows it within the bound, for any history of the box, also one
   that goes back, and for any order in which taps arrive.
 - **A tap is kept somewhere, or the person is told.**

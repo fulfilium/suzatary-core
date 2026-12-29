@@ -125,14 +125,22 @@ impl Known {
     }
 }
 
+/// The person's last tap on a card of a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Last {
+    None,
+    /// It waits on the page for the objects that the card was drawn from.
+    Waits,
+    Made(Name),
+}
+
 struct Place {
     page: Runtime<Sharing<inbox::Inbox>>,
     /// What the device keeps.
     kept: BTreeMap<Name, Root>,
     /// What the box told last.
     heard: Known,
-    /// The person's last tap on each card, here.
-    last: [Option<Name>; 2],
+    last: [Last; 2],
 }
 
 struct World {
@@ -170,7 +178,7 @@ impl Place {
             page: page(&drawn::opened(&heard.inbox.told(), Vec::new())),
             kept: BTreeMap::new(),
             heard: heard.clone(),
-            last: [None, None],
+            last: [Last::None; 2],
         };
         place.reads(heard);
         place
@@ -244,9 +252,21 @@ impl Place {
         self.device(Line::Gone { names });
     }
 
+    /// A tap that waited on the page is made once the page has what its card was drawn from.
+    fn makes(&mut self) {
+        for card in 0..CARDS.len() {
+            if self.last[card] == Last::Waits
+                && let Some(tap) = self.held(card)
+            {
+                self.last[card] = Last::Made(tap);
+            }
+        }
+    }
+
     fn hears(&mut self, host: &Known) {
         self.heard = host.clone();
         self.page.step(letter(&host.inbox.told()));
+        self.makes();
     }
 
     fn reads(&mut self, host: &Known) {
@@ -260,6 +280,7 @@ impl Place {
         let cards = inbox::Hold::Rows(Watched::Cards("s".to_owned()));
         let read = answered(cards, &drawn_cards("s", &rows));
         self.page.step(Msg::Page(read));
+        self.makes();
     }
 
     fn reloads(&mut self) {
@@ -270,9 +291,11 @@ impl Place {
             .collect();
         for last in &mut self.last {
             // A tap that nobody kept went with the page.
-            *last = last.filter(|tap| {
-                self.heard.inbox.has(tap) || things.iter().any(|thing| thing.name() == *tap)
-            });
+            let stays = matches!(last, Last::Made(tap) if self.heard.inbox.has(tap)
+                || things.iter().any(|thing| thing.name() == *tap));
+            if !stays {
+                *last = Last::None;
+            }
         }
         self.page = page(&drawn::opened(&self.heard.inbox.told(), things));
     }
@@ -308,8 +331,8 @@ impl World {
                 }
                 self.now += 1_000;
                 place.taps(card, self.now);
-                let tap = place.held(card).expect("the tap waits for its Undo");
-                place.last[card] = Some(tap);
+                place.last[card] = Last::Waits;
+                place.makes();
             }
             Step::Keeps { on } => self.places[on].keeps(),
             Step::Lapses { on } => self.places[on].lapses(),
@@ -374,13 +397,23 @@ proptest! {
             no.extend(&world.host.no);
             for (on, place) in world.places.iter().enumerate() {
                 for card in 0..CARDS.len() {
-                    let tapped = place.last[card].is_some_and(|tap| !no.contains(&tap));
+                    let tapped = match place.last[card] {
+                        Last::None => false,
+                        Last::Waits => true,
+                        Last::Made(tap) => !no.contains(&tap),
+                    };
                     prop_assert!(!(tapped && place.asks(card)), "{step:?} made {} ask again on {on}", CARDS[card]);
                 }
             }
         }
         for on in 0..DEVICES {
-            for step in [Step::Keeps { on }, Step::Lapses { on }, Step::Sends { on }] {
+            for step in [
+                Step::Hears { on },
+                Step::Reads { on },
+                Step::Keeps { on },
+                Step::Lapses { on },
+                Step::Sends { on },
+            ] {
                 world.takes(step);
             }
         }
