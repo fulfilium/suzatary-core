@@ -62,8 +62,7 @@ async function letGoOfRefusals(): Promise<void> {
   while (await app.page.evaluate<boolean>(newsSays("refused"))) {
     await openPanel(app.page);
     const row = await app.page.evaluate<string>(`${panelRow("refused")}.textContent`);
-    // "Let go of it" for a todo's change, "Let it go" for an answer to a card.
-    await rowAct(app.page, row, "Let ");
+    await rowAct(app.page, row, "Let it go");
     await app.page.waitFor(`${panelRow("refused")}?.textContent !== ${JSON.stringify(row)}`, { timeout: 15000 });
   }
   await shutPanel(app.page);
@@ -98,7 +97,7 @@ app.scene("a change refused while another page is read is said over that page, m
     await app.page.resumeRequests();
     await openPanel(app.page);
     assert.equal(await app.page.evaluate<string>(`document.querySelector("${SENTENCE}").textContent.trim()`), "", "the sentence is read once the panel is open");
-    await rowAct(app.page, "may not complete todos here", "Let go of it");
+    await rowAct(app.page, "may not complete todos here", "Let it go");
     await app.page.waitFor(`document.querySelector("#strip .elsewhere.settled")?.textContent.includes("Not kept here any more.") === true`, { timeout: 15000 });
     await shutPanel(app.page);
     await app.page.waitFor(NEWS_QUIET);

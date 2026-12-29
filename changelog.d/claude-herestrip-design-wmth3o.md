@@ -11,5 +11,5 @@
 - Settings lists the changes that failed or wait on this device with the same words and the same buttons.
 ### Fixed
 - One refused change is counted once, also where its signature was refused with it.
-- "Let go of it" on a refused change of a todo lets it go.
+- "Let it go" on a refused change of a todo lets it go.
 - No line of text shows between the top bar and the header of a talk.

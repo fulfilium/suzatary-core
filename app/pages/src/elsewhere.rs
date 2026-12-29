@@ -40,7 +40,7 @@ pub(crate) enum Way {
         held: String,
     },
     /// The box refused a change, and only a reset of its copy lets go of it. `drops` is how many
-    /// unsent changes go with it, where that is known.
+    /// unsent changes the copy holds, the refused one among them, where that is known.
     LetGoWith {
         copy: String,
         #[ts(type = "number | null")]
@@ -138,16 +138,22 @@ impl Kind {
 
 impl Way {
     pub(crate) fn label(&self) -> String {
-        let unsent = |drops: &Option<usize>| match drops {
-            None => "every change not yet at the box".to_owned(),
-            Some(1) => "1 unsent change".to_owned(),
-            Some(n) => format!("{n} unsent changes"),
-        };
         match self {
             Way::Open { .. } => "Open".to_owned(),
             Way::Later { .. } => "Later".to_owned(),
-            Way::LetGo { .. } => "Let it go".to_owned(),
-            Way::LetGoWith { drops, .. } => format!("Let go of it (drops {})", unsent(drops)),
+            Way::LetGo { .. }
+            | Way::LetGoWith {
+                drops: Some(0 | 1), ..
+            } => "Let it go".to_owned(),
+            Way::LetGoWith { drops: Some(2), .. } => {
+                "Let it go, and 1 other unsent change".to_owned()
+            }
+            Way::LetGoWith { drops: Some(n), .. } => {
+                format!("Let it go, and {} other unsent changes", n - 1)
+            }
+            Way::LetGoWith { drops: None, .. } => {
+                "Let it go, and every other change not yet at the box".to_owned()
+            }
             Way::Reset { .. } => "Reset this copy from the box".to_owned(),
             Way::Reload => "Reload".to_owned(),
             Way::Dismiss => "Dismiss".to_owned(),
