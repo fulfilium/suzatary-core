@@ -17,8 +17,8 @@ run-name: "${{ github.event.pull_request.draft && format('draft lanes: {0}', git
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
 # affected path", since master's verdict on what those steps read stands. A lane that builds no
 # web runs without the files outside `app/` that its steps declare they do not read.
-# The nightly runs the lanes that run off a pull request, full (`--nightly`), and names for a red
-# step the merges it declares it does not read; the `pr-` lanes stay with the pull request.
+# The nightly runs the lanes that run off a pull request, full (`--nightly`);
+# the `pr-` lanes stay with the pull request.
 #
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
 # other failure (a runner lost, a cancel, a timeout, an install that failed, a gate that did not
@@ -74,13 +74,10 @@ jobs:
         with:
           persist-credentials: false
           # The changelog step reads the history since master; every other job reads the merge's
-          # first parent, master, to name what the pull request changes; and the nightly the last
-          # merges, to name those whose pull requests skipped a step that is red.
-          fetch-depth: ${{ github.job == 'gate-pr' && '0' || github.event_name == 'pull_request' && '2' || '50' }}
+          # first parent, master, to name what the pull request changes.
+          fetch-depth: ${{ github.job == 'gate-pr' && '0' || '2' }}
 
       # `run` is false only when the gate names none of the job's steps; a failed reading runs them.
-      # A browser lane has web-inputs and build-web only to build what its scenes open, so `e2e` alone
-      # decides.
       # The reading builds the train's tool with cargo, which fetches crates and the prodrome git
       # dependency with no total time bound, so a stalled fetch would hold the job to its timeout.
       # `timeout` ends the reading after ten minutes and kills its process group; the output goes
@@ -89,7 +86,7 @@ jobs:
         id: affected
         name: affected
         env:
-          STEPS: ${{ matrix.steps == 'web-inputs,build-web,e2e' && 'e2e' || matrix.steps }}
+          STEPS: ${{ matrix.steps }}
           EVENT: ${{ github.event_name }}
         run: |
           run=true

@@ -123,17 +123,25 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
     let selection = asked.selection()?;
     let text = match asked.act() {
         Act::List => list(&Checkout::read(Path::new("."))?),
-        Act::Affected(rev) => affected(
-            &selection,
-            &Checkout::read(Path::new("."))?,
-            &changed(&rev, "HEAD")?,
-        )
-        .into_iter()
-        .map(|(name, moved)| match moved {
-            Moved::Beside => format!("{name} reads beside the tree\n"),
-            Moved::Reads(path) => format!("{name} reads {path}\n"),
-        })
-        .collect(),
+        Act::Affected(rev) => {
+            let changed = git::out(&[
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-renames",
+                "--name-only",
+                &rev,
+                "HEAD",
+            ])?;
+            let changed: Vec<String> = changed.lines().map(str::to_owned).collect();
+            affected(&selection, &Checkout::read(Path::new("."))?, &changed)
+                .into_iter()
+                .map(|(name, moved)| match moved {
+                    Moved::Beside => format!("{name} reads beside the tree\n"),
+                    Moved::Reads(path) => format!("{name} reads {path}\n"),
+                })
+                .collect()
+        }
         Act::Unread => {
             let root = Path::new(".");
             unread(&selection, &Checkout::read(root)?, tracked(root)?)
@@ -150,20 +158,6 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
             source,
         })?;
     Ok(0)
-}
-
-/// The paths that differ between two commits, a renamed file's both.
-fn changed(from: &str, to: &str) -> Result<Vec<String>, Error> {
-    let names = git::out(&[
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--no-renames",
-        "--name-only",
-        from,
-        to,
-    ])?;
-    Ok(names.lines().map(str::to_owned).collect())
 }
 
 fn beside(step: &Step) -> String {
@@ -444,10 +438,7 @@ fn gate(depth: Depth, selection: &Selection) -> Result<u8, Error> {
     if let Some(keys) = &keys {
         keep(keys, &env, stub, &done)?;
     }
-    let status = report(&root, logs, selection, done, |step| match depth {
-        Depth::Nightly => unjudged(step, &checkout),
-        Depth::Selective | Depth::Full => Ok(Vec::new()),
-    });
+    let status = report(&root, logs, selection, done);
     drop(held);
     Ok(status)
 }
@@ -604,15 +595,8 @@ fn halves(
     }))
 }
 
-/// The report on stderr, a row a step, and for a red one the merges `unjudged` names; the status: 1
-/// for a failure, 75 for a build no cache held.
-fn report(
-    root: &Path,
-    logs: &Path,
-    selection: &Selection,
-    mut done: BTreeMap<usize, Done>,
-    unjudged: impl Fn(&str) -> Result<Vec<String>, Error>,
-) -> u8 {
+/// The report on stderr, a row a step; the status: 1 for a failure, 75 for a build no cache held.
+fn report(root: &Path, logs: &Path, selection: &Selection, mut done: BTreeMap<usize, Done>) -> u8 {
     eprintln!();
     let (mut failures, mut missed) = (Vec::new(), Vec::new());
     for (at, step) in STEPS.iter().enumerate() {
@@ -663,18 +647,6 @@ fn report(
             for line in &lines {
                 eprintln!("{line}");
             }
-            match unjudged(name) {
-                Ok(merges) if merges.is_empty() => {}
-                Ok(merges) => {
-                    eprintln!(
-                        "{name} declares that it reads no path these merges change, so a pull request runs it only where another step of its lane needs it. If one of them made it red, that declaration is wrong (app/tooling/src/steps/table.rs, places.rs):"
-                    );
-                    for merge in merges {
-                        eprintln!("    {merge}");
-                    }
-                }
-                Err(e) => eprintln!("the merges {name} was skipped for could not be read: {e}"),
-            }
             if let Some(annotations) = &annotations {
                 annotations.failed(name, &lines);
             }
@@ -710,37 +682,6 @@ fn report(
         );
         75
     }
-}
-
-/// The merges of the last two days whose change `step` declares it does not read: such a pull
-/// request ran it only if another step of its lane read the change. A shallow clone's oldest commit counts as changing every
-/// path, so it is never one of them.
-fn unjudged(step: &str, checkout: &Checkout) -> Result<Vec<String>, Error> {
-    let log = git::out(&[
-        "-c",
-        "core.quotePath=false",
-        "log",
-        "--first-parent",
-        "-m",
-        "--no-renames",
-        "--name-only",
-        "--since=2.days",
-        "--format=%x00%h %s",
-    ])?;
-    let alone = Selection::of(Halves::Both, vec![step.to_owned()])?;
-    Ok(log
-        .split('\0')
-        .filter_map(|merge| merge.split_once('\n'))
-        .filter(|(_, paths)| {
-            let changed: Vec<String> = paths
-                .lines()
-                .filter(|p| !p.is_empty())
-                .map(str::to_owned)
-                .collect();
-            affected(&alone, checkout, &changed).is_empty()
-        })
-        .map(|(merge, _)| merge.to_owned())
-        .collect())
 }
 
 /// What the step functions read beside the environment, as bash declarations.

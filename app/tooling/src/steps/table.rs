@@ -18,7 +18,7 @@ const WEB_APP_SKIPS: &[&str] = &[
 
 const RUST: Paths = Paths::AllBut(&[Part::At(Place::Web), Part::At(Place::Unbuilt)]);
 #[rustfmt::skip]
-const WEB: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt), Part::OwnTests, Part::Listed(WEB_APP_SKIPS)]);
+pub(crate) const WEB: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt), Part::Listed(WEB_APP_SKIPS)]);
 /// build-web and nix-web read `web/`, the scripts they run and the flake; the Rust of `app` reaches
 /// them only as web-inputs' outputs, by content. `suzatary-web`'s fileset holds nothing else.
 const WEB_BUNDLE: Paths = Paths::Only(&[Part::Listed(&["web"])]);
@@ -27,11 +27,7 @@ pub(crate) const SCRIPT_GUARDS_MEMBERS: &[&str] = &["script-guards", "testkit", 
 #[rustfmt::skip]
 const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::At(Place::Web), Part::At(Place::Unbuilt), Part::OtherMembers]);
 const PUBLIC: Paths = Paths::AllBut(&[Part::Listed(&["docs", "memory", "android"])]);
-pub(crate) const WEB_LIVE: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt)]);
-
-/// Directories of tests that a build of the web runs: `suzatary-pages-ts` writes the pages'
-/// TypeScript with a test of `app/pages/tests`. The guard that reads each build's source holds this.
-pub(crate) const BUILT_TESTS: &[&str] = &["app/pages/tests"];
+const WEB_LIVE: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt)]);
 
 /// The `all` modules that find the owner's data tree through `instance::ENV`.
 pub const LIVE_MODULES: &[&str] = &[

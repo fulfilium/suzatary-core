@@ -648,7 +648,7 @@
             echo "fpl.json: $(wc -c < $out/fpl.json) bytes; series.json: $(wc -c < $out/series.json) bytes"
             runHook postInstall
           '';
-          meta.description = "fpl/series conformance vectors, regenerated from prodrome's own literal grammar for the web's unit tests";
+          meta.description = "fpl/series conformance vectors, regenerated from prodrome's own literal grammar for web/test/wasm.test.ts";
         };
 
         # THE MONTHLY JUNK SWEEP'S CHURN SEED, which `.#suzatary` links at `share/suzatary/junk-seed`

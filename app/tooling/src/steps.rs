@@ -4,7 +4,6 @@
 
 mod annotations;
 mod kept;
-mod own_tests;
 pub mod places;
 mod run;
 pub mod spec;
@@ -88,8 +87,6 @@ pub enum Part {
     Listed(&'static [&'static str]),
     /// The paths that stand at a place.
     At(Place),
-    /// The test files no other file names, so no step reads them but the one that runs them.
-    OwnTests,
     /// Each `app/<member>/<entry>` but the script guards', the testkit's and the manifests.
     OtherMembers,
     /// The files of the `all` target's live modules.
@@ -292,7 +289,7 @@ impl Step {
                     .collect(),
                 but: Vec::new(),
             }),
-            Reads::Units(Units::Files(TestDir::Test)) => Some(checkout.spec(table::WEB_LIVE)),
+            Reads::Units(Units::Files(TestDir::Test)) => Some(checkout.spec(table::WEB)),
             Reads::Units(Units::Files(TestDir::E2e)) => Some(Spec::All),
             Reads::Unkept => None,
         }
@@ -310,11 +307,7 @@ impl Step {
     pub(crate) fn as_one(&self, checkout: &Checkout) -> Option<Spec> {
         let spec = match self.reads {
             Reads::Units(units @ Units::Files(dir)) => {
-                let own_tests = match dir {
-                    TestDir::Test => &[][..],
-                    TestDir::E2e => &checkout.own_tests,
-                };
-                let skips = [&units_base(units)[..], own_tests].concat();
+                let skips = units_base(units);
                 let but = table::shared(dir)
                     .iter()
                     .filter_map(|s| match s {
@@ -357,7 +350,6 @@ pub fn tracked(root: &Path) -> Result<Vec<String>, Error> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Checkout {
     other_members: Vec<String>,
-    own_tests: Vec<String>,
 }
 
 impl Checkout {
@@ -377,7 +369,6 @@ impl Checkout {
             .collect();
         Ok(Checkout {
             other_members: other_members.into_iter().collect(),
-            own_tests: own_tests::of(root, &tracked)?,
         })
     }
 
@@ -385,7 +376,6 @@ impl Checkout {
         match part {
             Part::Listed(paths) => paths.iter().map(|p| (*p).to_owned()).collect(),
             Part::At(place) => places::at(place).map(str::to_owned).collect(),
-            Part::OwnTests => self.own_tests.clone(),
             Part::OtherMembers => self.other_members.clone(),
             Part::LiveModules => table::LIVE_MODULES
                 .iter()
