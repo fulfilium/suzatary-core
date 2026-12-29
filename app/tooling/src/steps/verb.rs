@@ -43,8 +43,7 @@ pub(crate) struct Asked {
     /// HEAD changes from `<rev>`, or that it reads beside the tree.
     #[arg(long, conflicts_with_all = ["full", "nightly"])]
     affected: Option<String>,
-    /// The tracked paths outside every member that no chosen step reads: without them each of the
-    /// steps runs as with them.
+    /// The tracked paths outside `app/` that no chosen step declares it reads.
     #[arg(long, conflicts_with_all = ["full", "nightly", "affected"])]
     unread: bool,
 }
@@ -139,7 +138,7 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
             let root = Path::new(".");
             unread(&selection, &Checkout::read(root)?, tracked(root)?)
                 .into_iter()
-                .map(|path| format!("{path}\n"))
+                .map(|path| path + "\n")
                 .collect()
         }
         Act::Gate(depth) => return gate(depth, &selection),
@@ -668,7 +667,7 @@ fn report(
                 Ok(merges) if merges.is_empty() => {}
                 Ok(merges) => {
                     eprintln!(
-                        "{name} declares that it reads no path these merges change, so their pull requests skipped it. If one of them made it red, that declaration is wrong (app/tooling/src/steps/table.rs, places.rs):"
+                        "{name} declares that it reads no path these merges change, so a pull request runs it only where another step of its lane needs it. If one of them made it red, that declaration is wrong (app/tooling/src/steps/table.rs, places.rs):"
                     );
                     for merge in merges {
                         eprintln!("    {merge}");
@@ -713,8 +712,8 @@ fn report(
     }
 }
 
-/// The merges of the last two days whose change `step` does not read, by its declaration: the
-/// gate of such a pull request skipped it. A shallow clone's oldest commit counts as changing every
+/// The merges of the last two days whose change `step` declares it does not read: such a pull
+/// request ran it only if another step of its lane read the change. A shallow clone's oldest commit counts as changing every
 /// path, so it is never one of them.
 fn unjudged(step: &str, checkout: &Checkout) -> Result<Vec<String>, Error> {
     let log = git::out(&[

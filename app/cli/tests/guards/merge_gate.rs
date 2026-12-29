@@ -322,6 +322,10 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     // The README of a unit or of the data tree, never the repository's.
     ("app/tooling/src/context/measure.rs", "README.md"),
     ("app/tooling/tests/laws.rs", "README.md"),
+    (
+        "app/script-guards/tests/guards/gate_runs.rs",
+        ".claude/settings.json",
+    ),
     // `memory` is also the data tree's store of the secretary's memory and its route's segment.
     ("app/cli/tests/support/fixture.rs", "memory"),
     ("app/server/src/serve/table.rs", "memory"),

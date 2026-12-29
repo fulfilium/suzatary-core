@@ -20,6 +20,11 @@ fn entry(path: &str) -> Option<String> {
     }
 }
 
+/// Whether a build of the web runs `path`.
+fn built_test(path: &str) -> bool {
+    BUILT_TESTS.iter().any(|dir| under(path, dir))
+}
+
 /// Whether the code of `path` can name a file that a build, a script or a scene reads. The gate's
 /// table names tests to declare them, and reads none.
 fn names_files(path: &str) -> bool {
@@ -28,7 +33,7 @@ fn names_files(path: &str) -> bool {
         [top, ..] => ["web", "scripts", "nix"].contains(&top),
         [] => false,
     };
-    program && entry(path).is_none() && !under(path, "app/tooling/src/steps")
+    built_test(path) || (program && entry(path).is_none() && !under(path, "app/tooling/src/steps"))
 }
 
 /// Each name that follows `tests/` or `test/` in a line of `text` that is not a comment.
@@ -70,6 +75,6 @@ pub(super) fn of(root: &Path, tracked: &[String]) -> Result<Vec<String>, Error> 
     let entries: BTreeSet<String> = tracked.iter().filter_map(|p| entry(p)).collect();
     Ok(entries
         .into_iter()
-        .filter(|e| !BUILT_TESTS.iter().any(|d| under(e, d)) && !is_named(e))
+        .filter(|e| !built_test(e) && !is_named(e))
         .collect())
 }

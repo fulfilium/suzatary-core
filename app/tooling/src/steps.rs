@@ -349,11 +349,8 @@ pub fn units_base(units: Units) -> Vec<String> {
 
 /// The checkout's tracked paths.
 pub fn tracked(root: &Path) -> Result<Vec<String>, Error> {
-    let listed = process::out(&mut git::at(
-        root,
-        &["-c", "core.quotePath=false", "ls-files"],
-    ))?;
-    Ok(listed.lines().map(str::to_owned).collect())
+    let listed = process::out(&mut git::at(root, &["ls-files", "-z"]))?;
+    Ok(listed.split_terminator('\0').map(str::to_owned).collect())
 }
 
 /// What the parts that read the checkout name in it, read once.
@@ -519,8 +516,8 @@ pub(crate) fn affected(
         .collect()
 }
 
-/// The tracked paths no chosen step reads, but a member's files, since cargo reads every member's
-/// layout.
+/// The tracked paths outside `app/` that no chosen step reads. Cargo reads every member's layout, so
+/// nothing under `app/` is one.
 pub(crate) fn unread(
     selection: &Selection,
     checkout: &Checkout,
