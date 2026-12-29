@@ -12,8 +12,9 @@ use proptest::test_runner::FileFailurePersistence;
 use prodrome_data::literal::Datetime;
 use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
 use suzatary_api::routes::{self, Books, Cut};
+use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::search::{LIST_CONTEXT, Needle, search};
-use suzatary_conversations::secretary::store::Stored;
+use suzatary_conversations::secretary::store::{AnswerState, Stored};
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_lines::secretary::held_replica::{HeldReplica, NotAnAnswer};
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
@@ -218,7 +219,8 @@ proptest! {
     /// again or swept, and any part of its content held, the list's rows are the skeleton's
     /// conversations, newest first, each standing where the list read from every line puts it
     /// (its id, kind, opening, turns and last instant) and each either with the words that list
-    /// reads or saying how many of its lines it lacks. Asking for what the titles lack until they
+    /// reads or saying how many of its lines it lacks. The conversations whose answer is being
+    /// written are the same in both. Asking for what the titles lack until they
     /// lack nothing asks for no name twice and reads the list from every line exactly.
     #[test]
     fn the_list_by_titles_is_the_list_read_whole_where_held(
@@ -242,6 +244,10 @@ proptest! {
         let some: Vec<_> = nodes.iter().enumerate().filter(|(at, _)| holds[at % holds.len()]).map(|(_, node)| node.clone()).collect();
         given(&mut tab, &held, &some);
         let part = listed(&mut tab, &fold);
+        prop_assert_eq!(
+            tab.answering().map(ConversationId::as_str).collect::<BTreeSet<_>>(),
+            read_whole.conversations.iter().filter(|row| row.answer == AnswerState::Writing).map(|row| row.id.as_str()).collect::<BTreeSet<_>>()
+        );
         prop_assert_eq!(part.conversations.iter().map(place).collect::<Vec<_>>(), read_whole.conversations.iter().map(place).collect::<Vec<_>>());
         let lacking = tab.lacking(&Scope::Titles);
         for (row, read) in part.conversations.iter().zip(&read_whole.conversations) {

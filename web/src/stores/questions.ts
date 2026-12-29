@@ -21,6 +21,7 @@ import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
+  answeringOf,
   barOf,
   chosenOf,
   drawnIn,
@@ -147,6 +148,8 @@ export namespace questions {
     // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
     // memoized transcript and one pass over its turns.
     Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
+    // The ids of the conversations whose answer is being written: no title is read for it.
+    Answering: { q: Record<never, never>; a: readonly string[] }
     // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
       q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
@@ -468,6 +471,11 @@ export namespace questions {
             .then(turn)
             .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
+        case "Answering":
+          return sync.engine.sync.restored
+            .get()
+            .then(turn)
+            .then(() => answeringOf(held))
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
           const standings = stores.decisions.standings()

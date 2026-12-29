@@ -4,8 +4,6 @@
 use prodrome_json::FromJson;
 use serde::Serialize;
 use std::collections::BTreeSet;
-use suzatary_conversations::secretary::store::AnswerState;
-use suzatary_topics::wire::topics::{ConversationRow, ConversationsPayload, RowWords};
 use ts_rs::TS;
 use viewtree::Attr::Class;
 use viewtree::kit::Reading;
@@ -95,11 +93,11 @@ pub(crate) enum PageKind {
 pub enum Hold {
     Rows(Watched),
     Route,
-    Conversations,
+    Answering,
     Heard,
     Shell,
 }
-viewtree::kinded!(Hold: Rows, Route, Conversations, Heard, Shell);
+viewtree::kinded!(Hold: Rows, Route, Answering, Heard, Shell);
 
 /// What the shell does for the strip. Each is an act the app has outside the strip too.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -136,7 +134,7 @@ pub struct Model {
     /// The cards that began to wait since, less those the person put off.
     asks: BTreeSet<String>,
     /// `None` until this tab has shown a talk.
-    conversations: Option<Vec<ConversationRow>>,
+    answering: Option<Vec<String>>,
     facts: Option<Facts>,
     heard: Option<Heard>,
     elsewhere: Elsewhere,
@@ -219,22 +217,14 @@ fn asking(w: Waiting<'_>) -> Thing {
     }
 }
 
-fn answering(row: &ConversationRow) -> Thing {
-    let title = match &row.words {
-        RowWords::Read { title, .. } => title.as_str(),
-        RowWords::NotHere { .. } | RowWords::Unread {} => "",
-    };
+fn answering(id: &str) -> Thing {
     Thing {
         kind: Kind::Answering,
-        key: format!("answer/{}", row.id),
-        words: if title.is_empty() {
-            "The secretary is writing an answer.".to_owned()
-        } else {
-            format!("The secretary is writing an answer in “{title}”.")
-        },
+        key: format!("answer/{id}"),
+        words: "The secretary is writing an answer.".to_owned(),
         typed: Vec::new(),
         ways: vec![Way::Open {
-            href: Place::conversation(&row.id).href(),
+            href: Place::conversation(id).href(),
         }],
     }
 }
@@ -285,12 +275,11 @@ impl Model {
                     .map(asking),
             )
             .chain(
-                self.conversations
+                self.answering
                     .iter()
                     .flatten()
-                    .filter(|row| matches!(row.answer, AnswerState::Writing))
-                    .filter(|row| Some(row.id.as_str()) != here.as_deref())
-                    .map(answering),
+                    .filter(|id| Some(id.as_str()) != here.as_deref())
+                    .map(|id| answering(id)),
             )
             .collect()
     }
@@ -325,7 +314,7 @@ impl Model {
             self.panel = Panel::Shut;
         }
         if matches!(facts.door, Door::Talk { .. }) {
-            self.conversations.get_or_insert_default();
+            self.answering.get_or_insert_default();
         }
         self.facts = Some(facts);
         self.wait();
@@ -558,7 +547,7 @@ impl Program for Strip {
             route: Route::default(),
             waited: None,
             asks: BTreeSet::new(),
-            conversations: None,
+            answering: None,
             facts: None,
             heard: None,
             elsewhere: Elsewhere::default(),
@@ -583,10 +572,10 @@ impl Program for Strip {
                 watch(Hold::Shell, Local::Shell),
             ])
             .chain(
-                // To read the talks is to pull the lines, which no other page needs.
-                m.conversations
+                // To ask it is to load the lines, which no other page needs.
+                m.answering
                     .is_some()
-                    .then(|| watch(Hold::Conversations, Local::Conversations)),
+                    .then(|| watch(Hold::Answering, Local::Answering)),
             )
             .collect()
     }
@@ -604,16 +593,16 @@ impl Program for Strip {
                     Hold::Route => {
                         if let Reading::Val { v } = read::<Route>(reading) {
                             if v.talks() {
-                                m.conversations.get_or_insert_default();
+                                m.answering.get_or_insert_default();
                             }
                             m.route = v;
                             m.wait();
                         }
                         m.settle()
                     }
-                    Hold::Conversations => {
-                        if let Reading::Val { v } = read::<ConversationsPayload>(reading) {
-                            m.conversations = Some(v.conversations);
+                    Hold::Answering => {
+                        if let Reading::Val { v } = read::<Vec<String>>(reading) {
+                            m.answering = Some(v);
                         }
                         m.settle()
                     }

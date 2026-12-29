@@ -86,6 +86,7 @@ export namespace local {
   )
 
   const listed = reading.againOn(asked.question(() => storesync.list(laneOf({ type: "Conversations" }))), storesync.watchList)
+  const answering = reading.againOn(asked.question(() => storesync.answering(laneOf({ type: "Answering" }))), storesync.watch)
 
   type Search = Extract<Local, { type: "Search" }>
   // Read again as words land: a search over part of the lines says more as more come.
@@ -313,6 +314,7 @@ export namespace local {
     // Read from the box's fold, which may be older than a write of this tab's: it claims none.
     Decisions: l => unstated(reading.againOn(decisions(l.chain), watchOthers)),
     Conversations: () => stood(listed),
+      Answering: () => stood(answering),
     Search: l => stood(searches(l)),
     Stream: l => reading.againOn(reading.arrived(streams(l)), storesync.watch),
     // A window's receipts read the box's memory, which the box's move drops (dressed.ts) after the turn's lines have landed.
@@ -363,6 +365,7 @@ export namespace local {
     Proposals: "Outside",
     Decisions: "Outside",
     Conversations: "Outside",
+    Answering: "Outside",
     Search: "Outside",
     Stream: "Outside",
     Window: "Outside",

@@ -27,7 +27,7 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_conversations::secretary::store::NotAConversation;
-use suzatary_conversations::secretary::store::{Entry, Kind, Namer, Title};
+use suzatary_conversations::secretary::store::{AnswerState, Entry, Kind, Namer, Title};
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::key_ring::KeyRing;
 use suzatary_memory::secretary::locked_text::KeyName;
@@ -1505,6 +1505,19 @@ impl HeldReplica {
             return Some(Whole::Lacking(lacking));
         }
         self.lines.transcript(id).map(Whole::Read)
+    }
+
+    /// The conversations whose answer is being written, from the outline alone: no print is read.
+    /// One whose lines are no conversation is not among them.
+    pub fn answering(&self) -> impl Iterator<Item = &ConversationId> {
+        self.outlines
+            .outlines()
+            .filter(|(_, outline)| {
+                outline
+                    .as_ref()
+                    .is_ok_and(|rounds| rounds.answer() == AnswerState::Writing)
+            })
+            .map(|(id, _)| id)
     }
 
     /// Each conversation of the landed row by id, with its row as the prints held read it

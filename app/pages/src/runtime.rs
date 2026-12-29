@@ -450,6 +450,8 @@ pub enum Local {
     },
     /// Newest first (`ConversationsPayload`).
     Conversations,
+    /// The conversations whose answer is being written (`Vec<String>`).
+    Answering,
     Search {
         q: String,
     },
@@ -530,6 +532,7 @@ pub struct LocalAnswers {
     proposals: suzatary_topics::wire::topics::InboxProposalsPayload,
     decisions: suzatary_api::wire::FoldPayload,
     conversations: suzatary_topics::wire::topics::ConversationsPayload,
+    answering: Vec<String>,
     search: suzatary_topics::wire::topics::SearchPayload,
     stream: crate::answer::Dressed<crate::secretary::Streamed>,
     window: crate::conversation::Windowed,

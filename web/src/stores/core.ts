@@ -381,6 +381,8 @@ export interface Lines extends Written, Refusable, Pulls {
   list: (inbox: Proposals) => string;
   /** `{list, need, words}`: `list`, the title lines the rows `drawn` (JSON) last drew with words lack, and the rows read. */
   listing: (inbox: Proposals, drawn: string) => string;
+  /** `[<id>]`: the conversations whose answer is being written; no print is read. */
+  answering: () => string;
   /** Whether a round of conversation `id` touches the reference `about`; false where it is not held whole. */
   talks: (id: string, about: string) => boolean;
   conversation: (
@@ -602,6 +604,9 @@ export const windowOf = (
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);
+
+/** The ids of the conversations whose answer is being written. */
+export const answeringOf = (lines: Lines): readonly string[] => orThrow("answering", lines.answering(), d.arr(d.str));
 
 export const searchOf = (lines: Lines, q: string, whole: boolean): SearchPayload => orThrow("search", lines.search(q, whole), payload.SearchPayload);
 
