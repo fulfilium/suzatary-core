@@ -232,7 +232,10 @@ pub fn tap(
     for said in told {
         match said {
             Said::Refused { words } => bail!("403 the box refused the tap: {words}"),
-            Said::Waits | Said::NotYet | Said::Has => {}
+            Said::Waits | Said::NotYet => {
+                bail!("403 the box took no tap: it does not trust the key of this terminal")
+            }
+            Said::Has => {}
         }
     }
     let began = Instant::now();

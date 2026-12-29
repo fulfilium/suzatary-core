@@ -7,8 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use axum::Json;
+use axum::http::StatusCode;
 use prodrome_dag::sign::Secret;
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, parse_envelope};
+use prodrome_data::event::{
+    Actor, Envelope, Hash, canonical_envelope, parents_of, parse_envelope, seal_hash,
+};
 use prodrome_data::genesis::Genesis;
 use prodrome_data::sign::PublicKey;
 use prodrome_store::store::frontier::Since;
@@ -21,7 +24,7 @@ use suzatary_api::routes;
 use suzatary_base::capability::Entropy;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::writer::Writer::Assistant;
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
 use suzatary_io_local::texts::SystemEntropy;
 use suzatary_signatures::signatures::{self, BoxKeys, Trusting, Unadmitted};
 use suzatary_signatures::wire::signatures::RefusalKind;
@@ -76,13 +79,19 @@ impl Body for Sent {
     }
 }
 
-/// `POST /api/stores/inbox/letters`: the taps of the letter go to the store's door, and the answer is what the store
-/// has after that. A letter with a tap of a device that the box does not trust is refused whole, in the door's words.
-pub(crate) fn exchange(call: &Call<Poster, (), Sent>) -> Result<Json<Stored>, Refusal> {
+/// `POST /api/stores/inbox/letters`: what the box itself once wrote goes back to a disk that lost it, the taps of the
+/// letter go to the store's door, and the answer is what the store has after that. It is `202` where a tap waits until
+/// the box trusts its device.
+pub(crate) fn exchange(
+    call: &Call<Poster, (), Sent>,
+) -> Result<(StatusCode, Json<Stored>), Refusal> {
     let state = &call.state;
     let chains = state.keeping();
     let root = &call.chain.policy.root;
-    let (taps, relayed) = parted(&call.body, &*state.first.caps.secretary.inbox.graph()?);
+    returned(state, &call.body, root)?;
+    let disk = state.first.caps.secretary.inbox.graph()?;
+    let (taps, relayed) = parted(&call.body, &disk, &call.guard.0, &trusting(state, root)?);
+    let mut status = StatusCode::OK;
     if !taps.is_empty() {
         let writer = routes::Writer {
             actor: &call.guard.0,
@@ -94,18 +103,19 @@ pub(crate) fn exchange(call: &Call<Poster, (), Sent>) -> Result<Json<Stored>, Re
             since: &Since::Nothing,
         };
         let receipt = stores::take_taps(state, writer, &posted)?;
-        let mut refused = receipt.refused.into_iter();
-        if let Some(unknown) = refused.find(|refused| refused.kind == RefusalKind::Trust) {
-            return Err(Refusal::forbidden(unknown.reason));
+        let mut kinds = receipt.refused.iter().map(|refused| refused.kind);
+        if kinds.any(|kind| kind == RefusalKind::Trust) {
+            status = StatusCode::ACCEPTED;
         }
     }
     let relayed = Record {
         prints: relayed,
         refused: refusals(state)?,
     };
-    tell(&call.chain, state, &relayed, |office| {
+    let told = tell(&call.chain, state, &relayed, |office| {
         office.answer(&call.body)
-    })
+    })?;
+    Ok((status, told))
 }
 
 /// `GET /api/stores/inbox/letters`: all that the box tells a page that has nothing yet.
@@ -128,6 +138,11 @@ fn refusals(state: &State) -> Result<BTreeMap<String, String>, Refusal> {
         .collect())
 }
 
+fn trusting(state: &State, root: &PublicKey) -> Result<Trusting, Refusal> {
+    Trusting::held(&state.keeping(), root)
+        .map_err(|unread| signatures::refused(&Unadmitted::Unread(unread)))
+}
+
 /// What `says` answers of the store as it is on disk by now, with what a page `relayed`.
 fn tell(
     chain: &Chained,
@@ -138,9 +153,7 @@ fn tell(
     let Some(signer) = state.keys.as_deref() else {
         return Err(Refusal::internal(NO_KEY));
     };
-    let trusting = Trusting::held(&state.keeping(), &chain.policy.root)
-        .map_err(|unread| signatures::refused(&Unadmitted::Unread(unread)))?;
-    let keys = trusting.keys();
+    let keys = trusting(state, &chain.policy.root)?.keys();
 
     let mut held = locks::held(&state.letters.mirror);
     // Read under the lock, so the mirror never goes back to an older reading.
@@ -163,28 +176,118 @@ fn tell(
     Ok(Json(answer))
 }
 
+/// Puts back on the disk what a store put back from an older copy lacks and the box once had: each write that the box's
+/// own key signed, and all that such a write rests on. Only the box makes that signature, so no page adds a write here. A
+/// tap at the terminal has it too, so a tap comes back only beneath a write that answers it: the door still judges each
+/// tap that waits.
+fn returned(state: &State, sent: &Sent, root: &PublicKey) -> Result<(), Refusal> {
+    let read: BTreeMap<Hash, (Envelope<InboxEvent>, &String)> = sent
+        .prints()
+        .iter()
+        .filter_map(|print| {
+            let object = parse_envelope::<InboxEvent>(&InboxVocabulary, print).ok()?;
+            Some((seal_hash(&object), (object, print)))
+        })
+        .collect();
+    let signed = |by_box: bool| {
+        read.iter()
+            .filter_map(move |(name, (object, print))| match object {
+                Envelope::Signed(proof) if (proof.key == *root) == by_box => {
+                    Some((name, proof, *print))
+                }
+                Envelope::Signed(_)
+                | Envelope::Sealed { .. }
+                | Envelope::Woven { .. }
+                | Envelope::Genesis(_)
+                | Envelope::Change(_)
+                | Envelope::Snapshot(_)
+                | Envelope::KeyAdded(_)
+                | Envelope::KeyRevoked(_) => None,
+            })
+    };
+    let inbox = state.first.caps.secretary.inbox;
+    let graph = inbox.graph()?;
+    let lacks = |name: &Hash| graph.dag().get(name).is_none();
+
+    let taps = |name: &Hash| {
+        let event = read.get(name).and_then(|(object, _)| object.event());
+        event.is_some_and(|event| matches!(event.said, Said::Tapped(_)))
+    };
+
+    let mut vouched = BTreeSet::new();
+    let mut beneath: Vec<Hash> = signed(true)
+        .filter(|(_, proof, _)| proof.verifies() && !taps(&proof.object))
+        .map(|(_, proof, _)| proof.object)
+        .collect();
+    while let Some(name) = beneath.pop() {
+        if let Some((object, _)) = read.get(&name)
+            && lacks(&name)
+            && vouched.insert(name)
+        {
+            beneath.extend(parents_of(object));
+        }
+    }
+    let back: Vec<(Hash, String)> = vouched
+        .iter()
+        .filter_map(|name| {
+            let (object, print) = &read[name];
+            object.event().map(|_| (*name, (*print).clone()))
+        })
+        .chain(
+            signed(false)
+                .filter(|(_, proof, _)| vouched.contains(&proof.object) && proof.verifies())
+                .map(|(name, _, print)| (*name, print.clone())),
+        )
+        .collect();
+    if !back.is_empty() {
+        let _held = inbox.locked()?;
+        inbox.accept(&back)?;
+        state.tapped();
+    }
+    Ok(())
+}
+
 /// The writes of a letter that are new to the disk, each with its signature, and the rest: what the disk has, and what
 /// a page only relays or made for its own letters. The box says who signs for whom, and a snapshot is no answer to a
 /// card, so the store on disk never gets those.
-fn parted(sent: &Sent, disk: &Graph<InboxEvent>) -> (Vec<String>, Vec<String>) {
+///
+/// A tap that a trusted device of another person signed is in neither: that device brings it, and the box would refuse
+/// it from `poster` for good.
+fn parted(
+    sent: &Sent,
+    disk: &Graph<InboxEvent>,
+    poster: &Actor,
+    trusting: &Trusting,
+) -> (Vec<String>, Vec<String>) {
     let read = |print: &String| parse_envelope::<InboxEvent>(&InboxVocabulary, print);
     let named = |print: &String| Hash::of_bytes(print.as_bytes());
-    let writes: BTreeSet<Hash> = sent
+    let writes: BTreeMap<Hash, Actor> = sent
         .prints()
         .iter()
-        .filter(|print| read(print).is_ok_and(|object| object.event().is_some()))
-        .map(named)
-        .filter(|name| disk.dag().get(name).is_none())
+        .filter_map(|print| Some((named(print), read(print).ok()?.event()?.actor.clone())))
+        .filter(|(name, _)| disk.dag().get(name).is_none())
         .collect();
+    let theirs: BTreeSet<Hash> = sent
+        .prints()
+        .iter()
+        .filter_map(|print| match read(print) {
+            Ok(Envelope::Signed(proof)) => {
+                let actor = writes.get(&proof.object)?;
+                (actor != poster && trusting.admits(actor, &proof).is_ok()).then_some(proof.object)
+            }
+            Ok(_) | Err(_) => None,
+        })
+        .collect();
+    let of = |print: &String| match read(print) {
+        Ok(Envelope::Signed(proof)) => proof.object,
+        Ok(_) | Err(_) => named(print),
+    };
     sent.prints()
         .iter()
+        .filter(|print| !theirs.contains(&of(print)))
         .cloned()
-        .partition(|print| match read(print) {
-            Ok(Envelope::Signed(signed)) => writes.contains(&signed.object),
-            Ok(_) => writes.contains(&named(print)),
-            // The door names what it cannot read.
-            Err(_) => true,
-        })
+        // The door names what it cannot read.
+        .partition(|print| read(print).is_err() || writes.contains_key(&of(print)))
 }
 
 const NO_KEY: &str = "this box has no key of its own, so it cannot say who answered a card: \

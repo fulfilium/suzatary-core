@@ -67,29 +67,37 @@ export namespace inboxthread {
   // The box's words that the Inbox moved, counted, and who waits for the next.
   type Words = { readonly said: () => number; readonly next: (then: () => void) => () => void }
 
-  // What the box last said to a letter: that it knows this device, or that it does not trust it yet.
+  // What the box last said to a letter: that it knows this device, or that a tap waits until it does.
   type Door = "Knows" | "AwaitsTrust"
+  // How soon a tap that waits for trust goes again. The box says no word when it trusts a device.
+  const TRUST_MS = 15_000
 
   // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
   // was on its way may tell of what its answer does not hold.
   // `level` is called where the box has told all it has.
   const letters = (actor: string | null, words: Words, says: (door: Door) => void, level: () => void): sources.Holds<readonly Given[]> => {
-    let answered: { readonly body: string; readonly at: number } | null = null
-    const word = (signal: AbortSignal): Promise<void> =>
+    let answered: { readonly body: string; readonly at: number; readonly door: Door } | null = null
+    const word = (door: Door, signal: AbortSignal): Promise<void> =>
       new Promise(go => {
-        const unhear = words.next(() => (unhear(), go()))
-        signal.addEventListener("abort", unhear)
+        const end = (): void => (unhear(), clearTimeout(timer))
+        const comes = (): void => (end(), go())
+        const unhear = words.next(comes)
+        const timer = door === "Knows" ? undefined : self.setTimeout(comes, TRUST_MS)
+        signal.addEventListener("abort", end)
       })
     return sources.over(async (body, signal) => {
       if (body === answered?.body && words.said() === answered.at) {
         level()
-        await word(signal)
+        await word(answered.door, signal)
       }
       answered = null
       const at = words.said()
       const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, signal)
-      if (response.ok) answered = { body, at }
-      if (response.ok || response.status === 403) says(response.ok ? "Knows" : "AwaitsTrust")
+      if (response.ok) {
+        const door = response.status === 202 ? "AwaitsTrust" : "Knows"
+        answered = { body, at, door }
+        says(door)
+      }
       return response
     })
   }

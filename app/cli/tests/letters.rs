@@ -9,6 +9,7 @@ use suzatary_taps::{Asks, Stand, Tap};
 use viewtree::state::Said;
 
 use crate::common;
+use crate::init::tree;
 use common::FakeModel;
 use common::scene::{Live, World};
 
@@ -25,10 +26,25 @@ fn filed(tag: &str) -> Live {
               "sources": "mail:a1b2c3d4e5f6"
             }}]}"#,
             r#"{"say": "Proposed."}"#,
+            r#"{"say": "Here is the second.",
+            "calls": [{"verb": "propose_email", "args": {
+              "account": "her@example.invalid",
+              "to": "clerk@example.test",
+              "subject": "The survey",
+              "body": "Sending the survey today.",
+              "why": "The clerk asked for it.",
+              "sources": "mail:a1b2c3d4e5f6"
+            }}]}"#,
+            r#"{"say": "Proposed."}"#,
         ]))
         .start();
-    let _asked = common::exchange(&live.base, "The deed", "write to counsel");
+    files(&live, "The deed");
     live
+}
+
+/// One more card, of a conversation of its own.
+fn files(live: &Live, topic: &str) {
+    let _asked = common::exchange(&live.base, topic, "write the mail");
 }
 
 /// The page of ada's phone, begun with what the box tells a page that has nothing.
@@ -121,17 +137,60 @@ fn a_tap_of_an_unknown_device_is_not_taken() {
     let card = stands(&page)[0].0.clone();
     let over = stands(&page)[0].1.said.clone();
     taps(&mut page, &card, &over, &stranger);
-    live.post(
-        "a stranger taps",
-        LETTERS,
-        &page.letter().expect("a letter"),
-    )
-    .expect(403, &[]);
+    files(&live, "The survey");
+    let letter = page.letter().expect("a letter");
+    let answer = live
+        .post("a stranger taps", LETTERS, &letter)
+        .expect(202, &[]);
+    page.hears(serde_json::from_value(answer.body).expect("a letter"))
+        .expect("the page hears it");
+    assert_eq!(page.told().expect("reads"), [Said::NotYet]);
+    assert_eq!(stands(&page).len(), 2, "the stranger hears of a new card");
+    let of_card = stands(&page).into_iter().find(|(id, _)| *id == card);
     assert_eq!(
-        stands(&page)[0].1.asks,
+        of_card.expect("the card").1.asks,
         Asks::Tapped,
         "the phone keeps its answer"
     );
     let held = live.get("the box", LETTERS).expect(200, &[]).body;
     assert!(!held.to_string().contains("not now"));
+}
+
+#[test]
+fn a_box_put_back_from_an_older_copy_hears_from_a_page_what_it_lost() {
+    let live = filed("letters-restored");
+    let store = live.fakes.root.join("inbox");
+    let older = tree(&store);
+
+    let (survey, _asked) = common::exchange(&live.base, "The survey", "write to the clerk");
+    let tapped = common::act_card(
+        &format!(
+            "{}/api/secretary/conversations/{survey}/proposals/0/dismiss",
+            live.base
+        ),
+        &serde_json::json!({ "reason": "not now" }),
+    );
+    assert_eq!(common::status(&tapped), 200, "the box answers the tap");
+    let mut page = opens(&live, &common::phone());
+    let whole = stands(&page);
+
+    for lost in tree(&store)
+        .keys()
+        .filter(|path| !older.contains_key(*path))
+    {
+        std::fs::remove_file(lost).expect("the file goes");
+    }
+    for (path, bytes) in &older {
+        std::fs::write(path, bytes).expect("the file of the copy");
+    }
+    let fresh = |live: &Live| stands(&opens(live, &common::phone()));
+    assert_eq!(fresh(&live).len(), 1, "the box is as it was");
+
+    posts(&live, &mut page);
+    posts(&live, &mut page);
+    assert_eq!(
+        fresh(&live),
+        whole,
+        "the card, its tap and the answer are back"
+    );
 }

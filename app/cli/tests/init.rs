@@ -339,7 +339,10 @@ fn env_beside(path: &std::path::Path) -> suzatary_cli::paths::Env {
     suzatary_cli::paths::Env::under(path.with_file_name("home"), path.with_file_name("run"))
 }
 
-fn tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+/// Each file under `root`, with its bytes.
+pub(crate) fn tree(
+    root: &std::path::Path,
+) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
     let mut files = std::collections::BTreeMap::new();
     let mut walking = vec![root.to_path_buf()];
     while let Some(dir) = walking.pop() {
