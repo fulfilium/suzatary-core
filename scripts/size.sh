@@ -4,7 +4,7 @@
 # TypeScript is `web/src` outside `generated/` and `.d.ts`. Informational; the last line is the
 # two together, before and after.
 #
-#   scripts/size.sh [<base>]   the working tree against <base>
+#   scripts/size.sh [<base>]   HEAD against <base>
 #                              (default: its merge-base with origin/master)
 set -euo pipefail
 
@@ -19,16 +19,8 @@ base_of() {
   fi
 }
 base=${1:-$(base_of)}
-if [ -n "$(git -C "$root" ls-files --deleted -- app web/src)" ]; then
-  echo "size: tracked source is missing from the work tree" >&2
-  exit 1
-fi
 
-# The tracked files under a path, NUL-separated: a built or vendored copy in the work tree is no
-# production code. The archive of the base holds tracked files alone.
-files() {
-  if [ -e "$1/.git" ]; then git -C "$1" ls-files -z -- "$2"; else (cd "$1" && find "$2" -type f -print0); fi
-}
+files() { (cd "$1" && find "$2" -type f -print0); }
 
 rust() {
   local f t
@@ -48,18 +40,23 @@ web() {
 lines() { wc -l | tr -d ' '; }
 chars() { tr -d '[:space:]' | wc -c | tr -d ' '; }
 
-then=$(mktemp -d)
-trap 'rm -rf "$then"' EXIT
+# Both trees are archives, which hold tracked files alone: a lane of the gate removes from the work
+# tree what its steps do not read.
+trees=$(mktemp -d)
+trap 'rm -rf "$trees"' EXIT
+now=$trees/now then=$trees/then
+mkdir "$now" "$then"
+git -C "$root" archive HEAD app web | tar -x -C "$now"
 git -C "$root" archive "$base" app web | tar -x -C "$then"
 
 delta() { local d=$(($1 - $2)); [ "$d" -ge 0 ] && echo "+$d" || echo "$d"; }
 measure() {
-  local now was
-  now=$("$1" "$root" | "$2") was=$("$1" "$then" | "$2")
-  echo "$now ($(delta "$now" "$was"))"
+  local is was
+  is=$("$1" "$now" | "$2") was=$("$1" "$then" | "$2")
+  echo "$is ($(delta "$is" "$was"))"
 }
 echo "size: rust $(measure rust chars) characters, $(measure rust lines) lines;" \
   "web $(measure web chars) characters, $(measure web lines) lines, of production code against ${base:0:8}"
 total() { { rust "$1"; web "$1"; } | lines; }
-now=$(total "$root") was=$(total "$then")
-echo "source lines without tests: $was -> $now ($(delta "$now" "$was"))"
+is=$(total "$now") was=$(total "$then")
+echo "source lines without tests: $was -> $is ($(delta "$is" "$was"))"
