@@ -400,24 +400,24 @@ pub(crate) fn press<A>(press: Press) -> Vec<runtime::Effect<A>> {
 
 /// The sentence of a failure is a status of its own, so its words are not said twice.
 fn announced(was: &Elsewhere, now: &Elsewhere, heard: &Heard) -> Option<Effect> {
+    let asks: Vec<&str> = now
+        .rows()
+        .filter(|t| t.kind == Kind::Asks && !was.rows().any(|old| old.key == t.key))
+        .map(|t| t.words.as_str())
+        .collect();
+    if !asks.is_empty() {
+        return Some(runtime::alert(asks.join(" ")));
+    }
     let sentence = now.sentence(heard).map(|t| &t.key);
     if sentence.is_some_and(|key| !was.rows().any(|t| t.key == *key)) || was.words() == now.words()
     {
         return None;
     }
-    let words = now
-        .words()
-        .map_or_else(|| QUIET.to_owned(), |words| words.longest);
-    let asks = now
-        .rows()
-        .any(|t| t.kind == Kind::Asks && !was.rows().any(|old| old.key == t.key));
-    Some(if asks {
-        runtime::alert(words)
-    } else {
-        Effect::Announce {
-            words,
-            politeness: prosopon::Politeness::Polite,
-        }
+    Some(Effect::Announce {
+        words: now
+            .words()
+            .map_or_else(|| QUIET.to_owned(), |words| words.longest),
+        politeness: prosopon::Politeness::Polite,
     })
 }
 
@@ -493,13 +493,19 @@ pub(crate) fn standing<M: Clone + 'static>(
     }
 }
 
-fn drawn(row: &Row, asked: Option<&str>) -> Node<Msg> {
+/// A link to the page on the screen moves nothing, so its row has none.
+fn drawn(row: &Row, asked: Option<&str>, here: Option<&str>) -> Node<Msg> {
     match row {
         Row::Settled(t) => view! { Div "elsewhere settled" [
             view! { Div "elsewherewords" [t.words.clone()] },
             view! { Div "elsewhereend" [t.kind.ended()] },
         ] },
-        Row::Stands(t) => standing(t, asked, Msg::Pressed, Msg::Reset, Msg::Keep),
+        Row::Stands(t) => {
+            let mut t = t.clone();
+            t.ways
+                .retain(|way| !matches!(way, Way::Open { href } if Some(href.as_str()) == here));
+            standing(&t, asked, Msg::Pressed, Msg::Reset, Msg::Keep)
+        }
     }
 }
 
@@ -512,8 +518,9 @@ fn panel(m: &Model) -> Node<Msg> {
             view! { Div "elsewhere" [NOTHING] },
         ] };
     }
+    let here = m.facts.as_ref().map(|f| f.place.as_str());
     view! { Div "elsewheres" => rows.iter().map(|r| {
-        (r.thing().key.clone(), drawn(r, asked.as_deref()))
+        (r.thing().key.clone(), drawn(r, asked.as_deref(), here))
     }) }
 }
 
@@ -612,11 +619,13 @@ impl Program for Strip {
                     }
                     // This program alone writes it, so what it holds is newer than any later reading.
                     Hold::Heard => {
-                        if let (None, Reading::Val { v }) =
-                            (&m.heard, read::<Option<Heard>>(reading))
-                        {
-                            m.heard = Some(v.unwrap_or_default());
-                        }
+                        let kept = match read::<Option<Heard>>(reading) {
+                            Reading::Loading => None,
+                            Reading::Val { v } => Some(v.unwrap_or_default()),
+                            // What an older build kept, which this one does not read.
+                            Reading::Error { .. } => Some(Heard::default()),
+                        };
+                        m.heard = m.heard.take().or(kept);
                         m.settle()
                     }
                     Hold::Shell => match read::<Option<Facts>>(reading) {
@@ -651,7 +660,7 @@ impl Program for Strip {
     fn view(m: &Model) -> Node<Msg> {
         let news = match m.elsewhere.words() {
             None => News::Quiet(
-                if m.facts.is_some() {
+                if m.facts.is_some() && m.heard.is_some() {
                     QUIET
                 } else {
                     "Reading…"
@@ -799,6 +808,23 @@ mod tests {
             prop_assert_eq!(&again.heard, &m.heard);
             let wrote = written.iter().any(|w| matches!(w, Effect::Other(AppEffect::SetRegister { .. })));
             prop_assert!(!wrote);
+        }
+
+        /// What asks is spoken in its own words, whatever else came with it.
+        #[test]
+        fn a_new_ask_is_an_alert(before in elsewhere(), e in elsewhere()) {
+            let mut m = opened(Heard::default());
+            live(&mut m, &Moment::Told(before.clone()));
+            let new = |t: &&Thing| {
+                t.kind == Kind::Asks && before.rows().all(|old| old.key != t.key)
+            };
+            let asks: Vec<&str> = e.rows().filter(new).map(|t| t.words.as_str()).collect();
+            let said = live(&mut m, &Moment::Told(e.clone()));
+            let alert = (!asks.is_empty()).then(|| runtime::alert(asks.join(" ")));
+            prop_assert_eq!(
+                said.iter().filter(|w| matches!(w, Effect::Announce { politeness: prosopon::Politeness::Assertive, .. })).collect::<Vec<_>>(),
+                alert.iter().collect::<Vec<_>>()
+            );
         }
 
         /// Until both are read, a failure said before is not taken for a new one.

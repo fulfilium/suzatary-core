@@ -107,6 +107,7 @@ impl Kind {
             Kind::NewVersion => "Not offered any more.",
         }
     }
+
     fn words(self, n: usize) -> Words {
         let changes = if n == 1 { "change" } else { "changes" };
         let forms = |longest: String, shorter: &[String]| Words {
