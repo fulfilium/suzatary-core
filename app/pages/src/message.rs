@@ -71,7 +71,6 @@ pub(crate) struct Headers;
 #[derive(Debug, Clone)]
 pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
-    Back,
     Retry,
     Act(String, Verb),
     Headers(Fold),
@@ -200,15 +199,6 @@ impl Program for Message {
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},
             },
-            Msg::Back => {
-                return vec![Effect::Back {
-                    fallback: Place::Mail {
-                        query: "",
-                        account: "",
-                    }
-                    .href(),
-                }];
-            }
             Msg::Retry => {
                 return vec![Effect::Again {
                     ask: Ask::Reread,
@@ -241,7 +231,6 @@ impl Program for Message {
             },
             masthead: Masthead::Page,
             width: Width::Column,
-            back: Some(("Mail", Msg::Back)),
             legend: Some(legend(offsets, held)),
             now: Vec::new(),
             shape: Shape::Lines,

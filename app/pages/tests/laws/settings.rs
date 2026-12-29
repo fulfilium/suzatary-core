@@ -114,6 +114,9 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
             }
         )),
         Just(settings::Msg::Retry),
+        held(settings::Hold::Shell, crate::strip::facts()).prop_map(host),
+        Just(settings::Msg::Reset("chain/life".to_owned())),
+        Just(settings::Msg::Keep),
     ]
 }
 

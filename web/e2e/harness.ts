@@ -685,6 +685,43 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
   }
 }
 
+/** The strip over every page: its middle, its two ends, and the rows of the panel its middle opens. */
+export const STRIP = "#strip .prosopon-topline-line";
+export const NEWS = "#strip .prosopon-news";
+export const BACK = "#strip .prosopon-topline-way :is(a, button)";
+export const DOOR = "#strip .prosopon-topline-act button";
+/** What the strip says in full of the newest failure nobody has read. */
+export const SENTENCE = "#strip .prosopon-topline-says";
+export const ELSEWHERE = "#strip .elsewhere:not(.settled)";
+
+/** True once the strip's middle says `words`, in whichever of its forms fits. */
+export const newsSays = (words: string): string => `(document.querySelector(${JSON.stringify(NEWS)})?.textContent ?? "").includes(${JSON.stringify(words)})`;
+
+/** True once nothing is elsewhere: the middle's name says so, and it shows no words. */
+export const NEWS_QUIET = `document.querySelector(${JSON.stringify(NEWS)})?.getAttribute("aria-label") === "Up to date"`;
+
+const PANEL_OPEN = `document.querySelector(${JSON.stringify(NEWS)})?.getAttribute("aria-expanded") === "true"`;
+
+/** The strip's panel, opened by its middle, or left open. */
+export async function openPanel(page: Page): Promise<void> {
+  if (!(await page.evaluate<boolean>(PANEL_OPEN))) await page.click(NEWS);
+  await page.waitFor(`${PANEL_OPEN} && document.querySelector("#strip .elsewheres > *") !== null`, { timeout: 4000 });
+}
+
+export async function shutPanel(page: Page): Promise<void> {
+  if (await page.evaluate<boolean>(PANEL_OPEN)) await page.click(NEWS);
+  await page.waitFor(`!(${PANEL_OPEN})`, { timeout: 4000 });
+}
+
+/** The panel's first standing row that says `words`, as an expression. */
+export const panelRow = (words: string): string => `[...document.querySelectorAll(${JSON.stringify(ELSEWHERE)})].find((r) => r.textContent.includes(${JSON.stringify(words)}))`;
+
+/** The panel's rows open, the act of `label` on the row that says `words` pressed. */
+export async function rowAct(page: Page, words: string, label: string): Promise<void> {
+  await openPanel(page);
+  await page.clickNode(`[...(${panelRow(words)}?.querySelectorAll("a, button") ?? [])].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)}))`);
+}
+
 /** A press of one control that the page must answer: `answered` over a click of `selector`. */
 export const tapped = (page: Page, selector: string, stays: "timed" | "settled" = "timed"): Promise<void> =>
   answered(page, selector, () => page.click(selector), stays);
@@ -1115,12 +1152,17 @@ const IN_THE_WINDOW = `(() => {
     const [of, r] = [e.closest("[data-pile]").dataset.pile, e.getBoundingClientRect()];
     return [["button left:" + of, Math.round(r.left)], ["button width:" + of, Math.round(r.width)]];
   });
-  return Object.fromEntries([...seen, ...buttons]);
+  const strip = [...document.querySelectorAll("${BACK}, ${NEWS}, ${DOOR}")].flatMap((e, i) => {
+    const r = e.getBoundingClientRect();
+    return [["strip left:" + i, Math.round(r.left)], ["strip top:" + i, Math.round(r.top)], ["strip width:" + i, Math.round(r.width)]];
+  });
+  return Object.fromEntries([...seen, ...buttons, ...strip]);
 })()`;
 
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
- * top to the pixel (a pile button also its left and width), except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
+ * top to the pixel (a pile button also its left and width, a control of the strip all three), except those in `gone`, which the
+ * scene's own tap removed, and no layout shift lacks an input. The strip's middle may change its own words inside its box.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
   await page.evaluate(`(() => {
@@ -1128,7 +1170,8 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
     window.__shifts = [];
     const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
     const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
-    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
+    const says = (n) => n instanceof Element && n.matches("${NEWS} *");
+    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0 && !(e.sources.length > 0 && e.sources.every((s) => says(s.node)))).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
     window.__shifter.observe({ type: "layout-shift" });
     return true;
   })()`);

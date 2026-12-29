@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
+import { newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
 
 const app = await suite("lines")
 
@@ -245,20 +245,20 @@ app.scene("forgetting a fact erases what it caused, and the tab's tap erases wha
 app.scene("a key a closed tab left on the device is forgotten with the blocks it fed, by the next tab that reads the row", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  // This scene's own answer: a block an earlier scene's answer of the same words left on the device says nothing of it.
+  await converse(app.page, WRITE_BASE, "give me an answer a closed tab keeps")
+  // Words said nowhere else: a block is kept while any held key opens the words it renders.
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("compiled to HTML"))`, { timeout: 20000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then forgotten"))`, { timeout: 20000 })
   // What a tab that is then closed keeps: its frames, the answer's key among them, and the blocks it rendered.
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length === ${Object.keys(keys).length})`, { timeout: 15000 })
   const frames = await app.page.evaluate<[string, string][]>(`${REPLICA_ROWS}.then((rows) => rows.filter(([k]) => k.startsWith("lines/log/")))`)
-  const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("compiled to HTML")))`)
+  const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("then forgotten")))`)
   await app.page.click(".turn-model .turnmore > .prosopon-fold")
   await app.page.click(".turn-model .turnerase .act-erase")
   await app.page.click(".turn-model .turnerase .act-erase.confirming")
   await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("compiled to HTML"))`, { timeout: 15000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then forgotten"))`, { timeout: 15000 })
   const now = (await app.page.evaluate<BoxLines>(boxLines)).keys
   const erased = Object.keys(keys).filter((k) => !(k in now))
   assert.ok(erased.length > 0, "the erased answer's key went")
@@ -268,15 +268,15 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
   await write("suzatary", "replica", `(s) => ${JSON.stringify(frames)}.forEach(([, hex], i) => s.put(new Uint8Array(hex.match(/../g).map((b) => parseInt(b, 16))), "lines/log/" + String(900000000000 + i)))`)
   assert.ok((await app.page.evaluate<Holds>(replicaHolds(keyBytes(keys, erased)))).holds.length > 0, "the key is back on the device")
   await write("suzatary", "blocks", `(s) => ${JSON.stringify(blocks)}.forEach(([, v]) => (s.put(v), s.put({ ...v, key: "older-answer " + v.key.split(" ")[1] })))`)
-  assert.ok((await app.page.evaluate<string>(held("suzatary"))).includes("compiled to HTML"), "the blocks are back on the device")
+  assert.ok((await app.page.evaluate<string>(held("suzatary"))).includes("then forgotten"), "the blocks are back on the device")
   await app.page.navigate(`${WRITE_BASE}/?closed=1#/secretary/default`)
   await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("compiled to HTML"))`, { timeout: 20000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then forgotten"))`, { timeout: 20000 })
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, erased))}.then((s) => s.holds.length === 0)`, { timeout: 20000 })
 })
 
 app.scene("the list draws and the badge is counted with no request for the lines, which are pulled when the secretary opens", async () => {
-  // The popup reads the proposals from the inbox, which the boot may pull; the lines wait for a page that reads them.
+  // The strip reads the proposals from the inbox, which the boot may pull; the lines wait for a page that reads them.
   await app.resize(PHONE)
   // The lines' pulls, never their stream, which a capture would wait on forever.
   const LINES = ["/api/stores/lines/skeleton", "/api/stores/lines/content"]
@@ -384,8 +384,8 @@ app.scene("a conversation this device does not hold says so with no box, and sho
   await pictureAway("3-back")
 })
 
-// The lines' content is held at the box, so the sync line stands while it is read.
-app.scene("a store's sync is drawn as a neutral pie, named in words", async () => {
+// The lines' content is held at the box, so the sync row stands while it is read.
+app.scene("a store's sync is said in the strip, and its panel names the store", async () => {
   await app.open(WRITE_BASE)
   await write("suzatary", "replica", `(s) => s.clear()`)
   await write("suzatary", "content", `(s) => s.clear()`)
@@ -396,26 +396,14 @@ app.scene("a store's sync is drawn as a neutral pie, named in words", async () =
     await app.open(WRITE_BASE)
     await app.page.evaluate(`void (location.hash = "#/secretary/default")`)
     await app.page.untilHeld()
-    // Another store may be the one said first; this one is said once it is alone.
-    const line = `[...document.querySelectorAll("#syncing .syncline")].find((l) => l.textContent.startsWith("Syncing conversations"))`
-    await app.page.waitFor(`${line}?.querySelector("svg.pie") != null`, { timeout: 15000 })
-    const [role, name, kind, words, bars] = await app.page.evaluate<[string, string, string, string, number]>(
-      `(() => {
-         const l = ${line}
-         const p = l.querySelector("svg.pie")
-         return [p.getAttribute("role"), p.getAttribute("aria-label"), p.getAttribute("class"), l.textContent, document.querySelectorAll("progress").length]
-       })()`,
-    )
-    assert.equal(role, "img")
-    assert.match(name, /^\d+% synced$/, "the pie is named by its fraction in words")
-    assert.equal(kind, "pie pieneutral", "progress wears the neutral accent, never the fulfillment scale")
-    assert.match(words, /^Syncing conversations · /)
-    assert.equal(bars, 0, "no fraction is drawn as a bar")
+    await app.page.waitFor(newsSays("Syncing"), { timeout: 15000 })
+    await openPanel(app.page)
+    await app.page.waitFor(`/Syncing conversations · /.test(${panelRow("Syncing conversations")}?.textContent ?? "")`, { timeout: 15000 })
   } finally {
     await release()
     await app.page.cold(false)
   }
-  await app.page.waitFor(`document.getElementById("syncing").hidden`, { timeout: 15000 })
+  await app.page.waitFor(`!(${newsSays("Syncing")})`, { timeout: 15000 })
 })
 
 // A todo store is held until a card is drawn, then its content, so each part of its sync is looked at.
@@ -426,7 +414,7 @@ app.scene("a sync that begins under a drawn page moves nothing on it", async () 
   await app.page.cold(true)
   await app.page.navigate("about:blank")
   const release = await app.page.holdRequests(["/api/suzatary/skeleton"])
-  const says = (hidden: boolean): string => `document.getElementById("syncing").hidden === ${String(hidden)}`
+  const says = (hidden: boolean): string => `${newsSays("Syncing")} !== ${String(hidden)}`
   const top = async (): Promise<number> => {
     await app.page.evaluate(SETTLED)
     return app.page.evaluate<number>(`document.querySelector(".inboxpage .proposal").getBoundingClientRect().top`)

@@ -17,6 +17,7 @@ import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import readings from "../stores/readings"
+import facts from "../shell/facts"
 import data from "../algebra/data"
 import last from "../algebra/last"
 import once from "../algebra/once"
@@ -85,6 +86,7 @@ export namespace local {
   )
 
   const listed = reading.againOn(asked.question(() => storesync.list(laneOf({ type: "Conversations" }))), storesync.watchList)
+  const answering = reading.againOn(asked.question(() => storesync.answering(laneOf({ type: "Answering" }))), storesync.watch)
 
   type Search = Extract<Local, { type: "Search" }>
   // Read again as words land: a search over part of the lines says more as more come.
@@ -275,6 +277,8 @@ export namespace local {
 
   const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)
 
+  const shellRead = reading.held((): Answer<"Shell"> => facts.now(), facts.watch)
+
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
@@ -310,6 +314,7 @@ export namespace local {
     // Read from the box's fold, which may be older than a write of this tab's: it claims none.
     Decisions: l => unstated(reading.againOn(decisions(l.chain), watchOthers)),
     Conversations: () => stood(listed),
+    Answering: () => stood(answering),
     Search: l => stood(searches(l)),
     Stream: l => reading.againOn(reading.arrived(streams(l)), storesync.watch),
     // A window's receipts read the box's memory, which the box's move drops (dressed.ts) after the turn's lines have landed.
@@ -342,6 +347,7 @@ export namespace local {
     Waiting: () => printed(waiting),
     Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
+    Shell: () => printed(shellRead),
   }
 
   // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once, and
@@ -355,9 +361,11 @@ export namespace local {
     Rested: "Outside",
     Ui: "Outside",
     Kept: "Outside",
+    Shell: "Outside",
     Proposals: "Outside",
     Decisions: "Outside",
     Conversations: "Outside",
+    Answering: "Outside",
     Search: "Outside",
     Stream: "Outside",
     Window: "Outside",

@@ -1,7 +1,7 @@
 //! What stands around every page: Back, title, legend, status and body.
 
 use components::{Go, Sentence, Telling, button, sentence};
-use viewtree::Attr::{AriaLabel, Class, Href, Role, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Href, Role, Title};
 use viewtree::kit::Reading;
 use viewtree::node::Child;
 use viewtree::{Node, view};
@@ -36,26 +36,6 @@ pub(crate) fn state<M: Clone + 'static>(class: &str, words: impl Into<Sentence>)
 
 fn placed<M>(class: &str, said: Node<M>) -> Node<M> {
     view! { Div {Class => format!("told {class}").trim_end()} [said] }
-}
-
-/// At most this many head names: every enrolment's signature is a head too, and a sentence of
-/// thirty names says nothing.
-const HEADS_SHOWN: usize = 3;
-
-/// The live line's heads: each name cut to twelve characters, then how many more there are.
-pub(crate) fn heads_shown(heads: &[String]) -> String {
-    if heads.is_empty() {
-        return "nothing".to_owned();
-    }
-    let names = heads
-        .iter()
-        .take(HEADS_SHOWN)
-        .map(|name| format!("{}…", suzatary_base::spelling::shorten(name, 12).to_owned()));
-    let more = heads.len().checked_sub(HEADS_SHOWN).filter(|n| *n > 0);
-    names
-        .chain(more.map(|n| format!("{n} more")))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,7 +99,6 @@ pub(crate) struct Chrome<M> {
     pub(crate) width: Width,
     pub(crate) title: String,
     pub(crate) masthead: Masthead,
-    pub(crate) back: Option<(&'static str, M)>,
     /// `""` hides it until there is one.
     pub(crate) legend: Option<String>,
     /// What stands above the status whatever the page read (a search field).
@@ -199,9 +178,6 @@ pub(crate) fn page_headed<M: Clone + 'static>(
         c.class,
         if waiting { " pagewaiting" } else { "" }
     );
-    let back = c.back.map(
-        |(label, m)| view! { Button "back" {Type => "button"} @click(m) [mark(crate::part::Mark::Chevron), label] },
-    );
     let legend = c
         .legend
         .map(|l| view! { Div "told" {viewtree::Attr::Hidden => l.is_empty()} [sentence(Telling::Note, l)] });
@@ -209,7 +185,6 @@ pub(crate) fn page_headed<M: Clone + 'static>(
     // keep their places.
     let hidden = || view! { Div {viewtree::Attr::Hidden => true} };
     view! { Div {Class => column} [
-        back.unwrap_or_else(|| view! { Span {viewtree::Attr::Hidden => true} }),
         view! { Div "pagehead" [head] },
         legend.unwrap_or_else(hidden),
         view! { Div "pagenow" [c.now] },

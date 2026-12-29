@@ -135,6 +135,8 @@ export namespace storesync {
 
   // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
   export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
+  // The conversations whose answer is being written, by the lines on this device.
+  export const answering = (lane: lanes.Lane): Promise<remote.Stood<readonly string[]>> => over({ type: "Answering" }, false, lane)
 
   const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 

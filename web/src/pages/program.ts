@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
+import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
@@ -22,6 +22,7 @@ import host from "../prosopon/host"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
+import facts from "../shell/facts"
 import portal from "../app/portal"
 import effects from "../prosopon/effects"
 import sources from "../prosopon/sources"
@@ -171,7 +172,7 @@ export namespace program {
     readonly SecretaryPage: Omit<SecretaryFlags, "context" | "now">
     readonly ConversationPage: Omit<ConversationFlags, "context">
     readonly ConversationsPage: Omit<ConversationsFlags, "context" | "now">
-    readonly NeedsYouPage: Omit<NeedsYouFlags, "context">
+    readonly StripPage: Omit<StripFlags, "context">
     readonly TodoPage: Omit<TodoFlags, "context" | "now">
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
@@ -251,6 +252,7 @@ export namespace program {
         ),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetChain(app.now().chain, new Set(e.losses)),
+    Strip: e => facts.press(e.press),
     Release: (_e, at) => at.around.placed.release(),
     // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
     // after the page is left, and the notice's button stays good for as long.

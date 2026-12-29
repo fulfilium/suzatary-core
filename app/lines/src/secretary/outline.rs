@@ -12,7 +12,7 @@ use crate::secretary::step::Step;
 use crate::secretary::targets::rounds;
 use crate::wire::lines::LineWriter;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::store::{Kind, NotAConversation, Stored};
+use suzatary_conversations::secretary::store::{AnswerState, Kind, NotAConversation, Stored};
 use suzatary_memory::secretary::locked_text::KeyName;
 
 /// Each live round, oldest first, or why the lines are no conversation.
@@ -48,6 +48,7 @@ pub struct Rounds {
     opened: Datetime,
     /// When its latest line was written.
     latest: Datetime,
+    answer: AnswerState,
     kind: Kind,
     /// The line whose words title the conversation.
     title: Hash,
@@ -141,6 +142,15 @@ impl Rounds {
     #[must_use]
     pub fn latest(&self) -> Datetime {
         self.latest
+    }
+
+    /// Whether an answer is being written: a claim stands that no answer and no act follows. A stop
+    /// takes the step of an act here, so an act of the owner's reads as the end too, and the
+    /// transcript's own state may still say `thinking`; it says so wherever this says `writing`
+    /// (`app/api/tests/transcript.rs`).
+    #[must_use]
+    pub fn answer(&self) -> AnswerState {
+        self.answer
     }
 
     #[must_use]
@@ -325,6 +335,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         latest: lines
             .iter()
             .fold(opened, |latest, line| latest.max(line.at)),
+        answer: answer(order.iter().map(|(at, _)| lines[*at].step)),
         kind,
         title: *title,
         said: turns.iter().map(|(at, _, _)| *at).collect(),
@@ -337,6 +348,27 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         keys,
         reseals,
         erasures,
+    })
+}
+
+/// Whether a round is open after `steps`: one opens it, and an answer or an act ends it.
+fn answer<'a>(steps: impl Iterator<Item = &'a Step>) -> AnswerState {
+    steps.fold(AnswerState::Settled, |state, step| match step {
+        Step::Began { .. } => AnswerState::Writing,
+        Step::Acts | Step::Answers => AnswerState::Settled,
+        Step::Opened { .. }
+        | Step::Asks
+        | Step::Edits
+        | Step::Noted
+        | Step::Works
+        | Step::Still
+        | Step::Coding { .. }
+        | Step::Rewound { .. }
+        | Step::Again { .. }
+        | Step::Proposed
+        | Step::Titled
+        | Step::Resealed { .. }
+        | Step::Erased { .. } => state,
     })
 }
 

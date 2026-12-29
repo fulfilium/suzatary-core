@@ -22,8 +22,6 @@ export namespace registers {
   export const page = ui.kind<unknown>({ name: "page", tier: "Tab", initial: null })
   // A part of a Rust page's screen this device keeps across its loads, by key.
   export const kept = ui.kind<unknown>({ name: "kept", tier: "Device", initial: null, value: d.unknown })
-  // Whether the shell's line of what this device left out is opened to its names: this tab's, kept as readings move it.
-  export const leftout = ui.kind<boolean>({ name: "leftout", tier: "Tab", initial: false })
 
   // So a new build is announced once across tabs.
   export const announced = ui.kind<string>({ name: "announced", tier: "Device", initial: "", value: d.str })

@@ -498,6 +498,16 @@ impl Readings {
                 .all(|f| !matches!(f, Reading::Loading))
     }
 
+    /// Every card that waits is among `all`: no reading is out, and none failed.
+    #[must_use]
+    pub(crate) fn whole(&self) -> bool {
+        matches!(self.proposals, Reading::Val { .. })
+            && self
+                .decisions
+                .values()
+                .all(|f| matches!(f, Reading::Val { .. }))
+    }
+
     /// The rows, once every reading they are drawn from has answered, and not before.
     #[must_use]
     pub(crate) fn reply(&self) -> Reply<'_> {

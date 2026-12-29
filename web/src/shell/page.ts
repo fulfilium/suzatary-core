@@ -7,40 +7,17 @@ import { el } from "../view/dom"
 export namespace page {
   const bar = (id: string, cls: string, foot?: string) => el("div", { id, class: cls, "data-foot": foot, role: "status", "aria-live": "polite", hidden: true })
 
-  // The sticky header, which covers the top of the page's own scroll box.
-  let made: HTMLElement | undefined
-  const header = (): HTMLElement =>
-    (made ??= el(
-      "header",
-      null,
-      el("a", { class: "brand", href: "#/" }, "Suzatary"),
-      // One bar of words: across the top on a wide screen, fixed to the foot on a phone (`app/pages/src/destination.rs`).
-      el("nav", { id: "tabbar", class: "tabbar", "aria-label": "sections" }),
-      // In the header's free room, so a sync that begins or ends moves nothing drawn under it (`shell/syncing.ts`).
-      bar("syncing", "syncbar"),
-      // Before the live mark, so the mark stands at the header's end whether this door is drawn or not.
-      el("button", { id: "beside", type: "button", class: "secretarytoggle", "aria-label": "Show the secretary", hidden: true }, "Secretary"),
-      el("span", { id: "live", class: "live", title: "connecting…", "aria-label": "connecting…" }),
-      // Inside the header, so the sticky header the scroller keeps clear of (`scroll.ts` `covered`) includes it.
-      // The cache is honest only if the page says it is showing one (`shell/stale.ts`).
-      bar("stale", "stalebar"),
-    ))
-
   const body = (): Node[] => [
     // The first thing Tab reaches: nine pages of navigation before the content is a page nobody reaches with a keyboard.
     el("a", { class: "skip", href: "#view" }, "Skip to the page"),
-    header(),
+    // The bar over every page (`app/pages/src/strip.rs`), drawn once its program has loaded; the bar of words stands in it
+    // on a wide screen and at the foot on a phone (`app/pages/src/destination.rs`).
+    el("div", { id: "strip" }),
+    el("nav", { id: "tabbar", class: "tabbar", "aria-label": "sections" }),
+    // The cache is honest only if the page says it is showing one (`shell/stale.ts`).
+    bar("stale", "stalebar"),
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
     bar("toast", names.of("toast"), "notice"),
-    el("div", { id: "needsyou", class: "needsyouhost", "aria-live": "assertive" }),
-    // What this device's readings left out, never silently (`shell/leftout.ts`).
-    bar("excluded", "excludedbar"),
-    // What this device holds that the box has not taken or has refused, in one line with a list (`shell/outbox.ts`).
-    bar("outbox", "excludedbar outboxbar"),
-    // Said, never failed: a browser that cannot sign reads only.
-    bar("signing", "excludedbar signingbar"),
-    // The build this page started on, or a newer one to load (`app/newbuild.ts`).
-    bar("updated", "excludedbar updatedbar"),
     // tabindex=-1 so the router can put the keyboard here when a page has no heading of its own (`prosopon/focus.ts`).
     el("main", { id: "view", tabindex: "-1" }),
     // What a page draws as the window's (a sheet, a scrim), above every tile (`prosopon/tiles.ts`).

@@ -40,8 +40,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::conversation::Windowed>();
     d.visit::<suzatary_pages::composer::Read>();
     d.visit::<suzatary_pages::conversations::Flags>();
-    d.visit::<suzatary_pages::needsyou::Flags>();
-    d.visit::<suzatary_pages::needsyou::Route>();
+    d.visit::<suzatary_pages::strip::Flags>();
     d.visit::<runtime::Scrolled>();
     d.visit::<suzatary_pages::part::Part>();
     d.visit::<suzatary_base::thirty::Days>();

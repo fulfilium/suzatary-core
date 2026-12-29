@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { BASE, PHONE, suite, PICTURES } from "./harness";
+import { BACK, BASE, PHONE, suite, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { mail } = cast.world;
@@ -60,7 +60,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('#view a[href^="#/aside"]').length`), 0, "the page draws no door of its own");
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .prosopon-fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
 
-  await app.page.click(".mailmessage button.back");
+  await app.page.click(BACK);
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
 });

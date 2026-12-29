@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, statePicture, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { BACK, BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, statePicture, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -138,12 +138,12 @@ app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where
 app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector("${BACK}") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
-  const [back = 0, page = 0] = await app.page.evaluate<number[]>(`[".prosopon-tilelines .prosopon-crumbs .back", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
+  const [back = 0, page = 0] = await app.page.evaluate<number[]>(`["${BACK}", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
   assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
-  await app.page.click(".prosopon-tilelines .prosopon-crumbs .back");
+  await app.page.click(BACK);
   await app.page.waitFor(`location.hash.startsWith("#/~") && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");
 });

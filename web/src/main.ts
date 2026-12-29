@@ -23,6 +23,7 @@ import program from "./pages/program";
 import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
+import soon from "./prosopon/soon";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
@@ -34,6 +35,7 @@ import spec from "./shell/spec";
 import pages from "./pages/table";
 import width from "./shell/width";
 import floor from "./prosopon/floor";
+import names from "./prosopon/names";
 import address from "./shell/address";
 import tab from "./app/tab";
 import site from "./app/site";
@@ -41,18 +43,19 @@ import registers from "./app/registers";
 import device from "./app/device";
 import newbuild from "./app/newbuild";
 import stale from "./shell/stale";
-import leftout from "./shell/leftout";
-import syncing from "./shell/syncing";
+import facts from "./shell/facts";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
-import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
+import type { DeskLeaf, DeskSay, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, Talk, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload } from "./wire/generated/wire";
+import type { BarLine } from "./wire/generated/core";
+import { percent } from "./view/format";
 import desk from "./shell/desk";
-import outbox from "./shell/outbox";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
+import copies from "./stores/copies";
 import http from "./wire/http";
 import * as box from "./wire/box";
 import clock from "./algebra/clock";
@@ -157,7 +160,7 @@ document.addEventListener("mousedown", (e) => {
   if (shortWindow.matches && e.target instanceof Element && e.target.closest(".composesend") !== null) e.preventDefault();
 });
 
-// The keyboard goes to the secretary's region after a show and to the header's door after a hide, but only if no other
+// The keyboard goes to the secretary's region after a show and to the strip's after a hide, but only if no other
 // press or move (a link followed meanwhile) began before that press's own move ended; it is called once the press has
 // begun its move, and spent when that move ends.
 let pressed = 0;
@@ -165,10 +168,12 @@ const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
   const mine = ++pressed;
   const own = host.goes();
   await host.idle();
+  // The strip hears the move in a task of its own, so its door is drawn by the task after.
+  if (to === "Door") await new Promise<void>(soon.run);
   const c = committed();
   if (mine !== pressed || host.goes() !== own || c === null) return;
   const drawn = c.pinned.type === "Drawn";
-  const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Header" ? byId("beside") : null;
+  const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Strip" ? byId("strip").querySelector<HTMLElement>(`.${names.of("topline-act")} button`) : null;
   target?.focus({ preventScroll: to === "Door" });
 };
 
@@ -185,7 +190,6 @@ const show = async (): Promise<void> => {
   if (p.type === "Behind") address.navigate({ type: "Push", url: p.to });
   await focusAfter("Secretary");
 };
-byId("beside").addEventListener("click", () => void show());
 
 // Where the secretary has the focus, a hide goes to the page before it as a close goes (Back where that page is the
 // entry before, else in its place), so Back never shows it again; unfocused beside the page, no entry.
@@ -202,51 +206,56 @@ const hide = async (key: number): Promise<void> => {
   await focusAfter("Door");
 };
 
-const leftLine = leftout.install(byId("excluded"), async (copy) => {
-  const named = storesync.named(copy);
-  if (named?.type === "Chain") await resetChain(named.name, new Set());
-  if (named?.type === "Store") {
-    try {
-      await storesync.reset(named.name, toast);
-    } catch {
-      toast("The reset did not finish. Try again.");
-    }
-  }
-}, {
-  named: name => unsent().refused.find(r => r.name === name)?.words ?? null,
-  // A reader is `chain/<name>` for a todo chain and `store/<name>` for a store of objects.
-  loses: reader => (reader === `chain/${app.now().chain}` ? unsent().losses.length : null),
-  letGo: reader => {
-    const [kind, name = ""] = reader.split("/");
-    if (kind === "chain") void resetChain(name, name === app.now().chain ? new Set(unsent().losses) : new Set());
-    const store = stores.NAMES.find(n => n === name);
-    if (kind === "store" && store !== undefined) void storesync.reset(store, toast);
-  },
-}, tab.cell(registers.leftout));
+// The way back to the page a talk covers is a hide of the talk, so that page does not show it again. A press made while
+// another page was on its way is for the page left, so it does nothing on the page that came.
+const back = async (to: string): Promise<void> => {
+  await host.idle();
+  const c = committed();
+  if (current?.shown().back?.to !== to) return;
+  if (c !== null && c.pinned.type === "Drawn" && c.here.route.type === "aside" && c.pinned.without === to) return hide(c.pinned.key);
+  address.back(to);
+};
 
-const outboxMark = outbox.install(byId("outbox"), id => void storesync.letGoRow(id).catch(() => {}));
+// The copies being read again from nothing, by the key a reading's row names it by (`stores/copies.ts`).
+const resetting = new Set<string>();
+const reset = async (copy: string): Promise<void> => {
+  const named = storesync.named(copy);
+  if (named === null || resetting.has(copy)) return;
+  resetting.add(copy);
+  repaint(app.now());
+  try {
+    if (named.type === "Chain") await resetChain(named.name, named.name === app.now().chain ? new Set(unsent().losses) : new Set());
+    else await storesync.reset(named.name, toast);
+  } catch {
+    toast("The reset did not finish. Try again.");
+  } finally {
+    resetting.delete(copy);
+    repaint(app.now());
+  }
+};
+
+const pressedOn = (p: StripPress): void => {
+  switch (p.type) {
+    case "Back":
+      return void back(p.to);
+    case "Secretary":
+      return void show();
+    case "LetGo":
+      return void storesync.letGoRow(p.held).catch(() => toast("This was not let go of. Try again."));
+    case "LetGoWith":
+    case "Reset":
+      return void reset(p.copy);
+    case "Reload":
+      return builds.acts.reload();
+    case "Dismiss":
+      return builds.acts.dismiss();
+  }
+};
+facts.presses(pressedOn);
 
 const paint = chrome.painter({
   nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),
-  beside: (t) => void (byId("beside").hidden = t.type !== "Header"),
   stale: stale.install(byId("stale"), refetchFold),
-  excluded: leftLine.draw,
-  signing: (s) => {
-    const bar = byId("signing");
-    bar.hidden = s.said === null;
-    bar.replaceChildren(s.said ?? "");
-  },
-  build: (l) => {
-    const host = byId("updated");
-    host.hidden = l.type === "None";
-    host.replaceChildren(...newbuild.view(l, builds.acts));
-  },
-  live: (l) => {
-    const dot = byId("live");
-    dot.className = l.className;
-    dot.title = l.meaning;
-    dot.setAttribute("aria-label", l.meaning);
-  },
 });
 
 // Only the newest navigation draws; a page loaded after a later one is dropped.
@@ -258,8 +267,8 @@ async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean,
   // No page drawn anew: the pages on screen took the move on themselves.
   if (turn !== latest || made.length === 0) return;
   // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it, and so does the
-  // header's door a hide gave it.
-  if (heard) setTimeout(() => (view.contains(document.activeElement) || document.activeElement === byId("beside") ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
+  // strip's door a hide gave it.
+  if (heard) setTimeout(() => (view.contains(document.activeElement) || byId("strip").contains(document.activeElement) ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
 }
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
@@ -394,7 +403,7 @@ function switched(): void {
   askWhoAndWhere();
 }
 
-// The header is the views module's: nothing is painted before it has loaded, and its load repaints.
+// The chrome's rules are the views module's: nothing is painted before it has loaded, and its load repaints.
 let glue: desk.Asks | null = null;
 void views.then((viewsGlue) => {
   glue = viewsGlue;
@@ -402,12 +411,9 @@ void views.then((viewsGlue) => {
   tell();
 });
 const streamOf = (l: app.Link): StreamLink => (l.type === "Named" ? { type: "Named", heads: [...l.heads] } : l);
-// The door is the drawing's on screen: none where it draws the secretary.
-const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
-  const c = committed();
-  const link = streamOf(a.stream.link);
-  const header = desk.ask<ShellHeader>(g, {
-    type: "Header",
+const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => ({
+  nav: desk.ask<NavView>(g, {
+    type: "Nav",
     bar: current?.shown().bar ?? { shown: [], more: [] },
     standing: {
       waiting: a.waiting?.count ?? 0,
@@ -415,20 +421,51 @@ const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
       open: a.more,
       theme: theme(),
     },
-    link,
+  }),
+  stale: banner(streamOf(a.stream.link), a.zone),
+});
+// What the outbox last worded of the writes this device holds: none until it has been asked.
+let unsentThings: readonly StripThing[] | null = null;
+// The stores' copies on their way, as the worker last said them.
+let lines: readonly BarLine[] = [];
+const leftThings = (chain: string): StripLeft[] =>
+  readings.left().notices.map((n): StripLeft => {
+    if (n.type === "Told") return n;
+    const drops = n.copy === copies.kept(copies.chain(chain)) ? unsent().losses.length : null;
+    if (n.type === "Reset") return { type: "Unread", copy: n.copy, words: n.words, drops, reset: resetting.has(n.copy) ? "running" : "offered" };
+    return { ...n, words: unsent().refused.find((r) => r.name === n.name)?.words ?? null, drops };
   });
+const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
+  const c = committed();
+  const door = (): StripFacts["door"] => {
+    if (c === null) return { type: "Empty" };
+    if (c.pinned.type === "Drawn" && c.pinned.leaf.route.type === "aside") return { type: "Talk", about: c.pinned.leaf.route.about };
+    return { type: c.desk.dock(c.here.route, say()).door.type === "Strip" ? "Secretary" : "Empty" };
+  };
   return {
-    ...header,
-    beside: c === null || c.pinned.type === "Drawn" ? { type: "None" } : c.desk.dock(c.here.route, say()).door,
-    stale: banner(link, a.zone),
-    excluded: readings.left(),
-    signing: { said: app.unsigning(a) },
+    place: app.address(a),
+    back: current?.shown().back ?? null,
+    door: door(),
+    link: streamOf(a.stream.link),
+    held: [...held],
+    syncing: lines.map((l) => ({ of: l.of, words: l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said })),
+    left: leftThings(a.chain),
+    unsigning: app.unsigning(a),
     build: a.build,
   };
 };
 const repaint = (a: app.App): void => {
-  if (glue !== null) paint(chromeOf(glue, a));
+  if (glue === null) return;
+  paint(chromeOf(glue, a));
+  if (unsentThings !== null) facts.told(factsOf(a, unsentThings));
 };
+
+// The strip stands over every page and its host is there from the first paint; the bar of words, which the shell paints,
+// moves into the strip's own place for it once that is drawn.
+void program.mount("StripPage", {}, { box: () => byId("strip"), lane: "Shell", placed: host.over }).then((draw) => {
+  draw(byId("strip"));
+  byId("strip").querySelector(".tabslot")?.append(byId("tabbar"));
+});
 
 let drawn: app.App | null = null;
 
@@ -536,7 +573,10 @@ void restoreChain().then(() => sync());
 askWhoAndWhere();
 const heardStore = (name: stores.Name): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
 let closeStores = storesync.listen(heardStore);
-storesync.watchProgress(syncing.install(byId("syncing")));
+storesync.watchProgress((l) => {
+  lines = l;
+  repaint(app.now());
+});
 bfcache.across(window, {
   close: () => {
     closeStores();
@@ -559,24 +599,23 @@ storesync.hearWorker({
   unloaded: (why) => beacon.tell("core", new Error(why)),
 });
 void device.persist().catch(() => {});
-// Started once the screen has drawn and the tab is idle, so its first draw (and compiling its module) is not the screen's.
-void program.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage", {}, { box: () => byId("needsyou"), lane: "Shell", placed: host.over }).then(draw => draw(byId("needsyou")))));
 app.tab.subscribe(draw);
 // These move without App, so each redraws the chrome.
 store.subscribe(() => repaint(app.now()));
 let told: UnsentOutbox = { since: {} };
 let telling = 0;
-// Every write the device holds that the box has not taken or has refused waits in one outbox, which draws the one mark.
+// Every write the device holds that the box has not taken or has refused waits in one outbox, which words the strip's rows of them.
 const tell = (): void => {
   if (glue === null) return;
   const held = heldWrites();
   const f = store.state();
   const named = new Set(held.flatMap((h) => (h.store.type === "Chain" ? [h.store.todo] : [])));
   const rows = onscreen.loaded(f) ? f.entries.filter((e) => named.has(e.todo)) : [];
-  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...held], chain: app.now().chain, rows, now: Date.now() });
+  const { outbox, things, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...held], chain: app.now().chain, rows, now: Date.now() });
   told = outbox;
   saidLate(late);
-  outboxMark.draw(mark);
+  unsentThings = things;
+  repaint(app.now());
   window.clearTimeout(telling);
   if (next.type === "At") telling = window.setTimeout(tell, Math.max(0, next.ms - Date.now()));
 };
@@ -584,7 +623,7 @@ watchReplica(() => {
   repaint(app.now());
   keyed();
 });
-watchUnsent(() => leftLine.again());
+watchUnsent(() => repaint(app.now()));
 watchHeld(tell);
 store.subscribe(tell);
 const kept = (): void => void Promise.all([readHeld(), readUnsent()]).catch(() => {});

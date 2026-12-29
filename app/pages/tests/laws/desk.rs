@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
 use suzatary_pages::route::Route;
-use tiles::{Share, Viewport};
-use tileshost::Dressed;
+use tiles::{Px, Share, Viewport};
+use tileshost::{Dressed, Pinned};
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -276,5 +276,31 @@ proptest! {
             let named: Vec<_> = tabs.iter().enumerate().map(|(i, r)| (r.href().into(), (i == stands).into())).collect();
             prop_assert_eq!(drawn, named);
         }
+        // From wherever they ended, the way back goes to the page it names, and comes to an end.
+        for _ in 0..32 {
+            let back = &serde_json::to_value(desk.drawing(room)).expect("a drawing is JSON")["back"];
+            let Some(to) = back["to"].as_str() else { return Ok(()) };
+            pressed(&mut desk, Origin::Outside, to);
+            let here = serde_json::to_value(desk.tiles().focused().page().leaf()).expect("a leaf is JSON");
+            prop_assert_eq!(&here["label"], &back["label"]);
+        }
+        prop_assert!(false, "the way back does not end: {}", desk.address());
+    }
+
+    /// A talk alone on the screen is left for the page it covers.
+    #[test]
+    fn a_talk_alone_goes_back_to_the_page_it_covers(page in link(), about in "[a-z]{1,8}", w in 200u32..400) {
+        prop_assume!(!page.contains("aside"));
+        let room = Viewport { w: Px(w), h: Px(844) };
+        let mut desk = Model::new().expect("the destinations are a home");
+        desk.room(room);
+        desk.go(&page);
+        let covered = desk.address();
+        pressed(&mut desk, Origin::Outside, &format!("#/aside/{about}"));
+        let drawn = desk.drawing(room);
+        prop_assert!(matches!(drawn.drawing.pinned, Pinned::Drawn { .. }), "{:?}", drawn.drawing.pinned);
+        prop_assert_eq!(drawn.drawing.tiles.len(), 1);
+        let back = &serde_json::to_value(&drawn).expect("a drawing is JSON")["back"];
+        prop_assert_eq!((back["to"].as_str(), back["by"].as_str()), (Some(covered.as_str()), Some("Behind")));
     }
 }

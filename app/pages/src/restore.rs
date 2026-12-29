@@ -42,7 +42,7 @@ pub(crate) struct Rested {
 /// Where the box goes on the page's first draw with content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub enum Lands {
+pub(crate) enum Lands {
     At {
         y: u32,
     },

@@ -74,7 +74,6 @@ proptest! {
         answered::<memory::Hold, memory::Ask>(act().prop_map(memory::Ask::Run)).prop_map(|i| memory::Msg::Host(Box::new(i))),
         any::<bool>().prop_map(|w| memory::Msg::Host(Box::new(Input::Context(context(w))))),
         act().prop_map(memory::Msg::Run),
-        Just(memory::Msg::Back),
         Just(memory::Msg::Retry),
     ], 0..10)) {
         page_laws::<memory::Memory>(|| opened(writes, Nothing {}), &msgs);

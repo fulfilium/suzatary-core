@@ -21,6 +21,7 @@ import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
+  answeringOf,
   barOf,
   chosenOf,
   drawnIn,
@@ -46,6 +47,7 @@ import {
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import copies from "./copies"
 import literals from "./literals"
 import type decisions from "./decisions"
 import excluded from "./excluded"
@@ -146,6 +148,8 @@ export namespace questions {
     // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
     // memoized transcript and one pass over its turns.
     Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
+    // The ids of the conversations whose answer is being written: no title is read for it.
+    Answering: { q: Record<never, never>; a: readonly string[] }
     // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
       q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
@@ -257,7 +261,7 @@ export namespace questions {
       const changed = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of held) {
         if (!changed.includes(c.name)) continue
-        told(`chain/${c.name}`, holdIn(set, c.name, c.store))
+        told(copies.kept(copies.chain(c.name)), holdIn(set, c.name, c.store))
         session.kept(c.name, c.store.version())
       }
     }
@@ -321,6 +325,14 @@ export namespace questions {
       return { type: "NotHere", lines: lacked, why: lo.reason(e) }
     }
     const ready = (scope: storeset.Scope, turn: Turn): Promise<void> => stores.ready(scope).then(turn)
+    // A copy that starts over is emptied in the same turn of its store that forgets its readiness: past that turn, readiness is
+    // the box's answer to the new copy.
+    const inboxHeld = async (turn: Turn): Promise<void> => {
+      await ready("Inbox", turn)
+      if (stores.inbox.engine.sync.landed()) return
+      await stores.inbox.engine.exclusive(() => Promise.resolve())
+      await ready("Inbox", turn)
+    }
     const scoped = <A>(turn: Turn, scope: () => SkeletonScope, read: () => A, stores: storeset.Scope = "All"): Promise<Whole<A>> =>
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
@@ -430,7 +442,7 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return ready("Inbox", turn).then(() =>
+          return inboxHeld(turn).then(() =>
             whole(async () => {
               const of = proposals()
               return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
@@ -467,6 +479,11 @@ export namespace questions {
             .then(turn)
             .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
+        case "Answering":
+          return sync.engine.sync.restored
+            .get()
+            .then(turn)
+            .then(() => answeringOf(held))
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
           const standings = stores.decisions.standings()
@@ -544,7 +561,7 @@ export namespace questions {
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":
-          return stores.decisions.letGoRow(q.id).then(() => null)
+          return stores.letGoRow(q.id).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Decide":

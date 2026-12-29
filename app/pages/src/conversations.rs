@@ -9,9 +9,9 @@ use viewtree::{Node, Program, view};
 
 use crate::chats::{self, Search, Searching};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, told};
-use crate::needsyou::Route;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Listening, Local};
+use crate::strip::Route;
 use crate::zone::Today;
 use prosopon::{Slot, read, watch};
 
@@ -148,7 +148,6 @@ impl Program for Conversations {
             width: chrome::Width::Column,
             title: "Conversations".to_owned(),
             masthead: Masthead::Page,
-            back: None,
             legend: None,
             now: vec![
                 told(
