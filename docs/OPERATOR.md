@@ -143,8 +143,8 @@ GitHub, and `scripts/pr-scan.sh` with the owner's lists on the box. Beyond that:
   latter only if green), and deletes each older entry. A branch's run reads only
   its own caches and `master`'s, so the entries are saved on `master`. A gate job
   restores the newest and saves none; a miss makes it slower, never red. The
-  job's last step fails when the store's entry is over 5 GB, so two fit during a
-  save. Only `gate-store.yml` holds `actions: write`, which deleting needs.
+  job fails on a store entry over 5 GB or an `app/target` entry over 3 GB.
+  Only `gate-store.yml` holds `actions: write`, which deleting needs.
 
 ## A deploy downloads its builds
 
