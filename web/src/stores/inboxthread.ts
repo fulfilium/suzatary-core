@@ -22,7 +22,7 @@ export namespace inboxthread {
     readonly opening: () => Promise<inboxstore.Opening>
     // The store, once it is open.
     readonly held: Promise<InboxThread>
-    // The same store for a page that draws it, which fails in the box's words once the box has refused to tell a new device.
+    // For a page: it fails in the box's words while the box refuses a new device.
     readonly drawn: () => Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
@@ -74,7 +74,7 @@ export namespace inboxthread {
     })
   }
 
-  // A new device opens with what the box tells, however long that takes. `refused` hears the box's words while it will not.
+  // A new device opens with what the box tells, however long that takes.
   const told = async (refused: (words: string) => void): Promise<string> => {
     for (;;) {
       const response = await http.answered(LETTERS, { type: "Reads" }, AbortSignal.timeout(EXCHANGE_MS)).catch(() => null)
@@ -164,7 +164,6 @@ export namespace inboxthread {
       const moves = inboxstore.who(actor, signs).type === "Reads" ? inboxmoves.NONE : await inboxmoves.answers(program, kept, vouch, say)
       void moves.over.then(() => opened(by))
       holds(program)
-      // What was answered in the box's words is asked again.
       if (refused) moved()
       taps = () => tapsOf(program)
       const device_ = inboxstore.own(kept, signs)
@@ -182,7 +181,7 @@ export namespace inboxthread {
       serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : meets(asked.inbox)),
       opening: () => opening,
       held,
-      // Of two that have settled, the race takes the first: once open, the store wins over an earlier refusal.
+      // The open store wins: of two settled, a race takes the first.
       drawn: () => Promise.race([held, refusal]),
       taps: () => taps(),
       left: () => left(),
