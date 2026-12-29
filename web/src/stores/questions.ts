@@ -325,6 +325,14 @@ export namespace questions {
       return { type: "NotHere", lines: lacked, why: lo.reason(e) }
     }
     const ready = (scope: storeset.Scope, turn: Turn): Promise<void> => stores.ready(scope).then(turn)
+    // A copy that starts over is emptied in the same turn of its store that forgets its readiness: past that turn, readiness is
+    // the box's answer to the new copy.
+    const inboxHeld = async (turn: Turn): Promise<void> => {
+      await ready("Inbox", turn)
+      if (stores.inbox.engine.sync.landed()) return
+      await stores.inbox.engine.exclusive(() => Promise.resolve())
+      await ready("Inbox", turn)
+    }
     const scoped = <A>(turn: Turn, scope: () => SkeletonScope, read: () => A, stores: storeset.Scope = "All"): Promise<Whole<A>> =>
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
@@ -434,7 +442,7 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return ready("Inbox", turn).then(() =>
+          return inboxHeld(turn).then(() =>
             whole(async () => {
               const of = proposals()
               return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
