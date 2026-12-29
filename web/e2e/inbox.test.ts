@@ -362,6 +362,49 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
 });
 
 
+const holds = async (todo: string): Promise<number> => (await fold(app.page)).filter((entry) => entry.todo === todo).length;
+
+// The page is left in the task of the press, and its timers go with it.
+app.scene("a tap whose page is left in the same moment is kept, and goes to the box when its time for Undo is over", async () => {
+  const id = await propose(WRITE_BASE, "propose a changeset left at once", 0);
+  await openInbox(app.page, WRITE_BASE);
+  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  await app.page.click(`${row} .act-confirm`);
+  await app.page.waitFor(`document.querySelector('${row} .act-confirm.confirming') !== null`, { timeout: 4000 });
+  await app.page.evaluate(`(document.querySelector('${row} .act-confirm.confirming').click(), location.hash = "#/")`);
+  await app.page.waitFor(`document.querySelector(".inboxpage") === null`, { timeout: 4000 });
+  await eventually(async () => (await holds("e2eleftatonce")) === 1);
+  assert.equal(await holds("e2eleftatonce"), 1);
+});
+
+// A tab offers what the device holds unsent, whoever wrote it.
+app.scene("a tap whose tab is closed goes to the box once, from another tab that was still pulling", async () => {
+  const id = await propose(WRITE_BASE, "propose a changeset whose tab closes", 0);
+  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await openInbox(app.page, WRITE_BASE);
+  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  await app.page.attachWorkers();
+  await app.page.refuseRequests(["/api/stores/inbox/letters"], "the box is not taking posts");
+  try {
+    const writer = await app.tab();
+    await writer.attachWorkers();
+    await writer.refuseRequests(["/api/stores/inbox/letters"], "the box is not taking posts");
+    await openInbox(writer, WRITE_BASE);
+    await writer.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+    await writer.click(`${row} .act-confirm`);
+    await writer.waitFor(`document.querySelector('${row} .act-confirm.confirming') !== null`, { timeout: 4000 });
+    await writer.click(`${row} .act-confirm.confirming`);
+    await writer.waitFor(`document.querySelector('${row}') === null`, { timeout: 5000 });
+    await writer.close();
+    assert.equal(await holds("e2etabclosed"), 0);
+  } finally {
+    await app.page.resumeRequests();
+  }
+  await eventually(async () => (await holds("e2etabclosed")) === 1);
+  assert.equal(await holds("e2etabclosed"), 1);
+});
+
 // Cards of three conversations and the box's own run stand interleaved, as the deployment's Inbox draws them. Once the
 // cards are drawn they stay as they were: a card under a press is never carried off by a price that arrives after.
 app.scene("cards of interleaved conversations stay where they were first drawn", async () => {
