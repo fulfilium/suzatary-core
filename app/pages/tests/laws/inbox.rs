@@ -572,7 +572,7 @@ const ANSWERED: [&str; 9] = [
 ];
 
 /// Law: the two readings of an answered card (the Inbox's rows and the card's body) arrive in
-/// either order, and from the tap on its item is in the pile exactly once and not in the open
+/// either order, and once its answer is whole its item is in the pile exactly once and not in the open
 /// list. Every answered state, every way
 /// of the tap and every order is tried.
 #[test]
@@ -583,7 +583,6 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     enum Tap {
         /// The card was answered on another device or by the box itself.
         Elsewhere,
-        Sealing,
         Held,
     }
     let rows = |state: Value| {
@@ -617,13 +616,17 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     let begun = |tap: Tap| -> Vec<inbox::Msg> {
         match tap {
             Tap::Elsewhere => Vec::new(),
-            Tap::Sealing => yes().into(),
             Tap::Held => {
                 let sealed = host(sealing(key.clone(), "p0"), a_sealed_value());
                 let at = host(moment(key.clone(), "p0"), json!(1_790_000_000_000_u64));
                 yes().into_iter().chain([sealed, at]).collect()
             }
         }
+    };
+    let fields = |m: &inbox::Model| {
+        let mut dom = viewtree::dom::Dom::default();
+        dom.apply(&viewtree::Painter::start(inbox::Inbox::view(m)).1);
+        drawn_with(&dom.page(), "data-field", "secret/s/0")
     };
     let in_pile_only = |m: &inbox::Model, said: &str| {
         let mut dom = viewtree::dom::Dom::default();
@@ -643,7 +646,7 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     let done = json!({"kind": "completed", "at": "2026-09-21T10:00:00"});
     for (state, tap) in ANSWERED
         .iter()
-        .flat_map(|s| [Tap::Elsewhere, Tap::Sealing, Tap::Held].map(|tap| (s, tap)))
+        .flat_map(|s| [Tap::Elsewhere, Tap::Held].map(|tap| (s, tap)))
     {
         for body_first in [true, false] {
             let said = format!("{state} {tap:?} body_first={body_first}");
@@ -659,10 +662,14 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
                 &mut m,
                 inbox::Msg::Fold(inbox::Group::Settled, components::Fold::Open),
             );
-            for msg in begun(tap) {
+            for (n, msg) in begun(tap).into_iter().enumerate() {
                 inbox::Inbox::update(&mut m, msg);
+                if n < yes().len() {
+                    // The host reads the typed value from this field.
+                    assert_eq!(fields(&m), 1, "read before it is sealed: {said}");
+                }
             }
-            if tap != Tap::Elsewhere {
+            if tap == Tap::Held {
                 in_pile_only(&m, &said);
             }
             let mut steps = [card(state), rows(done.clone())];

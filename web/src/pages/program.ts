@@ -206,9 +206,9 @@ export namespace program {
   const unasked = (e: Out, at: host.At<In, Held>): void =>
     void effects.notice(ports.toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
 
-  const fieldValue = (at: host.At<In, Held>) => (name: string): string => {
+  const fieldValue = (at: host.At<In, Held>) => (name: string): string | null => {
     const field = at.field(name)
-    return field instanceof HTMLInputElement ? field.value : ""
+    return field instanceof HTMLInputElement ? field.value : null
   }
 
   const handlers: host.Handlers<In, Out, Held> = {

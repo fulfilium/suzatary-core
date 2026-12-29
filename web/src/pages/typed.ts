@@ -4,9 +4,9 @@
 import type { Secret } from "../wire/generated/pages"
 
 export namespace typed {
-  // `sent` is the value typed; null is a kept value that is gone.
+  // `sent` is the value typed; null is a field or a kept value that is gone.
   export type T = {
-    readonly sent: (s: Secret, field: (name: string) => string) => { readonly value: string } | null
+    readonly sent: (s: Secret, field: (name: string) => string | null) => { readonly value: string } | null
     readonly forget: (kept: string) => void
     readonly clear: () => void
   }
@@ -17,6 +17,7 @@ export namespace typed {
       switch (s.type) {
         case "Field": {
           const value = field(s.field)
+          if (value === null) return null
           if (s.keep !== null) held.set(s.keep, value)
           return { value }
         }

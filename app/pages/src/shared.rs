@@ -94,7 +94,8 @@ pub(crate) struct Unmade;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stance<'a> {
     Undecided,
-    /// The page does not know yet whether the card was answered, or the answer waits for the card's own objects.
+    /// The page does not know yet whether the card was answered, or the answer waits for its sealed
+    /// value or for the card's own objects.
     Waits,
     /// The answer could not be made, in these words: the card asks again.
     Unkept(&'a str),
@@ -198,8 +199,9 @@ impl Shared {
     #[must_use]
     pub(crate) fn stance(&self, row: &ProposalRow) -> Stance<'_> {
         match self.making.get(&row.proposal) {
-            Some(Making::Sealing(..) | Making::Whole(..)) => return Stance::Going,
-            Some(Making::Waiting(..)) => return Stance::Waits,
+            Some(Making::Whole(..)) => return Stance::Going,
+            // The host reads a typed value from the card's own field, so the card stands until it has.
+            Some(Making::Sealing(..) | Making::Waiting(..)) => return Stance::Waits,
             Some(Making::Failed(words)) => return Stance::Unkept(words),
             None => {}
         }
