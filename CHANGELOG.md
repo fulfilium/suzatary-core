@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.53] - 2026-12-28
+
+### Fixed
+- The guard of the public tree knows a public key by its value: a key that a `Signed` or a `KeyAdded` literal of a file names is admitted wherever that file holds it.
+
 ## [2.2.52] - 2026-12-28
 
 - Completes `scrollonepixel`: Opening a todo never moves the page, not even by one pixel
