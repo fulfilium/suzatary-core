@@ -10,7 +10,7 @@ use prodrome_data::sign::{PublicKey, Signature};
 use prosopon::kept::{Given, Root};
 use prosopon_store::server::Gives;
 use serde::{Deserialize, Serialize};
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
 use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
@@ -29,7 +29,7 @@ use viewtree::replica::{Heads, Over, Store as _};
 use viewtree::state::{Holder, Wait};
 use wasm_bindgen::prelude::*;
 
-use crate::decision::{Chose, Decision, card_of};
+use crate::decision::{actor_of, card_of};
 use crate::inbox_thread::InboxThread;
 use crate::line_rows::prints;
 use crate::object_rows::form_of;
@@ -62,6 +62,43 @@ struct Row {
 #[derive(Deserialize)]
 struct Spelled {
     name: String,
+}
+
+/// What the older build's journal kept of an answer to a card.
+#[derive(Deserialize)]
+struct Decision {
+    at: String,
+    actor: String,
+    #[serde(flatten)]
+    chose: Chose,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+enum Chose {
+    Answer {
+        proposal: String,
+        answer: TapAnswer,
+    },
+    /// The device card `proposal` answered by vouching for `key`, which asks to write as
+    /// `writes_as`.
+    Vouch {
+        proposal: String,
+        note: String,
+        writes_as: String,
+        key: String,
+    },
+}
+
+impl Decision {
+    fn tapped(&self, proposal: &str, answer: TapAnswer) -> Result<InboxEvent, JsError> {
+        Ok(InboxEvent {
+            proposal: card_of(proposal)?,
+            at: crate::instant(&self.at)?,
+            actor: actor_of(&self.actor)?,
+            said: Said::Tapped(answer),
+        })
+    }
 }
 
 /// A row of the journal, read whole.
@@ -198,15 +235,9 @@ impl InboxBefore {
                 done.push(row.id);
                 continue;
             }
-            match answer.decision.chose {
-                Chose::Answer { proposal, .. } | Chose::Vouch { proposal, .. } => {
-                    cards.insert(card_of(&proposal)?);
-                }
-                Chose::Ask { .. }
-                | Chose::Write { .. }
-                | Chose::Topic { .. }
-                | Chose::Line { .. } => {}
-            }
+            let (Chose::Answer { proposal, .. } | Chose::Vouch { proposal, .. }) =
+                answer.decision.chose;
+            cards.insert(card_of(&proposal)?);
         }
 
         let mut carried = BTreeSet::new();
@@ -278,8 +309,6 @@ enum Says {
         writes_as: String,
         key: String,
     },
-    /// It is of another store.
-    Elsewhere,
 }
 
 fn says(chose: &Chose, vouched: Option<Vouched>) -> Says {
@@ -300,9 +329,6 @@ fn says(chose: &Chose, vouched: Option<Vouched>) -> Says {
             writes_as: writes_as.clone(),
             key: key.clone(),
         },
-        (Chose::Ask { .. } | Chose::Write { .. } | Chose::Topic { .. } | Chose::Line { .. }, _) => {
-            Says::Elsewhere
-        }
     }
 }
 
@@ -341,10 +367,6 @@ impl InboxThread {
                 Says::Waits { writes_as, key } => {
                     let id = row.id;
                     vouches.push(Vouches { id, writes_as, key });
-                    continue;
-                }
-                Says::Elsewhere => {
-                    unread.push(row.id);
                     continue;
                 }
             };
