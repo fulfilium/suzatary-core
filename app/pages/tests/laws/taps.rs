@@ -396,13 +396,13 @@ proptest! {
             world.takes(step);
             no.extend(&world.host.no);
             for (on, place) in world.places.iter().enumerate() {
-                for card in 0..CARDS.len() {
+                for (card, name) in CARDS.iter().enumerate() {
                     let tapped = match place.last[card] {
                         Last::None => false,
                         Last::Waits => true,
                         Last::Made(tap) => !no.contains(&tap),
                     };
-                    prop_assert!(!(tapped && place.asks(card)), "{step:?} made {} ask again on {on}", CARDS[card]);
+                    prop_assert!(!(tapped && place.asks(card)), "{step:?} made {} ask again on {on}", name);
                 }
             }
         }
@@ -420,9 +420,9 @@ proptest! {
         for on in 0..DEVICES {
             world.takes(Step::Hears { on });
             world.takes(Step::Reads { on });
-            for card in 0..CARDS.len() {
+            for (card, name) in CARDS.iter().enumerate() {
                 let asks = world.host.asks(card);
-                prop_assert_eq!(world.places[on].asks(card), asks, "{} at the end on {}", CARDS[card], on);
+                prop_assert_eq!(world.places[on].asks(card), asks, "{} at the end on {}", name, on);
             }
         }
     }
