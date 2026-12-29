@@ -10,6 +10,7 @@ use super::run::{
 use super::table::{self, STEPS};
 use super::{
     Checkout, Choice, Env, Halves, Moved, Reads, Selection, Step, Units, WebOutput, affected,
+    tracked, unread,
 };
 use crate::data_tree::DataTree;
 use crate::instant::Instant;
@@ -42,6 +43,10 @@ pub(crate) struct Asked {
     /// HEAD changes from `<rev>`, or that it reads beside the tree.
     #[arg(long, conflicts_with_all = ["full", "nightly"])]
     affected: Option<String>,
+    /// The tracked paths outside every member that no chosen step reads: without them each of the
+    /// steps runs as with them.
+    #[arg(long, conflicts_with_all = ["full", "nightly", "affected"])]
+    unread: bool,
 }
 
 #[derive(Args, Clone, PartialEq, Eq, Debug)]
@@ -78,6 +83,7 @@ enum Depth {
 enum Act {
     List,
     Affected(String),
+    Unread,
     Gate(Depth),
 }
 
@@ -90,15 +96,17 @@ impl Asked {
     fn act(&self) -> Act {
         match (
             self.list,
+            self.unread,
             &self.affected,
             self.depth.full,
             self.depth.nightly,
         ) {
-            (true, _, _, _) => Act::List,
-            (false, Some(rev), _, _) => Act::Affected(rev.clone()),
-            (false, None, _, true) => Act::Gate(Depth::Nightly),
-            (false, None, true, false) => Act::Gate(Depth::Full),
-            (false, None, false, false) => Act::Gate(Depth::Selective),
+            (true, _, _, _, _) => Act::List,
+            (false, true, _, _, _) => Act::Unread,
+            (false, false, Some(rev), _, _) => Act::Affected(rev.clone()),
+            (false, false, None, _, true) => Act::Gate(Depth::Nightly),
+            (false, false, None, true, false) => Act::Gate(Depth::Full),
+            (false, false, None, false, false) => Act::Gate(Depth::Selective),
         }
     }
 
@@ -116,23 +124,22 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
     let selection = asked.selection()?;
     let text = match asked.act() {
         Act::List => list(&Checkout::read(Path::new("."))?),
-        Act::Affected(rev) => {
-            let changed = git::out(&[
-                "-c",
-                "core.quotePath=false",
-                "diff",
-                "--no-renames",
-                "--name-only",
-                &rev,
-                "HEAD",
-            ])?;
-            let changed: Vec<String> = changed.lines().map(str::to_owned).collect();
-            affected(&selection, &Checkout::read(Path::new("."))?, &changed)
+        Act::Affected(rev) => affected(
+            &selection,
+            &Checkout::read(Path::new("."))?,
+            &changed(&rev, "HEAD")?,
+        )
+        .into_iter()
+        .map(|(name, moved)| match moved {
+            Moved::Beside => format!("{name} reads beside the tree\n"),
+            Moved::Reads(path) => format!("{name} reads {path}\n"),
+        })
+        .collect(),
+        Act::Unread => {
+            let root = Path::new(".");
+            unread(&selection, &Checkout::read(root)?, tracked(root)?)
                 .into_iter()
-                .map(|(name, moved)| match moved {
-                    Moved::Beside => format!("{name} reads beside the tree\n"),
-                    Moved::Reads(path) => format!("{name} reads {path}\n"),
-                })
+                .map(|path| format!("{path}\n"))
                 .collect()
         }
         Act::Gate(depth) => return gate(depth, &selection),
@@ -144,6 +151,20 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
             source,
         })?;
     Ok(0)
+}
+
+/// The paths that differ between two commits, a renamed file's both.
+fn changed(from: &str, to: &str) -> Result<Vec<String>, Error> {
+    let names = git::out(&[
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-renames",
+        "--name-only",
+        from,
+        to,
+    ])?;
+    Ok(names.lines().map(str::to_owned).collect())
 }
 
 fn beside(step: &Step) -> String {

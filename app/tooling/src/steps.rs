@@ -519,5 +519,28 @@ pub(crate) fn affected(
         .collect()
 }
 
+/// The tracked paths no chosen step reads, but a member's files, since cargo reads every member's
+/// layout.
+pub(crate) fn unread(
+    selection: &Selection,
+    checkout: &Checkout,
+    tracked: Vec<String>,
+) -> Vec<String> {
+    let chosen = |step: &&Step| selection.choice(step) == Choice::Runs;
+    let specs: Option<Vec<Spec>> = table::STEPS
+        .iter()
+        .filter(chosen)
+        .map(|step| step.as_one(checkout))
+        .collect();
+    // An unkept step reads what no list names.
+    let Some(specs) = specs else {
+        return Vec::new();
+    };
+    tracked
+        .into_iter()
+        .filter(|path| !under(path, "app") && !specs.iter().any(|spec| spec.reads(path)))
+        .collect()
+}
+
 #[cfg(test)]
 mod laws;

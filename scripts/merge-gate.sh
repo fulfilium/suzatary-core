@@ -20,6 +20,8 @@
 #   scripts/merge-gate.sh --affected <rev> --no-live --steps a,b
 #                                       each of those steps that reads a path HEAD changes from <rev>,
 #                                       or reads beside the tree, with the path (needs cargo alone)
+#   scripts/merge-gate.sh --unread --no-live --steps a,b
+#                                       each tracked path outside app/ that none of those steps reads
 #
 # SUZATARY_GATE_RUN names a stub run in each step's place; its passes are keyed by its bytes.
 #

@@ -24,7 +24,7 @@ the release, the deploy, the merge gate's steps and the lock.
   checkout and runs it): the merge gate's step table (`steps::table`), where each tracked path
   stands (`steps::places`: built, the web's alone, or in no program), which steps a run or a
   change runs, the units a unit step re-runs (`steps::units`), the passes it keeps
-  (`steps::kept`) and the run of the steps, lanes and heavy turns (`steps::run`). The commands
+  (`steps::kept`), the files a set of steps declares it does not read (`--unread`) and the run of the steps, lanes and heavy turns (`steps::run`). The commands
   are shell functions in the script.
 - `train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]` (`scripts/deploy.sh`,
   builds it with Nix): the one commit that moves the user repository's lock. Where a stop leaves it
