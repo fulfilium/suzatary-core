@@ -639,6 +639,22 @@ start_copy() {
   launch "$name"
 }
 
+# A viewer that acts as nobody over a COPY of the data tree of an instance file (`fixture-live`), with its own state,
+# home and empty secrets store. It files no card (`--no-noticing`): one filed mid-draw moves the inbox. Its keys are
+# the fixture's, whose root the copy's instance file declares: the Inbox is told only by a box that has a key.
+start_viewer_of_copy() { # name instance-file
+  local name="$1" home="$work/$1-home"
+  "$fixture_bin" fixture-live --from "$2" --root "$work/$name" --port 0 --repo "$(pwd)" >"$work/$name.json" 2>"$work/$name.log"
+  mkdir -p "$home/.config"
+  : >"$work/$name-secrets.env"
+  printf '%s\0' env "XDG_STATE_HOME=$work/$name-state" "XDG_CACHE_HOME=$work/$name-cache" "HOME=$home" \
+    "XDG_CONFIG_HOME=$home/.config" "SECRETSPEC_PROVIDER=dotenv://$work/$name-secrets.env" \
+    "$fixture_bin" serve --instance "$work/$name/instance.toml" --dist "$(pwd)/web/dist" \
+    --whois-fixture "$(node -p "require('$work/$name.json').login")" --no-noticing \
+    --model-fixture "$script" --smtp-fixture "$sent" >"$work/$name.argv"
+  launch "$name"
+}
+
 # The instance file names port 0, so `serve` binds a port the system picks and announces its address.
 # It is kept in NAME.base and written into the instance file once, as the `app_url` the terminal's
 # verbs dial.
@@ -750,24 +766,11 @@ run_scenes() {
 }
 names_given=("$@")
 
-# THE LIVE SMOKE: a viewer that acts as nobody over a COPY of the data tree (`fixture-live`), with its own state,
-# home and empty secrets store. It files no card (`--no-noticing`): one filed mid-draw moves the inbox.
+# THE LIVE SMOKE: a viewer of a copy of the owner's data tree.
 if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
   [[ -f "$SUZATARY_E2E_LIVE" ]] || { echo "web-e2e.sh: SUZATARY_E2E_LIVE names no instance file: $SUZATARY_E2E_LIVE" >&2; exit 64; }
   echo "==> a copy of the data tree of $SUZATARY_E2E_LIVE"
-  "$fixture_bin" fixture-live --from "$SUZATARY_E2E_LIVE" --root "$work/live" --port 0 --repo "$(pwd)" \
-    >"$work/live.json" 2>"$work/live.log"
-  live_home="$work/live-home"
-  mkdir -p "$live_home/.config"
-  : >"$work/live-secrets.env"
-  printf '%s\0' env -u SUZATARY_BOX_KEY -u SUZATARY_AGENT_KEY -u SUZATARY_DEDUP_KEY \
-    "XDG_STATE_HOME=$work/live-state" "XDG_CACHE_HOME=$work/live-cache" "HOME=$live_home" \
-    "XDG_CONFIG_HOME=$live_home/.config" "SECRETSPEC_PROVIDER=dotenv://$work/live-secrets.env" \
-    "$fixture_bin" serve --instance "$work/live/instance.toml" --dist "$(pwd)/web/dist" \
-    --whois-fixture "$(node -p "require('$work/live.json').login")" \
-    --no-noticing \
-    --model-fixture "$script" --smtp-fixture "$sent" >"$work/live.argv"
-  launch live
+  start_viewer_of_copy live "$SUZATARY_E2E_LIVE"
   up live tip
   live_base="$(base live)"
   echo "    live     $live_base (a viewer of the copy)"
@@ -812,7 +815,7 @@ wanted() {
     grep -qE "E2E_(BASE_${1^^}\b|${1^^}_)" "${sources[@]}"
   fi
 }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before copied)
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
 [[ -z "${SUZATARY_E2E_COPY:-}" ]] || fixtures+=(copy)
 chosen=()
@@ -882,9 +885,15 @@ if begin before; then
   start before -- --build-fixture "$before_build" --dist "$before_dist"
 fi
 begin copy && start_copy
+# web/e2e/pages.test.ts: the live smoke's server over a copy of a store with a card waiting.
+if begin copied; then
+  "$fixture_bin" fixture-chain --root "$work/copied-from" --port 0 --repo "$(pwd)" --tls "$tls" --propose --reviewed \
+    >"$work/copied-from.json" 2>"$work/copied-from.log"
+  start_viewer_of_copy copied "$work/copied-from/instance.toml"
+fi
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
 for name in "${fixtures[@]}"; do
-  if [[ "$name" == copy ]]; then up copy tip; else up "$name" warm; fi
+  if [[ "$name" == copy || "$name" == copied ]]; then up "$name" tip; else up "$name" warm; fi
 done
 echo "==> fixture servers (${fixtures[*]}): up in $((SECONDS - servers_began)) s"
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
