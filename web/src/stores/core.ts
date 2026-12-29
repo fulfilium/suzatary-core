@@ -57,6 +57,7 @@ export interface Core {
   /** A chain's rows are its keeper's: each states its name, which its bytes must hash to. */
   Todos: { fromKeeper: (objects: string) => Todos };
   InboxThread: new (flags: string) => InboxThread;
+  InboxBefore: new () => InboxBefore;
   /** What this device opens the Inbox with, or nothing where it is to ask the box. */
   inbox_kept: (device: string) => string | undefined;
   inbox_left: (device: string) => string;
@@ -265,6 +266,19 @@ export interface InboxThread extends thread.Threaded {
   next_lapse: (now: number) => number | undefined;
   /** `[device.Replace]`: what the device does about the taps whose time for Undo is over. */
   lapsed: (now: number) => string;
+  /** What the device keeps of the answers `rows` that an older build's journal still holds (`inbox_moves::Sealed`). */
+  moves: (rows: string, now: number) => string;
+  free: () => void;
+}
+
+/** The Inbox as an older build kept it (`inbox_moves::InboxBefore`). */
+export interface InboxBefore {
+  load: (bytes?: Uint8Array) => void;
+  apply: (frame: Uint8Array) => void;
+  hold: (texts: string) => void;
+  /** `[name]`: each object that the log speaks of. */
+  named: () => string;
+  moves: (rows: string) => string;
   free: () => void;
 }
 

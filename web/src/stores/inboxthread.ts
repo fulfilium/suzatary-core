@@ -5,6 +5,7 @@ import { type Core, type InboxThread, inboxLeft, tapsOf } from "./core"
 import base64 from "../algebra/base64"
 import signer from "./signer"
 import device from "../prosopon/device"
+import inboxmoves from "./inboxmoves"
 import type { LeftObject, OwnTap } from "../wire/generated/core"
 import type { Held } from "../wire/generated/pages"
 import type { Given } from "../wire/generated/prosopon"
@@ -71,7 +72,8 @@ export namespace inboxthread {
 
   // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
   // was on its way may tell of what its answer does not hold.
-  const letters = (actor: string | null, words: Words, says: (door: Door) => void): sources.Holds<readonly Given[]> => {
+  // `level` is called where the box has told all it has.
+  const letters = (actor: string | null, words: Words, says: (door: Door) => void, level: () => void): sources.Holds<readonly Given[]> => {
     let answered: { readonly body: string; readonly at: number } | null = null
     const word = (signal: AbortSignal): Promise<void> =>
       new Promise(go => {
@@ -79,7 +81,10 @@ export namespace inboxthread {
         signal.addEventListener("abort", unhear)
       })
     return sources.over(async (body, signal) => {
-      if (body === answered?.body && words.said() === answered.at) await word(signal)
+      if (body === answered?.body && words.said() === answered.at) {
+        level()
+        await word(signal)
+      }
       answered = null
       const at = words.said()
       const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, signal)
@@ -145,7 +150,11 @@ export namespace inboxthread {
     }
   }
 
-  export const of = (core: Core, moved: () => void): T => {
+  // What an Inbox tells: that it `moved`, and what the person is to know of an answer kept by an older build, which `vouch`
+  // speaks for where it trusts another device.
+  export type Tells = { readonly moved: () => void; readonly say: (why: string) => void; readonly vouch: inboxmoves.Vouch }
+
+  export const of = (core: Core, { moved, say, vouch }: Tells): T => {
     const hearers = new Set<() => void>()
     let said = 0
     const words: Words = { said: () => said, next: then => (hearers.add(then), () => void hearers.delete(then)) }
@@ -159,23 +168,27 @@ export namespace inboxthread {
     let meets: (met: Met) => void = () => {}
     const met = new Promise<Met>(ok => (meets = ok))
     const open = async (signs: Signs): Promise<thread.Kept<readonly Given[]>> => {
-      const kept = await device.open(KEPT, thread.restart)
+      const before = await device.open(KEPT, thread.restart)
+      const kept = (await inboxmoves.log(core, before, say)) ? await device.open(KEPT, thread.restart) : before
       const { root, actor } = await met
       const by = { root, store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()) }
       let unread: LeftObject[] | undefined
       left = () => (unread ??= inboxLeft(core, JSON.stringify(kept.held)))
-      opened(by)
       const program = new core.InboxThread(flags(actor, signs, by, kept.held))
+      const moves = who(actor, signs).type === "Reads" ? inboxmoves.NONE : await inboxmoves.answers(program, kept, vouch, say)
+      void moves.over.then(() => opened(by))
       holds(program)
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
-      const box = letters(actor, words, now => {
+      const says = (now: Door): void => {
+        if (now === "AwaitsTrust") opened(by)
         if (now === door) return
         door = now
         moved()
-      })
+      }
+      const box = letters(actor, words, says, moves.level)
       const lapse = lapsing(program, kept)
-      return { program: watched(program, () => (lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
+      return { program: watched(program, () => (moves.moved(), lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {
       serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : meets(asked.inbox)),

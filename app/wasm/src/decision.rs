@@ -69,7 +69,9 @@ impl Decision {
     /// The event of an answer or an ask as an object of its store.
     fn event(&self) -> Result<String, JsError> {
         match &self.chose {
-            Chose::Answer { proposal, answer } => self.tapped(proposal, answer.clone()),
+            Chose::Answer { proposal, answer } => {
+                Ok(canonical(&self.tapped(proposal, answer.clone())?))
+            }
             Chose::Ask { ask } => Ok(canonical(&AskEvent::asked(
                 ask_from(ask.clone())?,
                 instant(&self.at)?,
@@ -82,13 +84,13 @@ impl Decision {
         }
     }
 
-    fn tapped(&self, proposal: &str, answer: TapAnswer) -> Result<String, JsError> {
-        Ok(canonical(&InboxEvent {
+    pub(crate) fn tapped(&self, proposal: &str, answer: TapAnswer) -> Result<InboxEvent, JsError> {
+        Ok(InboxEvent {
             proposal: card_of(proposal)?,
             at: instant(&self.at)?,
             actor: actor_of(&self.actor)?,
             said: Said::Tapped(answer),
-        }))
+        })
     }
 
     /// Printed once all that no store has a say in is known to read.
@@ -118,7 +120,7 @@ impl Decision {
     }
 }
 
-fn card_of(proposal: &str) -> Result<ProposalId, JsError> {
+pub(crate) fn card_of(proposal: &str) -> Result<ProposalId, JsError> {
     ProposalId::new(proposal).map_err(|e| refused(format!("proposal: {e}")))
 }
 

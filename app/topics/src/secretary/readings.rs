@@ -1281,6 +1281,12 @@ pub fn proposal(
     }
 }
 
+/// The title of the card that shows `proposal`.
+#[must_use]
+pub fn title(proposal: &Proposal) -> String {
+    card::of(&proposed(proposal, &Undrawn, None, None)).title
+}
+
 /// A proposal as its card shows it; `running` names the card while its flow runs.
 fn proposed(
     proposal: &Proposal,

@@ -158,11 +158,11 @@ impl InboxThread {
     clippy::cast_sign_loss,
     reason = "a clock's milliseconds since 1970, below 2^53"
 )]
-fn instant(now: f64) -> u64 {
+pub(crate) fn instant(now: f64) -> u64 {
     now.round() as u64
 }
 
-type Held = Shelf<Taps, Signed, Server>;
+pub(crate) type Held = Shelf<Taps, Signed, Server>;
 
 /// How long each write that waits still does. A clock that was set back makes no wait longer than it was.
 fn left(store: &Held, now: u64) -> Result<BTreeMap<ObjectKey, u32>, String> {
@@ -197,7 +197,7 @@ fn lapsed(store: &Held, now: u64) -> Result<Vec<Given>, String> {
 }
 
 impl InboxThread {
-    fn store(&self) -> Result<&Held, JsError> {
+    pub(crate) fn store(&self) -> Result<&Held, JsError> {
         self.host.model().store().map_err(refused)
     }
 

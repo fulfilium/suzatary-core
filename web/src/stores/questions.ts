@@ -242,7 +242,11 @@ export namespace questions {
       settle: chain => stores.decisions.settle({ type: "Chain", chain }),
       forgo: (chain, names) => stores.decisions.forgo({ type: "Chain", chain }, names),
     })
-    const inboxThread = inboxthread.of(core, () => say({ type: "Moved", conversations: "All" }))
+    const inboxThread = inboxthread.of(core, {
+      moved: () => say({ type: "Moved", conversations: "All" }),
+      say: why => say({ type: "Refused", why }),
+      vouch: (writes_as, key) => stores.vouch(writes_as, key),
+    })
     const set: Chains = new core.Chains()
     const session = new core.Session()
 
