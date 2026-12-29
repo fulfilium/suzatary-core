@@ -4,14 +4,16 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use prodrome_dag::dag::Dag;
 use prodrome_data::event::Hash;
-use prosopon::kept::{Device, Given};
+use prosopon::kept::{Device, Given, Thing};
 use prosopon_store::keeper::Keeper;
 use prosopon_store::proof::Signed;
 use prosopon_store::server::{Gives, SERVER, Server};
 use prosopon_store::shelf::Shelf;
 use serde::Serialize;
 use suzatary_inbox::secretary::inbox::Fold;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_taps::Taps;
 use suzatary_taps::opening;
 use ts_rs::TS;
@@ -21,6 +23,7 @@ use viewtree::replica::{End, Store};
 use viewtree::state::{Holder, ObjectKey, Said, Standing};
 use wasm_bindgen::prelude::*;
 
+use crate::left_out::{LeftObject, Tips};
 use crate::{json, refused};
 
 /// Where a tap of this device stands while it is not over.
@@ -231,10 +234,25 @@ impl InboxThread {
     }
 }
 
+fn device(text: &str) -> Result<Device, JsError> {
+    prodrome_json::from_str(text).map_err(|e| refused(format!("device: {e}")))
+}
+
 /// What this device opens the Inbox with when it is not to ask the box, as [`opening::kept`] says.
 #[wasm_bindgen]
-pub fn inbox_kept(device: &str) -> Result<Option<String>, JsError> {
-    let device: Device =
-        prodrome_json::from_str(device).map_err(|e| refused(format!("device: {e}")))?;
-    opening::kept(&device).as_ref().map(json).transpose()
+pub fn inbox_kept(kept: &str) -> Result<Option<String>, JsError> {
+    opening::kept(&device(kept)?).as_ref().map(json).transpose()
+}
+
+/// What the device keeps for the Inbox and this build leaves out, as `Tips`: the shelf drops it without a word.
+#[wasm_bindgen]
+pub fn inbox_left(kept: &str) -> Result<String, JsError> {
+    let kept = device(kept)?;
+    let texts = kept.things().iter().map(Thing::bytes);
+    // Beside the objects it keeps the shelf's own notes. A print begins with the name of a constructor, a note does not.
+    let prints = texts.filter(|text| !text.first().is_some_and(u8::is_ascii_lowercase));
+    let dag = Dag::<InboxEvent>::from_texts(&InboxVocabulary, prints.map(<[u8]>::to_vec));
+    json(&Tips {
+        excluded: dag.excluded().iter().map(LeftObject::from).collect(),
+    })
 }

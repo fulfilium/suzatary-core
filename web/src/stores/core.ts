@@ -59,6 +59,7 @@ export interface Core {
   InboxThread: new (flags: string) => InboxThread;
   /** What this device opens the Inbox with, or nothing where it is to ask the box. */
   inbox_kept: (device: string) => string | undefined;
+  inbox_left: (device: string) => string;
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
   TopicAliases: new () => TopicStore;
@@ -500,6 +501,7 @@ export interface Window {
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
 export const linesLeft = (lines: Lines): LeftObject[] => orThrow("excluded", lines.excluded(), answers.Tips).excluded;
+export const inboxLeft = (core: Core, kept: string): LeftObject[] => orThrow("inbox_left", core.inbox_left(kept), answers.Tips).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
 interface LeftOut {

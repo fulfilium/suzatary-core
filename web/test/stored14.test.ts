@@ -47,8 +47,8 @@ const recorded = read<Record<string, { since: string; heads: string[] }>>("heads
 const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => name !== "inbox" && name !== "lines" && !name.startsWith(CHAIN)))
 const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !path.startsWith("/api/stores/lines/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
 
-// The inbox the box serves as an empty store: the recording has no answer for the skeleton, which it never asked.
-const EMPTY_INBOX = JSON.stringify({
+// A store the box serves as empty: the recording has no answer for a skeleton, which it never asked.
+const EMPTY = JSON.stringify({
   heads: { are: "these", heads: [] },
   geneses: [],
   epoch: 1796081918,
@@ -61,10 +61,10 @@ const EMPTY_INBOX = JSON.stringify({
 })
 
 // The lines store, likewise, is served empty: the recording's lines are in a form this build no longer reads.
-const EMPTY_LINES = JSON.stringify({ ...JSON.parse(EMPTY_INBOX), keys: {} })
+const EMPTY_LINES = JSON.stringify({ ...JSON.parse(EMPTY), keys: {} })
 
 // The chains the box serves as empty: the recording has no answer for their skeletons either.
-const EMPTY_CHAIN = JSON.stringify({ ...JSON.parse(EMPTY_INBOX), untrusted: [], root: null })
+const EMPTY_CHAIN = JSON.stringify({ ...JSON.parse(EMPTY), untrusted: [], root: null })
 
 // The asks the worker made of the box, by path; the box answers those it was recorded answering.
 const asked: string[] = []
@@ -74,7 +74,6 @@ Object.assign(globalThis, {
     const path = `${url.pathname}${url.search}`
     if ((init?.method ?? "GET") !== "GET") return new Response("", { status: 503 })
     if (url.pathname === "/api/stores/lines/skeleton") return new Response(EMPTY_LINES, { status: 200, headers: { "content-type": "application/json" } })
-    if (url.pathname === "/api/stores/inbox/skeleton") return new Response(EMPTY_INBOX, { status: 200, headers: { "content-type": "application/json" } })
     if (/^\/api\/[a-z][a-z0-9-]*\/skeleton$/.test(url.pathname)) return new Response(EMPTY_CHAIN, { status: 200, headers: { "content-type": "application/json" } })
     asked.push(path)
     const answer = box[path]

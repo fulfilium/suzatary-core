@@ -1,11 +1,11 @@
 // The Inbox as the core's worker keeps it: the one store of this device, which the box and every page of this tab
 // exchange letters with (Prosopon's docs/threads.md).
 
-import { type Core, type InboxThread, tapsOf } from "./core"
+import { type Core, type InboxThread, inboxLeft, tapsOf } from "./core"
 import base64 from "../algebra/base64"
 import signer from "./signer"
 import device from "../prosopon/device"
-import type { OwnTap } from "../wire/generated/core"
+import type { LeftObject, OwnTap } from "../wire/generated/core"
 import type { Held } from "../wire/generated/pages"
 import type { Given } from "../wire/generated/prosopon"
 import line from "../prosopon/line"
@@ -38,6 +38,8 @@ export namespace inboxthread {
     readonly taps: () => readonly OwnTap[]
     // Those that are late on their way to it, or that it refused.
     readonly unsent: () => readonly Held[]
+    // What this device keeps for it and cannot read; nothing before the store is open.
+    readonly left: () => LeftObject[]
     // The box's stream named the Inbox, or opened and may have missed naming it.
     readonly heard: () => void
   }
@@ -150,6 +152,7 @@ export namespace inboxthread {
     let opened: (opening: Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
     let taps: () => readonly OwnTap[] = () => []
+    let left: () => LeftObject[] = () => []
     let door: Door = "Knows"
     const opening = new Promise<Opening>(ok => (opened = ok))
     const held = new Promise<InboxThread>(ok => (holds = ok))
@@ -158,10 +161,9 @@ export namespace inboxthread {
     const open = async (signs: Signs): Promise<thread.Kept<readonly Given[]>> => {
       const kept = await device.open(KEPT, thread.restart)
       const { root, actor } = await met
-      const by = {
-        root,
-        store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()),
-      }
+      const by = { root, store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()) }
+      let unread: LeftObject[] | undefined
+      left = () => (unread ??= inboxLeft(core, JSON.stringify(kept.held)))
       opened(by)
       const program = new core.InboxThread(flags(actor, signs, by, kept.held))
       holds(program)
@@ -180,6 +182,7 @@ export namespace inboxthread {
       opening: () => opening,
       held,
       taps: () => taps(),
+      left: () => left(),
       unsent: () => taps().flatMap(tap => unsent(tap, door)),
       heard: () => {
         said += 1

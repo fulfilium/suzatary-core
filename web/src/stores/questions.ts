@@ -486,6 +486,7 @@ export namespace questions {
         case "Search":
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         case "Left":
+          told("store/inbox", excluded.told(inboxThread.left()))
           told("store/lines", excluded.told(linesLeft(held)))
           return null
         case "PhoneApp":

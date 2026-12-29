@@ -9,8 +9,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use suzatary_base::conversation_id::DEFAULT;
 
 use crate::pulls::Puller;
-use prodrome_dag::dag::{Absent, Unread};
-use prodrome_data::event::Hash;
 use suzatary_api::query;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::offsets::Offset;
@@ -605,20 +603,8 @@ impl Lines {
             .0
             .lines
             .excluded(|name| self.0.outlines().holds(name))
-            .into_iter()
-            .map(|out| {
-                let why = match &out.why {
-                    Absent::NotHeld => "not held".to_owned(),
-                    Absent::Unread(why) => unread(&out.name, why),
-                    Absent::Refused(words) => words.clone(),
-                };
-                LeftObject {
-                    name: out.name.to_hex(),
-                    why,
-                    resting: out.resting.iter().map(|name| name.to_hex()).collect(),
-                    cure: None,
-                }
-            })
+            .iter()
+            .map(LeftObject::from)
             .collect();
         json(&Tips { excluded })
     }
@@ -850,19 +836,6 @@ pub(crate) struct WindowSaid<'a> {
 impl Default for Lines {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Why the print under `name` is not an object, in the words the Prodrome's exports use.
-fn unread(name: &Hash, why: &Unread) -> String {
-    match why {
-        Unread::Tampered(computed) => format!(
-            "does not hash to its own name (tampered/corrupt): its bytes hash to {}",
-            computed.to_hex()
-        ),
-        Unread::Io(_) | Unread::NotText | Unread::Unparsed(_) => {
-            format!("failed to parse: {}", why.refusal(name))
-        }
     }
 }
 

@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use prodrome_dag::dag::{Absent, Excluded, Unread};
+use prodrome_data::event::Hash;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use wasm_bindgen::prelude::*;
@@ -56,6 +58,34 @@ pub(crate) struct LeftObject {
     /// Said only where a reset lets go of the object.
     #[serde(default)]
     pub(crate) cure: Option<ObjectCure>,
+}
+
+impl From<&Excluded> for LeftObject {
+    fn from(out: &Excluded) -> Self {
+        Self {
+            name: out.name.to_hex(),
+            why: match &out.why {
+                Absent::NotHeld => "not held".to_owned(),
+                Absent::Unread(why) => unread(&out.name, why),
+                Absent::Refused(words) => words.clone(),
+            },
+            resting: out.resting.iter().map(|name| name.to_hex()).collect(),
+            cure: None,
+        }
+    }
+}
+
+/// Why the print under `name` is not an object, in the words the Prodrome's exports use.
+fn unread(name: &Hash, why: &Unread) -> String {
+    match why {
+        Unread::Tampered(computed) => format!(
+            "does not hash to its own name (tampered/corrupt): its bytes hash to {}",
+            computed.to_hex()
+        ),
+        Unread::Io(_) | Unread::NotText | Unread::Unparsed(_) => {
+            format!("failed to parse: {}", why.refusal(name))
+        }
+    }
 }
 
 /// A reading's `tips` with the box's words and the cure `Reset` on each name it leaves out that the

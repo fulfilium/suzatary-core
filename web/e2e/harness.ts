@@ -1141,7 +1141,7 @@ export const letIn = (condition: string): string =>
   `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
 
 /** The browser lets go of every object it holds: true once they are gone, false where another page still holds the database. */
-export const FORGET_COPY = `new Promise((ok) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); })`;
+export const FORGET_COPY = `Promise.all(["suzatary", "kept inbox"].map((name) => new Promise((ok) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); }))).then((gone) => gone.every(Boolean))`;
 
 /** What the page's own fold says of a todo. */
 export const stateOf = async (page: Page, todo: string): Promise<string | undefined> => (await fold(page)).find((entry) => entry.todo === todo)?.state;
