@@ -31,7 +31,7 @@ const PAGES = [
 
 const TITLED = `document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null`;
 
-/** A store the scene runs over; `claim` is true on the Todos page of a fixture of it, and null for the live copy or the large store. */
+/** A store the scene runs over; `claim`, where it has one, is true on the Todos page of it. */
 interface State {
   readonly name: string;
   readonly base: string;
