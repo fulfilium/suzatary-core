@@ -314,7 +314,32 @@ pub struct Model {
     erasing: Option<usize>,
     pressed: Pressed,
     renaming: Option<String>,
-    sent: Option<String>,
+    sent: Option<JustSent>,
+}
+
+/// The question just sent, until a window holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum JustSent {
+    /// Sent before any window landed: the page draws it, and a window read before the line was kept takes nothing away.
+    Drawn(String),
+    /// Sent under a window, whose next reading brings it.
+    Awaited(String),
+}
+
+impl JustSent {
+    fn words(&self) -> &str {
+        match self {
+            JustSent::Drawn(words) | JustSent::Awaited(words) => words,
+        }
+    }
+
+    /// The words the page still draws beside a window that does not hold them.
+    fn stays(&self) -> Option<&str> {
+        match self {
+            JustSent::Drawn(words) => Some(words),
+            JustSent::Awaited(_) => None,
+        }
+    }
 }
 
 /// What a fold of the conversation is about: a round's earlier attempt or its trace, by the round's
@@ -823,7 +848,12 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
         Anchor::Newest | Anchor::Question(_) | Anchor::Drifted => Anchor::Asking(1),
     };
     let spoken = Spoken::from(sent);
-    m.sent = Some(sent.text.clone());
+    m.sent = Some(match m.held {
+        Held::Loaded { .. } => JustSent::Awaited(sent.text.clone()),
+        Held::Loading | Held::Unheard | Held::Failed(_) | Held::NotHere(..) | Held::Refused(_) => {
+            JustSent::Drawn(sent.text.clone())
+        }
+    });
     // Sealed in the tab and drawn at once; the box's acceptance of the line is its answer. An edit
     // asks the question the person chose to edit again, in these words.
     let asking = runtime::Asking::of(sent);
@@ -1253,8 +1283,8 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
             effects.extend(seen(m));
             effects.extend(taken_back(m));
             // The question just sent is the last person turn the box holds once it holds it.
-            if let Some(text) = m.sent.clone()
-                && let Some(turn) = payload_turn(m, &text)
+            if let Some(just) = &m.sent
+                && let Some(turn) = payload_turn(m, just.words())
             {
                 m.sent = None;
                 effects.extend(sent(m, turn));
@@ -2201,9 +2231,8 @@ fn place(m: &Model) -> Node<Msg> {
     ] }
 }
 
-/// The question just sent, drawn from what the page itself sent while the window read has not
-/// landed (a conversation the device is still pulling): the person's turn is on the page from the
-/// tap, and the window's own turn takes its place.
+/// The question just sent, drawn from what the page itself sent (a conversation the device is still
+/// pulling): the person's turn is on the page from the tap, and the window's own turn takes its place.
 fn sending(words: &str) -> Node<Msg> {
     view! { Div "rounds" [
         view! { Div {Class => "turn turn-person", Data("who") => "person"} [
@@ -2234,7 +2263,7 @@ fn transcript(m: &Model) -> Node<Msg> {
             None,
             Vec::new(),
             false,
-            m.sent.as_deref().map(sending),
+            m.sent.as_ref().map(|just| sending(just.words())),
         ),
         Held::Failed(e) => (Some(e.clone()), None, Vec::new(), false, None),
         Held::NotHere(lines, why) => (None, Some(not_here(*lines, why)), Vec::new(), false, None),
@@ -2282,6 +2311,10 @@ fn transcript(m: &Model) -> Node<Msg> {
         (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none() && nothere.is_none())
             .then(|| chrome::placeholder(Shape::Turns));
     let held = matches!(m.anchor, Anchor::Question(_));
+    let stays = payload(m)
+        .and(m.sent.as_ref())
+        .and_then(JustSent::stays)
+        .map(sending);
     view! { Div "transcriptcontent" [
         coming,
         view! { P "problem" {Hidden => problem.is_none()} [problem] },
@@ -2290,6 +2323,7 @@ fn transcript(m: &Model) -> Node<Msg> {
         earlier.then(|| view! { Button "earlierbtn" {Type => "button", Disabled => m.keep} @click(Msg::Earlier) ["Earlier…"] }),
         view! { Div "turns" [
             rounds_node.unwrap_or_else(|| view! { Div "rounds" }),
+            stays,
             refusals(m),
             clock_off(m),
             place(m),
@@ -2320,7 +2354,7 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
     let outs = m.composer.sealed();
     let mut effects = composed(m, outs);
     match payload_turn(m, &spoken.text) {
-        Some(turn) if m.sent.as_deref() == Some(&spoken.text) => {
+        Some(turn) if m.sent.as_ref().map(JustSent::words) == Some(&spoken.text) => {
             m.sent = None;
             effects.extend(sent(m, turn));
         }
@@ -2900,6 +2934,11 @@ mod tests {
         let (drawn, _) = drawn_whole(&mut rt, Msg::Composer(composer::Ev::Send));
         assert!(drawn.contains("Is the permit due?"), "{drawn}");
         assert!(drawn.contains("Sending…"), "{drawn}");
+        for read_before_the_line_was_kept in [window(0), window(2)] {
+            rt.step(read_before_the_line_was_kept);
+            let drawn = format!("{:?}", transcript(rt.model()));
+            assert!(drawn.contains("Is the permit due?"), "{drawn}");
+        }
     }
 
     fn page() -> Runtime<Conversation> {
