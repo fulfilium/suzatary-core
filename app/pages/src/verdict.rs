@@ -14,10 +14,12 @@ pub enum Kind {
     Framework(prosopon::verdict::Kind),
     AgainWindow,
     NewKey,
+    Now,
     SetRegister,
     Sync,
     PhoneSettings,
     Act,
+    Seal,
     Put,
     Hold,
     LetGo,
@@ -49,13 +51,15 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 16] = [
+    const OWN: [Kind; 18] = [
         Kind::AgainWindow,
         Kind::NewKey,
+        Kind::Now,
         Kind::SetRegister,
         Kind::Sync,
         Kind::PhoneSettings,
         Kind::Act,
+        Kind::Seal,
         Kind::Put,
         Kind::Hold,
         Kind::LetGo,
@@ -82,8 +86,12 @@ impl Kind {
     pub const fn verdicts(self) -> Verdicts {
         match self {
             Kind::Framework(k) => k.verdicts(),
-            Kind::NewKey | Kind::Act | Kind::Put | Kind::Undoable => kept(Performs, Owing::Answer),
-            Kind::Hold | Kind::LetGo | Kind::ForgetSecret => kept(Performs, Owing::Nothing),
+            Kind::NewKey | Kind::Act | Kind::Seal | Kind::Put | Kind::Undoable => {
+                kept(Performs, Owing::Answer)
+            }
+            Kind::Now | Kind::Hold | Kind::LetGo | Kind::ForgetSecret => {
+                kept(Performs, Owing::Nothing)
+            }
             Kind::AgainWindow
             | Kind::SetRegister
             | Kind::Sync
@@ -112,10 +120,12 @@ impl Kind {
             Case::Framework(k) => Kind::Framework(k),
             Case::Application(AppEffect::AgainWindow { .. }) => Kind::AgainWindow,
             Case::Application(AppEffect::NewKey { .. }) => Kind::NewKey,
+            Case::Application(AppEffect::Now { .. }) => Kind::Now,
             Case::Application(AppEffect::SetRegister { .. }) => Kind::SetRegister,
             Case::Application(AppEffect::Sync) => Kind::Sync,
             Case::Application(AppEffect::PhoneSettings) => Kind::PhoneSettings,
             Case::Application(AppEffect::Act { .. }) => Kind::Act,
+            Case::Application(AppEffect::Seal { .. }) => Kind::Seal,
             Case::Application(AppEffect::Put { .. }) => Kind::Put,
             Case::Application(AppEffect::Hold { .. }) => Kind::Hold,
             Case::Application(AppEffect::LetGo { .. }) => Kind::LetGo,
@@ -200,15 +210,19 @@ mod tests {
                 "Keep",
                 "LetGo",
                 "NewKey",
+                "Now",
                 "Post",
                 "Put",
+                "Seal",
                 "Toast",
                 "Undoable"
             ]
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
-            ["Act", "Forget", "Keep", "NewKey", "Post", "Put", "Undoable"]
+            [
+                "Act", "Forget", "Keep", "NewKey", "Post", "Put", "Seal", "Undoable"
+            ]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());
     }

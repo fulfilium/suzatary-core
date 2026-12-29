@@ -5,9 +5,6 @@ use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
 use serde::de::DeserializeOwned;
-use suzatary_inbox::secretary::inbox_event::InboxEvent;
-use suzatary_inbox::secretary::inbox_replica;
-use suzatary_inbox::wire::skeleton::{InboxHeader, InboxSkeleton};
 use suzatary_lines::secretary::object_stores;
 use suzatary_lines::wire::lines::ObjectsPayload;
 use suzatary_signatures::chain_skeleton::{self, ChainHeader, ChainSkeleton};
@@ -16,7 +13,6 @@ use suzatary_skeleton::reading::Standing;
 use suzatary_skeleton::replica::{self, NotAnAnswer, Skeletal};
 use suzatary_store::replica::held::{Node as _, Said};
 use suzatary_store::replica::objects::{Object, Policy, Printed};
-use suzatary_store::replica::pull::Settles;
 use suzatary_store::replica::pulled::Piece;
 
 use crate::Event;
@@ -35,9 +31,6 @@ pub(crate) type Literals<'r, N> = Result<Vec<(&'r Hash, &'r str)>, Vec<&'r N>>;
 pub(crate) trait Rows<E: Opened>: Printed {
     /// The box's answer to a pull, as its route serves it.
     type Answer: DeserializeOwned;
-
-    /// Whether the store runs work of its own around each landing.
-    const SETTLES: Settles = Settles::Never;
 
     /// The answer in `text`, read once: what a pull reads of it beside what the replica takes.
     ///
@@ -185,40 +178,6 @@ impl Rows<Event> for Skeletal<ChainHeader> {
 
     fn lacking<'r>(rows: Vec<&'r Self>, prints: &'r Prints) -> (Vec<Lack<'r>>, Vec<Lack<'r>>) {
         let (first, rest) = chain_skeleton::lacking_first(&rows, prints);
-        (lacks(first), lacks(rest))
-    }
-}
-
-/// The inbox's skeleton as the box serves it: the objects a fold reads are fetched by name, the
-/// open proposals' first, and its own work runs around each landing (`inboxsync.ts`).
-impl Rows<InboxEvent> for Skeletal<InboxHeader> {
-    type Answer = InboxSkeleton;
-
-    const SETTLES: Settles = Settles::Around;
-
-    fn piece(text: &str) -> Result<Piece<InboxSkeleton>, String> {
-        skeleton_piece(text)
-    }
-
-    fn said(
-        _: &<InboxEvent as prodrome_data::schema::Schema>::Vocabulary,
-        answer: InboxSkeleton,
-        held: impl FnOnce() -> BTreeSet<Hash>,
-    ) -> Result<(Said<Self>, Policy), String> {
-        let said = replica::said(replica::Answer::from(answer), held).map_err(|e| e.to_string())?;
-        Ok((said, Policy::default()))
-    }
-
-    fn reads(&self, signatures: bool) -> bool {
-        signatures || self.header().read_by_a_fold()
-    }
-
-    fn reading<'r>(rows: Vec<&'r Self>, prints: &'r Prints, _: bool) -> Literals<'r, Self> {
-        literals(inbox_replica::standing(&rows, prints))
-    }
-
-    fn lacking<'r>(rows: Vec<&'r Self>, prints: &'r Prints) -> (Vec<Lack<'r>>, Vec<Lack<'r>>) {
-        let (first, rest) = inbox_replica::lacking_first(&rows, prints);
         (lacks(first), lacks(rest))
     }
 }

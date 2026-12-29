@@ -120,6 +120,8 @@ pub struct Paths {
     /// Each store's epoch, box-local so no rewrite of the data repository takes one back, and
     /// per instance so a scratch server never steps the live epochs.
     pub epochs: PathBuf,
+    /// The snapshots the box made for its pages of the Inbox, per instance.
+    pub covers: PathBuf,
     /// Each store's recorded frontiers, per instance; a lost one costs a replica a full pull.
     pub frontiers: PathBuf,
     /// The last pairing code's state, per instance and never pushed.
@@ -167,6 +169,7 @@ impl Paths {
             sinks: own("sinks"),
             answers: state.join("answers"),
             epochs: own("epochs"),
+            covers: own("covers"),
             frontiers: own("frontiers"),
             pairing: own("pairing").with_added_extension("json"),
             nodes: own("nodes"),

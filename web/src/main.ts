@@ -7,6 +7,7 @@ import beacon from "./app/beacon";
 import pushtoken from "./app/pushtoken";
 import portal from "./app/portal";
 import remote from "./stores/remote";
+import inboxpage from "./stores/inboxpage";
 import wipe from "./app/wipe";
 import lease from "./app/lease";
 import kv from "./app/kv";
@@ -17,7 +18,6 @@ import stream from "./prosopon/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
 import { remember } from "./app/chain";
-import stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
 import { installPresence } from "./app/presence";
@@ -49,7 +49,7 @@ import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
 import type { DeskLeaf, DeskSay, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, Talk, UnsentOutbox } from "./wire/generated/pages";
-import type { MePayload } from "./wire/generated/wire";
+import type { MePayload, StoreName } from "./wire/generated/wire";
 import type { BarLine } from "./wire/generated/core";
 import { percent } from "./view/format";
 import desk from "./shell/desk";
@@ -344,6 +344,7 @@ function met(answer: MePayload): void {
   void views.then(viewsGlue => {
     const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
     app.dispatch({ type: "Met", me: who, served: answer.chains, zone: { name: answer.zone } });
+    remote.met({ root: answer.root, actor: app.actor(app.now()) });
     keyed();
   });
 }
@@ -571,7 +572,7 @@ restoreTheme();
 restoreFold();
 void restoreChain().then(() => sync());
 askWhoAndWhere();
-const heardStore = (name: stores.Name): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
+const heardStore = (name: StoreName): void => void ((name === "inbox" || name === "lines") && refreshWaiting());
 let closeStores = storesync.listen(heardStore);
 storesync.watchProgress((l) => {
   lines = l;
@@ -659,6 +660,9 @@ window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefine
 draw(app.now());
 connect();
 installPresence();
-signer.watch(keyed);
+// A box out of reach or a store that will not open is said by the page that asks for its part.
+inboxpage.open().catch(() => {});
+// What is open here signs with the key it opened with.
+signer.watch(builds.acts.reload);
 // The loader brings the app in after the document's own load.
 document.documentElement.dataset["started"] = "app";

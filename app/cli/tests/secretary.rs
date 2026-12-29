@@ -792,8 +792,8 @@ fn the_boxs_own_shell_answers_no_proposal() {
 fn tap_is_refused(who: &str, live: &Live) {
     live.post(
         &format!("{who}: tap"),
-        "/api/stores/inbox/objects",
-        &json!({ "objects": [], "since": "", "keys": {} }),
+        "/api/stores/inbox/letters",
+        &json!({}),
     )
     .expect(403, &[]);
 }

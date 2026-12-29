@@ -1,4 +1,9 @@
 use crate::common::*;
+use prosopon::kept::{Given, Root};
+use prosopon_store::server::Gives;
+use suzatary_pages::shared;
+use viewtree::live;
+use viewtree::program::Program as _;
 
 /// A link to store (a typed value), a grant (a confirmed yes), or an email (a confirmed send),
 /// standing, failed, or answered.
@@ -42,11 +47,81 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
                 ),
             };
             json!({"index": index, "act": act, "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-10-05T04:00:00",
-                "proposal": "p0", "over": ["o0"], "decided": {"kind": "undecided"}, "state": state, "outcome": "", "tries": 0, "turn": 1, "coding": null, "announced": null, "revises": null,
+                "proposal": "p0", "over": suzatary_taps::drawn::over("p0"), "state": state, "outcome": "", "tries": 0, "turn": 1, "coding": null, "announced": null, "revises": null,
                 "card": {"title": "A card", "by": by, "sentence": "Do it.", "fields": [{"label": "To", "value": "ada@example.test"}],
                     "body": "", "rows": [], "files": [], "problem": problem, "answers": [answer], "uncertain": "Check Sent.", "failed": "Not sent",
                     "readonly": "You may read this.", "link": link, "reaches": reaches}})
         })
+}
+
+/// The Inbox of a page of a person who writes, where the box asked `cards`.
+pub(crate) fn opening(cards: &[&str]) -> Value {
+    suzatary_taps::drawn::opening(cards)
+}
+
+/// What the box said to the page, as the page hears it.
+pub(crate) fn letter<M>(answer: &Value) -> shared::Msg<M> {
+    shared::Msg::Heard(Box::new(live::Spoken::Other(
+        "server".to_owned(),
+        live::Heard::Took(prodrome_json::from_str(&answer.to_string()).expect("an answer")),
+    )))
+}
+
+/// What the page gives its device to keep.
+fn given<P: shared::Shares<Msg: 'static>>(rt: &Runtime<shared::Sharing<P>>) -> Vec<Given> {
+    let given = |source: &shared::Sub<_>| {
+        let shared::Sub::Shared(source) = source else {
+            return Vec::new();
+        };
+        match &**source {
+            live::Source::Store(live::Telling {
+                syncing:
+                    live::Syncing::Send {
+                        letter: Gives::Device(given),
+                        ..
+                    },
+                ..
+            }) => given.clone(),
+            live::Source::Store(_) | live::Source::Undo(_) | live::Source::Waits(_) => Vec::new(),
+        }
+    };
+    let sources = shared::Sharing::<P>::subscriptions(rt.model());
+    sources
+        .iter()
+        .flat_map(|(_, source)| given(source))
+        .collect()
+}
+
+/// The holds of the taps that wait for their Undo, each with its tap beneath it, that the device does not keep yet.
+pub(crate) fn holds<P: shared::Shares<Msg: 'static>>(
+    rt: &Runtime<shared::Sharing<P>>,
+) -> Vec<Root> {
+    let roots = given(rt).into_iter().filter_map(|given| match given {
+        Given::Root(root) => (!root.rests.is_empty()).then_some(root),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    });
+    roots.collect()
+}
+
+fn asked(proposal: &str) -> suzatary_inbox::secretary::inbox::ProposalId {
+    suzatary_inbox::secretary::inbox::ProposalId::new(proposal).expect("an id")
+}
+
+/// The tap on the card `key` that waits for its value to be sealed.
+pub(crate) fn sealing(key: card::Key, proposal: &str) -> card::Asking {
+    let proposal = asked(proposal);
+    card::Asking::Sealed { key, proposal }
+}
+
+/// The tap on the card `key` that waits for its instant.
+pub(crate) fn moment(key: card::Key, proposal: &str) -> card::Asking {
+    let proposal = asked(proposal);
+    card::Asking::Moment { key, proposal }
+}
+
+/// A value sealed for its card.
+pub(crate) fn a_sealed_value() -> Value {
+    json!({"type": "Value", "sealed": "00".repeat(100)})
 }
 
 pub(crate) fn proposals() -> impl Strategy<Value = Vec<Value>> {

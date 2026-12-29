@@ -23,10 +23,6 @@ export namespace storereads {
   // carries the keys of the lines' words, so it is never kept beside the reads (`http.Keeping`).
   export const skeletonText = (since: string): Promise<string> => http.raw(sinceIn("/api/stores/lines/skeleton", since), BOUND, "Never")
 
-  // A piece of the inbox's skeleton a replica holding `since` lacks, in its text. It carries no key, so the browser may
-  // keep it beside the reads.
-  export const inboxSkeletonText = (since: string): Promise<string> => http.raw(sinceIn("/api/stores/inbox/skeleton", since), BOUND)
-
   // The content of `hashes`, ascending with none twice, so one set has one URL. Never kept, by the browser or beside
   // the reads: it can hold the words of a line an erasure later lets go (then answered as its husk).
   export const content = (store: string, hashes: readonly string[]): Promise<ContentPayload> =>

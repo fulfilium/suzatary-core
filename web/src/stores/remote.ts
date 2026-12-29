@@ -5,6 +5,10 @@ import type { Core } from "./core"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import type questions from "./questions"
+import type inboxstore from "./inboxstore"
+import type sources from "../prosopon/sources"
+import thread from "../prosopon/thread"
+import type { Given } from "../wire/generated/prosopon"
 import lanes from "../prodrome/lanes"
 import writes from "../prosopon/writes"
 import type { UnsentRead } from "../wire/generated/pages"
@@ -39,7 +43,7 @@ export namespace remote {
 
   // `broken` is said once the worker is gone (its script did not load, or it threw outside a question): every question
   // waiting and every one after fails with why, rather than waiting on an answer that will not come.
-  export const over = (port: questions.Port<questions.Out, questions.Asked>, broken: (fail: (why: string) => void) => void = () => {}): Remote => {
+  export const over = (port: questions.Port<questions.Out, questions.In>, broken: (fail: (why: string) => void) => void = () => {}): Remote => {
     const waiting = new Map<number, { ok: (v: questions.Answer<questions.Kind>, outstanding: questions.Outstanding) => void; no: (e: Error) => void }>()
     let gone: string | null = null
     let hand: (m: lo.Settled<WebAssembly.Module>) => void = () => {}
@@ -79,17 +83,39 @@ export namespace remote {
   }
 
   // The tab's one worker, started by the first question.
-  let started: Remote | null = null
-  const worker = (): Remote => {
+  type Worked = Remote & { readonly worker: Worker }
+  let started: Worked | null = null
+  const worker = (): Worked => {
     if (started !== null) return started
     const w = new Worker(new URL("./prodromework.js", import.meta.url), { type: "module" })
-    started = over(w, fail => w.addEventListener("error", e => fail(`the core's worker stopped: ${e.message}`)))
+    started = { worker: w, ...over(w, fail => w.addEventListener("error", e => fail(`the core's worker stopped: ${e.message}`))) }
     return started
   }
 
   // The tab's own core, instantiated from the module the worker compiled: the module is compiled once. Lazy, and the load
   // starts the worker; a failed load is not kept, so a retry retries.
   export const core: () => Promise<Core> = once.of(() => instantiate(worker().module())).get
+
+  // Starts the tab's thread of the Inbox, which lives as long as the worker: a port into the worker, with the worker's
+  // faults.
+  export const inbox = (signs: inboxstore.Signs): sources.Holds<readonly Given[]> => {
+    const { port1, port2 } = new MessageChannel()
+    const runs: thread.Runs = {
+      postMessage: word => port1.postMessage(word),
+      terminate: () => port1.close(),
+      onmessage: null,
+      onmessageerror: null,
+      onerror: null,
+    }
+    const { worker: w } = worker()
+    port1.onmessage = e => runs.onmessage?.(e)
+    port1.onmessageerror = e => runs.onmessageerror?.(e)
+    w.addEventListener("error", e => runs.onerror?.(e))
+    w.postMessage({ inbox: port2, signs } satisfies questions.In, [port2])
+    return thread.over<readonly Given[]>(() => runs)
+  }
+  // The box has said who it is and who the person is.
+  export const met = (inbox: inboxstore.Met): void => worker().worker.postMessage({ inbox } satisfies questions.In)
 
   export const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => worker().ask(q, lane)
   export const stood = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> => worker().stood(q, lane)

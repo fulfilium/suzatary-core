@@ -117,7 +117,8 @@ test("law: the outbox says a write on its way once it is late and any other at o
       const kind = (h: Held): StripKind => h.standing.type === "Refused" ? "Refused" : h.standing.type === "Unwritable" ? "Unsaved" : "NotSent"
       assert.deepEqual(out.things.map(t => [t.key, t.kind]), shown.map(h => [h.name, kind(h)]), `things at ${at}`)
       const letGo = (t: StripThing) => t.ways.flatMap(w => (w.type === "LetGo" ? [w.held] : []))
-      const device = (h: Held) => h.standing.type !== "Sending" && h.standing.type !== "AwaitingTrust"
+      const refusedTap = (h: Held) => h.store.type === "Inbox" && h.standing.type === "Refused"
+      const device = (h: Held) => h.standing.type !== "Sending" && h.standing.type !== "AwaitingTrust" && !refusedTap(h)
       assert.deepEqual(out.things.flatMap(letGo), shown.filter(device).map(h => h.name), `let go at ${at}`)
       assert.deepEqual(out.late, shown.filter(going).map(h => h.name))
       state = out.outbox
@@ -139,7 +140,7 @@ test("a write on its way is marked only once it is late, and one the box takes b
 test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to its copy's own row", () => {
   const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
-  assert.deepEqual(out.things, [{ kind: "Refused", key: "a", words: "Your answer to a card: the box refused it: no.", about: "Your answer to a card", typed: [], ways: [{ type: "Open", href: "#/inbox" }, { type: "LetGo", held: "a" }] }])
+  assert.deepEqual(out.things, [{ kind: "Refused", key: "a", words: "Your answer to a card: the box refused it: no.", about: "Your answer to a card", typed: [], ways: [{ type: "Open", href: "#/inbox" }] }])
   const act: Held[] = [{ store: { type: "Chain", chain: "life", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
   assert.deepEqual(askOutbox(EMPTY, act, 0).things, [])
 })

@@ -159,7 +159,7 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
 
     assert_eq!(
         tap(&live, index, &new, &new),
-        403,
+        202,
         "a device cannot vouch for itself"
     );
     hand(&live, &theirs).expect(200, &[("/adopted", Len(0))]);

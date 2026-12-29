@@ -23,6 +23,7 @@ mod secretary;
 mod settings;
 mod shell;
 mod strip;
+mod taps;
 mod thread;
 mod today;
 mod todo;

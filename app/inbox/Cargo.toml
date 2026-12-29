@@ -22,7 +22,6 @@ prodrome_reading.workspace = true
 suzatary-base.workspace = true
 suzatary-record.workspace = true
 suzatary-store.workspace = true
-suzatary-skeleton.workspace = true
 suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
 suzatary-held.workspace = true
@@ -47,13 +46,8 @@ zeroize.workspace = true
 # The drawn proposal and responses (`drawn`), under `nothing` alone.
 proptest = { workspace = true, optional = true }
 
-# `secretary::inbox_json`: the exports' `Json` is implemented beside the type.
-prodrome-wasm-exports = { workspace = true, optional = true }
-
 [features]
 nothing = ["dep:proptest", "suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing", "suzatary-todo/nothing", "suzatary-held/nothing", "suzatary-memory/nothing", "suzatary-mail/nothing", "suzatary-health/nothing", "suzatary-triage/nothing", "suzatary-services/nothing", "suzatary-google/nothing", "suzatary-connect/nothing"]
-# The browser module's view of the inbox's schema; `app/wasm` alone enables it.
-wasm = ["dep:prodrome-wasm-exports"]
 
 [dev-dependencies]
 suzatary-inbox = { path = ".", features = ["nothing"] }

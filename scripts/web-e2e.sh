@@ -425,6 +425,14 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2epulledtap\", \"body\": \"A pulled tap todo\", \"rationale\": \"a tap after a refused post\"}], \"why\": \"A tap after a refused post.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a changeset left at once",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eleftatonce\", \"body\": \"A pulled tap todo\", \"rationale\": \"a tap after a refused post\"}], \"why\": \"A tap after a refused post.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a changeset whose tab closes",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2etabclosed\", \"body\": \"A pulled tap todo\", \"rationale\": \"a tap after a refused post\"}], \"why\": \"A tap after a refused post.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a changeset holding a long digest",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2edigestwrap\", \"body\": \"digest a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4\", \"rationale\": \"testing a changeset's summary\"}], \"why\": \"The file digest is a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

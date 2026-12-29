@@ -1,6 +1,6 @@
 /**
  * A reading is total over what this device holds (Prodrome SPEC law 44): a print this device cannot parse, put into the
- * inbox it keeps as the frames a pull would leave, is left out, and the page draws what it could read and says nothing:
+ * things it keeps for the Inbox, is left out, and the page draws what it could read and says nothing:
  * Settings names it and why, in a closed list. Copies an earlier build left that do not read are named with the reset that writes over them.
  */
 
@@ -10,79 +10,50 @@ import { NEWS, newsSays, openPanel, panelRow, rowAct, WRITE_BASE, suite, untilRe
 
 const app = await suite("excluded");
 
-// A card as an older schema printed it, `Remember` with no `text`, in the inbox's own prodrome: a print of a
-// prodrome the box does not name is dropped at the next pull, and is not this case.
+// A card as an older schema printed it, `Remember` with no `text`, in the Inbox's own prodrome: one of
+// another prodrome is not the Inbox's to name.
 const UNREAD =
   "Change(genesis='GENESIS', deps=(), event=Asked(proposal='p00000000000000000000000000000001', " +
   "at=datetime(2026, 9, 2, 12, 3, 26), actor='assistant', act=Remember(kind='person'), why='her signature says so', " +
   "sources=('mail:a1b2c3d4e5f6',), asked=None, serves=None, spec=None))";
 
-/** The inbox's frames and snapshot this browser keeps, by their keys in the database's `replica` store. */
-const INBOX = `IDBKeyRange.bound("inbox/", "inbox/\\uffff")`;
+/** Runs `body` over what this browser keeps for the Inbox, in the library's form: `things` at `[mark, name, place]`. */
+const over = (body: string): string => `(async () => {
+  const got = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  if (!(await indexedDB.databases()).some(({ name }) => name === "kept inbox")) return false;
+  const db = await got(indexedDB.open("kept inbox"));
+  try { ${body} } finally { db.close(); }
+})()`;
 
-/** Adds a print of `template` to the inbox this browser keeps as a pull that brought it would, and answers its name. */
+/** Adds a print of `template` to it, and answers the print's name. */
 function hold(template: string): Promise<string> {
-  return app.page.evaluate<string>(`(async () => {
-    const core = await import("/b/dev/prodrome.js");
-    await core.default({ module_or_path: "/b/dev/prodrome_bg.wasm" });
-    const held = await (await fetch("/api/stores/inbox/skeleton")).json();
-    const genesis = held.nodes.find((n) => n.header.node === "structure" && n.header.kind === "Genesis").hash;
-    const literal = ${JSON.stringify(template)}.replace("GENESIS", genesis);
-    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(literal));
-    const hash = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    // The box's skeleton, and one more card whose literal this schema cannot read.
-    const node = { hash, parents: [genesis], size: literal.length, header: { node: "asked", proposal: "p00000000000000000000000000000001" } };
-    const store = new core.Proposals();
-    const piece = store.piece(JSON.stringify({ ...held, heads: { are: "these", heads: [...held.heads.heads, hash] }, nodes: [...held.nodes, node] }), Date.now());
-    const landing = store.land();
-    const frames = [piece, landing.delta];
-    landing.free();
-    store.free();
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open("suzatary");
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction(["replica", "content"], "readwrite");
-        tx.objectStore("content").put(literal, hash);
-        const replica = tx.objectStore("replica");
-        const keys = replica.getAllKeys(${INBOX});
-        const snapshot = replica.get("inbox/snapshot");
-        tx.oncomplete = () => { db.close(); resolve(hash); };
-        tx.onerror = () => reject(tx.error);
-        keys.onsuccess = () => snapshot.onsuccess = () => {
-          const ats = keys.result.filter((k) => k.startsWith("inbox/log/")).map((k) => Number(k.slice("inbox/log/".length)));
-          let at = Math.max(snapshot.result?.through ?? 0, ...ats);
-          for (const frame of frames) replica.put(frame, "inbox/log/" + String((at += 1)).padStart(12, "0"));
-        };
-      };
-    });
-  })()`);
+  return app.page.evaluate<string>(over(`
+    const text = new TextDecoder();
+    const things = await got(db.transaction("things").objectStore("things").getAll());
+    const genesis = things.find((thing) => thing instanceof Uint8Array && text.decode(thing).startsWith("Genesis("));
+    const digest = async (bytes) => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const print = new TextEncoder().encode(${JSON.stringify(template)}.replace("GENESIS", hex(await digest(genesis))));
+    const name = await digest(print);
+    const key = btoa(String.fromCharCode(...name));
+    const mark = await got(db.transaction("mark").objectStore("mark").get("set"));
+    const tx = db.transaction(["things", "mark"], "readwrite");
+    tx.objectStore("things").put(print, [mark, key, 0]);
+    tx.objectStore("mark").put(true, [mark, key, key]);
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    return hex(name);`));
 }
 
-/** Until the inbox this browser keeps holds what a pull landed. */
+/** Until this browser keeps something of the Inbox. */
 function untilInbox(): Promise<void> {
-  return app.page.waitFor(
-    `new Promise((resolve) => {
-      const request = indexedDB.open("suzatary");
-      request.onerror = () => resolve(false);
-      request.onsuccess = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains("replica")) { db.close(); resolve(false); return; }
-        const query = db.transaction("replica", "readonly").objectStore("replica").getAllKeys(${INBOX});
-        query.onerror = () => { db.close(); resolve(false); };
-        query.onsuccess = () => { db.close(); resolve(query.result.length > 0); };
-      };
-    })`,
-    { timeout: 15000 },
-  );
+  return app.page.waitFor(over(`return (await got(db.transaction("things").objectStore("things").count())) > 0;`), { timeout: 15000 });
 }
 
 /**
  * Spoils these rows from a document of the same origin that runs no app, as a broken write or an older build leaves
- * them: a snapshot that does not read (`"unread"`), or one of an earlier form (`"earlier"`).
+ * them.
  */
-async function spoil(copies: readonly (readonly [string, string, ("unread" | "earlier")])[]): Promise<void> {
+async function spoil(copies: readonly (readonly [string, string])[]): Promise<void> {
   await app.page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
   await app.page.evaluate(`new Promise((resolve, reject) => {
     const request = indexedDB.open("suzatary");
@@ -91,8 +62,8 @@ async function spoil(copies: readonly (readonly [string, string, ("unread" | "ea
       const db = request.result;
       const copies = ${JSON.stringify(copies)};
       const tx = db.transaction([...new Set(copies.map(([store]) => store))], "readwrite");
-      const snapshot = (bytes) => ({ through: 1, bytes: new Uint8Array(bytes) });
-      for (const [store, key, value] of copies) tx.objectStore(store).put(value === "unread" ? snapshot([4, 0, 0, 0, 255, 255, 255, 255]) : snapshot([1, 2, 3, 4, 5]), key);
+      const snapshot = { through: 1, bytes: new Uint8Array([4, 0, 0, 0, 255, 255, 255, 255]) };
+      for (const [store, key] of copies) tx.objectStore(store).put(snapshot, key);
       tx.oncomplete = () => { db.close(); resolve(true); };
       tx.onerror = () => reject(tx.error);
     };
@@ -100,14 +71,8 @@ async function spoil(copies: readonly (readonly [string, string, ("unread" | "ea
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
 }
 
-const HELD = `new Promise((resolve) => {
-  const request = indexedDB.open("suzatary");
-  request.onerror = () => resolve(null);
-  request.onsuccess = () => {
-    const query = request.result.transaction("replica", "readonly").objectStore("replica").getAllKeys(${INBOX});
-    query.onsuccess = () => resolve({ kept: query.result, strip: document.querySelector("${NEWS}")?.textContent ?? null });
-  };
-})`;
+const HELD = over(`
+  return { kept: await got(db.transaction("things").objectStore("things").count()), strip: document.querySelector("${NEWS}")?.textContent ?? null };`);
 
 app.scene("a print this device cannot read is left out, the page draws and says nothing, and Settings names it", async () => {
   await app.open(WRITE_BASE);
@@ -116,8 +81,7 @@ app.scene("a print this device cannot read is left out, the page draws and says 
   await untilInbox();
   assert.equal(await app.page.evaluate<boolean>(newsSays("left out")), false, "nothing is left out yet");
 
-  // Written from a document of the same origin that runs no app, so no pull of the page before can write the row
-  // back without the print.
+  // Written from a document of the same origin that runs no app: the page reads what is kept as it opens.
   await app.page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
   const name = await hold(UNREAD);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
@@ -145,15 +109,13 @@ const reset = async (row: string): Promise<void> => {
 
 const SETTLED_ROWS = `[...document.querySelectorAll("#strip .elsewhere.settled")].filter((r) => r.textContent.includes("Nothing is left out here now.")).length`;
 
-// An earlier build's copy of a store the box alone writes goes without a word, since the store is taken again from the box.
-app.scene("the panel stays open while a reset settles its row; a log that does not read is set aside and named, and an earlier build's inbox goes unsaid", async () => {
+app.scene("the panel stays open while a reset settles its row; a log that does not read is set aside and named", async () => {
   await app.open(WRITE_BASE);
   await untilInbox();
   await untilReplica(app.page, "life");
   await spoil([
-    ["replica", "chain/life/snapshot", "unread"],
-    ["replica", "chain/suzatary/snapshot", "unread"],
-    ["replica", "inbox/snapshot", "earlier"],
+    ["replica", "chain/life/snapshot"],
+    ["replica", "chain/suzatary/snapshot"],
   ]);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await app.page.waitFor(newsSays("2 changes left out"), { timeout: 15000 });
@@ -161,7 +123,7 @@ app.scene("the panel stays open while a reset settles its row; a log that does n
   await openPanel(app.page);
   const rows = await app.page.evaluate<string[]>(`[...document.querySelectorAll("#strip .elsewhere .elsewherewords")].map((r) => r.textContent)`);
   const aside = rows.filter((said) => said.includes("set aside"));
-  assert.equal(aside.length, 2, `each todo store is named, and the inbox's earlier copy nowhere: ${JSON.stringify(rows)}`);
+  assert.equal(aside.length, 2, `each todo store is named, and nothing else: ${JSON.stringify(rows)}`);
   await reset(aside[0]!);
   await app.page.waitFor(`${SETTLED_ROWS} === 1`, { timeout: 15000 });
   await reset(aside[1]!);

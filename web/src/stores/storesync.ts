@@ -17,7 +17,7 @@ import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
-import type { ConversationsPayload, DrawnCard, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
+import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload, StoreName } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
@@ -48,13 +48,8 @@ export namespace storesync {
   export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<InboxProposalsPayload>>> =>
     chains.stood({ type: "Proposals", at, memory }, lane)
 
-  // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
-  export const taps = (cards: readonly DrawnCard[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly DrawnCard[]>>> =>
-    chains.stood({ type: "Taps", cards }, lane)
-
-  // A decision the device could not make, let go: the card shows its buttons again.
+  // A decision the device could not make, let go.
   export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))
-  export const letGo = async (proposal: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGo", proposal }, "Page")))
 
   // Asked of the worker, which answers once every store it reads is ready and every line it reads is held; measured as
   // `ask:<question>`.
@@ -110,12 +105,9 @@ export namespace storesync {
     return sealed
   }
 
-  // The owner's `tap` of the proposal `proposal`, sealed and signed by the worker as this tab's actor and kept before this
-  // answers; the box takes it behind the answer, and the card is drawn from what the replicas hold.
-  export const tap = async (proposal: string, tap: storeset.Tap, at: string, holdMs: number): Promise<void> => {
-    const actor = writer("taps nothing")
-    await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor, holdMs }, "Page"))
-  }
+  // What the person's yes to the key `key` of the phone app `writes_as` rests on.
+  export const vouch = (writes_as: string, key: string): Promise<storeset.Vouched> => remote.ask({ type: "Vouch", writes_as, key }, "Page")
+  export const sealed = (proposal: string, to: string, value: string): Promise<string> => remote.ask({ type: "SealValue", proposal, to, value }, "Page")
 
   // What the person chose, kept by the worker as this tab's actor before this answers, and handed to the box behind the
   // answer. A change the core refuses is thrown. Held as the page's own writes are, so a reload waits for the worker to keep it.
@@ -278,10 +270,10 @@ export namespace storesync {
     return () => unhear.forEach(u => u())
   }
 
-  let moved: (name: stores.Name) => void = () => {}
+  let moved: (name: StoreName) => void = () => {}
 
   // One stream for every store, opened by the worker for the shell.
-  export const listen = (hears: (name: stores.Name) => void): (() => void) => {
+  export const listen = (hears: (name: StoreName) => void): (() => void) => {
     moved = hears
     void remote.ask({ type: "Events", on: true }, lanes.FIRST)
     return () => void remote.ask({ type: "Events", on: false }, lanes.FIRST)

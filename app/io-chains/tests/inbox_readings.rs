@@ -11,13 +11,11 @@ use prodrome_term::fpl::mk_flat;
 use prodrome_todo::event::mk_spec_revised;
 use suzatary_base::chains::ChainName;
 use suzatary_inbox::secretary::inbox::{Fold, Object};
-use suzatary_inbox::secretary::inbox_event::Said;
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::secretary::tapped::Tapped;
 use suzatary_io_chains::objects::Objects;
 use suzatary_signatures::chain_set::ChainSet;
 use suzatary_signatures::chain_set::Read;
-use suzatary_store::store::Reads as _;
 use suzatary_triage::rule::Rule as _;
 
 /// The instant every reading is taken at: after every response in the frozen store, before the
@@ -94,9 +92,7 @@ fn pin(fold: &Fold, object: &Object, set: &ChainSet<'_>) -> String {
     )
 }
 
-/// `inbox-proposals` reads as `readings.txt` beside it, and `registers.json` is each proposal's
-/// registers as this program reads them, what the browser module's `Proposals` must agree with
-/// (`web/test/proposals.test.ts`).
+/// `inbox-proposals` reads as `readings.txt` beside it.
 #[test]
 fn the_frozen_proposal_store_reads_as_pinned() {
     let dir = store();
@@ -104,75 +100,4 @@ fn the_frozen_proposal_store_reads_as_pinned() {
     let fold = suzatary_inbox::secretary::inbox::fold(&store).expect("the proposal store folds");
     let pinned = std::fs::read_to_string(dir.join("readings.txt")).expect("the pinned readings");
     assert_eq!(printed(&fold), pinned);
-
-    let asked: std::collections::BTreeMap<String, String> = store
-        .nodes()
-        .expect("the proposal store reads")
-        .iter()
-        .filter_map(|node| {
-            let event = node.event()?;
-            matches!(event.said, Said::Asked(_))
-                .then(|| (event.proposal.as_str().to_owned(), node.name().to_hex()))
-        })
-        .collect();
-    let registers: serde_json::Map<String, serde_json::Value> = fold
-        .objects()
-        .map(|object| {
-            let id = object.id.as_str();
-            let state: Vec<String> = object
-                .reading
-                .answers()
-                .into_iter()
-                .map(|answer| answer.name.to_hex())
-                .collect();
-            (
-                id.to_owned(),
-                serde_json::json!({ "content": [asked[id]], "state": state }),
-            )
-        })
-        .collect();
-    let printed = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&registers).expect("a vector serialises")
-    );
-    let path = dir.join("registers.json");
-    if std::env::var_os("SUZATARY_WRITE_VECTORS").is_some() {
-        std::fs::write(&path, &printed).expect("the fixture is writable");
-    }
-    assert_eq!(
-        std::fs::read_to_string(&path).expect("registers.json is committed"),
-        printed,
-        "the proposal store's registers moved: a finding, never a file to refresh"
-    );
-}
-
-/// The frozen objects as the box serves them by skeleton, each node a tab holds in place of the
-/// literal (`web/test/proposals.test.ts` holds the literals beside them): the headers a stored
-/// object has always read as.
-#[test]
-fn the_frozen_proposal_store_serves_as_nodes() {
-    use prodrome_data::event::canonical_envelope;
-    use suzatary_inbox::wire::skeleton::inbox_node;
-
-    let dir = store();
-    let store = Objects::open(&dir);
-    let graph = store.graph().expect("the proposal store reads");
-    let mut nodes: Vec<_> = graph
-        .objects()
-        .map(|(name, envelope)| inbox_node(name, envelope, canonical_envelope(envelope).len()))
-        .collect();
-    nodes.sort_by(|a, b| a.hash.cmp(&b.hash));
-    let printed = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&nodes).expect("a vector serialises")
-    );
-    let path = dir.join("skeleton.json");
-    if std::env::var_os("SUZATARY_WRITE_VECTORS").is_some() {
-        std::fs::write(&path, &printed).expect("the fixture is writable");
-    }
-    assert_eq!(
-        std::fs::read_to_string(&path).expect("skeleton.json is committed"),
-        printed,
-        "the frozen objects serve as other nodes: a finding, never a file to refresh"
-    );
 }

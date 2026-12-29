@@ -142,7 +142,7 @@
         # fileset below names the part of each it reads, so a new crate is one word here.
         libraryCrates = [ "address" "base" "record" "release" "store" "skeleton"
           "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
-          "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
+          "connect" "inbox" "taps" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
         library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
         # The library crates no wasm module depends on, so a change to one rebuilds no wasm layer
         # (`wasm_closure.rs` checks this list against `cargo metadata`).

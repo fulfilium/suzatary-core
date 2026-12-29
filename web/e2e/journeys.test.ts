@@ -128,8 +128,8 @@ const standing = (): Promise<{ key: string; kind: string }[]> =>
 const unfolded = (): Promise<unknown> =>
   page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .prosopon-fold[aria-expanded="false"]')].forEach((f) => f.click())`);
 
-/** Every request that hands the box a tap (the Inbox store's objects). */
-const THE_TAP = ["*/api/stores/inbox/objects*"];
+/** Every request that hands the box a tap (the Inbox's letters). */
+const THE_TAP = ["*/api/stores/inbox/letters*"];
 
 /** The acts a card offers once it offers one: its kind, and the buttons of its act row and its open question, bar Reply. */
 const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> =>
@@ -240,10 +240,10 @@ async function holdEveryAct(cards: readonly { key: string }[], done: (step: stri
   return pressed;
 }
 
-/** The device's held taps dropped, as a tab that never runs again drops them: left in its replica they would land in the next journey. */
+/** The device's held taps dropped, as a tab that never runs again drops them: left in its store they would land in the next journey. */
 const letGoOfHeldTaps = async (): Promise<void> => {
   await page.navigate(`${WRITE_BASE}/manifest.webmanifest`);
-  await page.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = r.onerror = r.onblocked = () => done(true) })`);
+  await page.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("kept inbox"); r.onsuccess = r.onerror = r.onblocked = () => done(true) })`);
 };
 
 app.scene("journey 2: a card's every act answers; a tap the box takes ends the card, and one it has not taken is held and moves nothing", async () => {

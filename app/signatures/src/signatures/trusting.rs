@@ -1,10 +1,11 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use prodrome_dag::sign::Registrar;
 use prodrome_data::event::Actor;
 use prodrome_data::sign::{PublicKey, Signed};
 
-use super::{Keeper, Keeping, Trust, Unproven, Unread};
+use super::{Keeper, Keeping, KeyStanding, Trust, Unproven, Unread};
 
 /// The trust of every chain that keeps keys, each read under the deployment's root.
 #[derive(Debug, Clone)]
@@ -22,6 +23,19 @@ impl Trusting {
                 })
             })?),
         }))
+    }
+
+    /// Whose each key is that any of them registers, a revoked key's too: it proves what it signed before.
+    #[must_use]
+    pub fn keys(&self) -> BTreeSet<(Actor, PublicKey)> {
+        self.0
+            .iter()
+            .flat_map(|trust| trust.keys())
+            .filter_map(|(_, actor, key, standing)| match standing {
+                KeyStanding::Trusted | KeyStanding::Revoked => Some((actor.clone(), key.clone())),
+                KeyStanding::Untrusted => None,
+            })
+            .collect()
     }
 
     /// `signed` verifies and every keyed chain trusts its key for `actor`; a revocation on any

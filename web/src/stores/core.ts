@@ -42,19 +42,25 @@ import type {
   WindowSaid,
   Worded,
   Words,
+  OwnTap,
 } from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
+import type thread from "../prosopon/thread";
 import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
   /** A chain's rows are its keeper's: each states its name, which its bytes must hash to. */
   Todos: { fromKeeper: (objects: string) => Todos };
-  Proposals: new () => Proposals;
+  InboxThread: new (flags: string) => InboxThread;
+  InboxBefore: new () => InboxBefore;
+  /** What this device opens the Inbox with, or nothing where it is to ask the box. */
+  inbox_kept: (device: string) => string | undefined;
+  inbox_left: (device: string) => string;
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
   TopicAliases: new () => TopicStore;
@@ -78,8 +84,8 @@ export interface Core {
   chain_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
   inbox_form: (bytes: Uint8Array) => string;
-  /** `[<name>]`: each write of this device the box has still to answer at `at`: an ask, a tap, a question. */
-  unanswered: (asks: AskStore, proposals: Proposals, lines: Lines, at: string) => string;
+  /** `[<name>]`: each write of this device the box has still to answer: an ask, a question. */
+  unanswered: (asks: AskStore, lines: Lines) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
@@ -106,13 +112,10 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
-  /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
-   * with the 32 bytes `entropy` drew), as its print. */
-  decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
+  /** `value` typed on the card `proposal`, sealed to the card's key `to` with the 32 bytes `entropy` drew. */
+  seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
   /** The decision of `chosen` (a `decisions.Chosen`, as JSON), as its print. */
   decide: (chosen: string, at: string, actor: string) => string;
-  /** The event of a vouch, with `signature` by the trusted `key` of the name `Todos.vouching` gave. */
-  vouched: (decision: string, key: string, signature: string) => string;
   /** The event, a canonical print, that a decision's print makes as an object of its store. */
   decision_event: (decision: string) => string;
   /** What a decision is about: a todo, a card, an ask, a topic's target. */
@@ -136,8 +139,8 @@ export interface Todos {
   thirty: (id: string, at: string, untrusted: string, chain: string, chains: Chains) => string;
   /** A `Spelled` of a decision that writes a todo. */
   spell: (decision: string, untrusted: string) => string;
-  /** The name a trusted device signs to vouch as a decision says (SPEC law 42). */
-  vouching: (decision: string) => string;
+  /** The name a trusted device signs to vouch that `key` writes as `writes_as` (SPEC law 42). */
+  vouching: (writes_as: string, key: string) => string;
   append: (event: string, genesis: string | null) => string;
   provenance: (root: string | null) => string;
   free: () => void;
@@ -252,15 +255,31 @@ export interface Literals {
   lacking: () => string;
 }
 
-/** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, the literals fetched by name and the
- * taps this tab wrote. A reading is of every object a fold reads, or it throws for want of the content `lacking` names. */
-export interface Proposals extends Replicated, Written, Literals {
-  readings: (at: string | null, untrusted: string) => string;
+/** The Inbox's store as the worker's thread keeps it (`inbox_thread::InboxThread`), and the readings of it. */
+export interface InboxThread extends thread.Threaded {
+  /** Counts the changes of what a reading reads. */
+  version: () => number;
   inbox: (at: string, memory?: string) => string;
-  /** `cards` (`[DrawnCard]`, as the box drew them) with each tap as this tab holds it. */
-  taps: (cards: string, decisions: string) => string;
-  /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
-  card_ended: (decision: string) => boolean;
+  /** `[OwnTap]`: each tap of this device that is not over. */
+  taps: () => string;
+  /** In how many milliseconds the next tap's time for Undo is over. */
+  next_lapse: (now: number) => number | undefined;
+  /** `[device.Replace]`: what the device does about the taps whose time for Undo is over. */
+  lapsed: (now: number) => string;
+  /** What the device keeps of the answers `rows` that an older build's journal still holds (`inbox_moves::Sealed`). */
+  moves: (rows: string, now: number) => string;
+  free: () => void;
+}
+
+/** The Inbox as an older build kept it (`inbox_moves::InboxBefore`). */
+export interface InboxBefore {
+  load: (bytes?: Uint8Array) => void;
+  apply: (frame: Uint8Array) => void;
+  hold: (texts: string) => void;
+  /** `[name]`: each object that the log speaks of. */
+  named: () => string;
+  moves: (rows: string) => string;
+  free: () => void;
 }
 
 export interface Chains {
@@ -378,23 +397,23 @@ export interface Lines extends Written, Refusable, Pulls {
   owed: (told: string) => string;
   /** What the device keeps within the budget of the origin's quota, and what of it lacks its print. */
   plan: (quota: number | undefined) => string;
-  list: (inbox: Proposals) => string;
+  list: (inbox: InboxThread) => string;
   /** `{list, need, words}`: `list`, the title lines the rows `drawn` (JSON) last drew with words lack, and the rows read. */
-  listing: (inbox: Proposals, drawn: string) => string;
+  listing: (inbox: InboxThread, drawn: string) => string;
   /** `[<id>]`: the conversations whose answer is being written; no print is read. */
   answering: () => string;
   /** Whether a round of conversation `id` touches the reference `about`; false where it is not held whole. */
   talks: (id: string, about: string) => boolean;
   conversation: (
     id: string,
-    inbox: Proposals,
+    inbox: InboxThread,
     before: string | undefined,
     limit: string | undefined,
     about: string | undefined,
     memory: string | undefined,
   ) => string;
   /** `asked` is `{before?, limit?, about?, from?}` and `offsets` the zone's `[{from, minutes}]`, as JSON. */
-  window: (id: string, inbox: Proposals, asked: string, memory: string | undefined, page: string, whole: boolean) => Printed;
+  window: (id: string, inbox: InboxThread, asked: string, memory: string | undefined, page: string, whole: boolean) => Printed;
   /** `whole`: the device's pull of the skeleton has ended whole, so it names every conversation. */
   search: (q: string, whole: boolean) => string;
   /** The node of every line the newest `pages` pages of the stream read, by the skeleton alone. */
@@ -451,8 +470,8 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   }
 };
 
-export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
-  orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
+export const unansweredOf = (core: Core, asks: AskStore, lines: Lines): readonly string[] =>
+  orThrow("unanswered", core.unanswered(asks, lines), d.arr(d.str));
 
 const { str, arr, orThrow } = d;
 export interface Named {
@@ -497,8 +516,8 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-export const excludedOf = (s: { tips: () => string }): LeftObject[] => orThrow("tips", s.tips(), answers.Tips).excluded;
 export const linesLeft = (lines: Lines): LeftObject[] => orThrow("excluded", lines.excluded(), answers.Tips).excluded;
+export const inboxLeft = (core: Core, kept: string): LeftObject[] => orThrow("inbox_left", core.inbox_left(kept), answers.Tips).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
 interface LeftOut {
@@ -577,30 +596,31 @@ function said<T, S>(what: string, read: Printed, decoder: d.Decoder<S>): Beside<
   }
 }
 
-export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload | null): text.Text<InboxProposalsPayload> =>
-  text.said(proposals.inbox(at, memoryOf(memory)));
+export const inboxOf = (inbox: InboxThread, at: string, memory: MemoryPayload | null): text.Text<InboxProposalsPayload> =>
+  text.said(inbox.inbox(at, memoryOf(memory)));
+
+export const tapsOf = (inbox: InboxThread): readonly OwnTap[] => orThrow("taps", inbox.taps(), d.arr(answers.OwnTap));
 
 /** The list, the title lines the rows a list last drew with words (`drawn`) lack now, and the rows it draws with words. */
-export const listingOf = (lines: Lines, inbox: Proposals, drawn: readonly string[]): Listing =>
+export const listingOf = (lines: Lines, inbox: InboxThread, drawn: readonly string[]): Listing =>
   orThrow("listing", lines.listing(inbox, JSON.stringify(drawn)), answers.Listing);
 
-export const conversationOf = (lines: Lines, inbox: Proposals, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
+export const conversationOf = (lines: Lines, inbox: InboxThread, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
   orThrow("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
 
 /** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
 export const windowOf = (
   lines: Lines,
-  inbox: Proposals,
+  inbox: InboxThread,
   id: string,
   asked: AskedWindow,
   memory: MemoryPayload | null,
   offsets: readonly Offset[],
   whole: boolean,
   given: readonly Drawing[],
-  decisions: object,
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given, decisions }), whole), answers.WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), answers.WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

@@ -277,7 +277,7 @@ scripts = []
 name = "inbox"
 path = "app/inbox"
 shape = "crate"
-depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "skeleton", "store", "todo", "triage"]
+depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -316,6 +316,13 @@ depends = ["base", "connect", "conversations", "digest", "health", "held", "inbo
 scripts = []
 
 [[unit]]
+name = "taps"
+path = "app/taps"
+shape = "crate"
+depends = ["connect", "inbox", "prodrome-data", "prodrome-json", "prosopon", "prosopon-store", "viewtree"]
+scripts = []
+
+[[unit]]
 name = "cards"
 path = "app/cards"
 shape = "crate"
@@ -340,7 +347,7 @@ scripts = ["scripts/wire.sh"]
 name = "server"
 path = "app/server"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-data", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-store", "prosopon-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "taps", "todo", "topics", "triage", "viewtree"]
 scripts = []
 
 [[unit]]
@@ -410,21 +417,21 @@ scripts = ["scripts/plugin-sync.sh"]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "prosopon", "prosopon-store", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "taps", "testkit", "todo", "tooling", "topics", "triage", "viewtree"]
 scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh", "scripts/roots.sh"]
 
 [[unit]]
 name = "wasm"
 path = "app/wasm"
 shape = "crate"
-depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "prosopon", "prosopon-store", "record", "signatures", "skeleton", "store", "stores", "taps", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/web-inputs.sh"]
 
 [[unit]]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-todo", "prosopon", "record", "release", "tiles", "tileshost", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-todo", "prosopon", "prosopon-store", "record", "release", "taps", "tiles", "tileshost", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]
@@ -623,7 +630,7 @@ pinned_in = "app/Cargo.toml"
 name = "viewtree"
 path = "crates/viewtree"
 shape = "crate"
-use = 47687
+use = 48252
 
 [[library.external]]
 name = "tiles"
@@ -642,6 +649,12 @@ name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
 use = 10303
+
+[[library.external]]
+name = "prosopon-store"
+path = "crates/prosopon-store"
+shape = "crate"
+use = 25501
 
 [[library.external]]
 name = "components"

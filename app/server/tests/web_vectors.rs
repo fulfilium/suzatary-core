@@ -43,7 +43,6 @@ use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
@@ -1403,8 +1402,9 @@ struct Replicas {
     inbox: Vec<Shipped>,
     conversations: Vec<Shipped>,
     skeleton: lines::SkeletonPayload,
-    /// The inbox as the box serves it by skeleton: the nodes of `inbox`, each with its header.
-    inbox_skeleton: suzatary_inbox::wire::skeleton::InboxSkeleton,
+    /// What the box tells a page that has nothing yet of `inbox`, and the key it signs with.
+    inbox_opening: prosopon_store::server::Stored,
+    root: String,
     /// The chain as the box serves it by skeleton: the nodes of `chains[0].objects`, each with its header.
     chain_skeleton: suzatary_signatures::chain_skeleton::ChainSkeleton,
     keys: BTreeMap<String, String>,
@@ -1597,7 +1597,8 @@ fn the_replicas_vector_is_what_the_box_answers() {
         inbox: shipped(&bundle.inbox),
         conversations: shipped(&bundle.conversations.lines),
         skeleton: skeleton_of(&bundle),
-        inbox_skeleton: inbox_skeleton_of(&bundle),
+        inbox_opening: inbox_opening_of(&bundle),
+        root: suzatary_connect::cast::keys::root().as_str().to_owned(),
         chain_skeleton: chain_skeleton_of(&bundle),
         keys: keys_of(&bundle.conversations),
         erased: forgotten(&bundle.conversations, &stale),
@@ -1642,20 +1643,18 @@ fn chain_skeleton_of(bundle: &Bundle) -> suzatary_signatures::chain_skeleton::Ch
     .expect("the chain skeleton reads")
 }
 
-fn inbox_skeleton_of(bundle: &Bundle) -> suzatary_inbox::wire::skeleton::InboxSkeleton {
-    suzatary_api::routes::inbox_skeleton(
-        &bundle.inbox,
-        &prodrome_store::store::frontier::Since::Nothing,
-        suzatary_api::routes::Books {
-            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
-            frontiers: &prodrome_store::store::frontier::Frontiers::remembered(
-                prodrome_store::store::frontier::KEPT,
-            ),
-        },
-        bundle.at,
-        suzatary_api::routes::Cut::Whole,
-    )
-    .expect("the inbox skeleton reads")
+fn inbox_opening_of(bundle: &Bundle) -> prosopon_store::server::Stored {
+    let (begun, written): (Vec<_>, Vec<_>) = bundle
+        .inbox
+        .objects()
+        .expect("an in-memory store reads")
+        .into_iter()
+        .map(|(_, object)| object)
+        .partition(|object| matches!(object, prodrome_data::event::Envelope::Genesis(_)));
+    let [prodrome_data::event::Envelope::Genesis(begun)] = begun.as_slice() else {
+        panic!("the inbox began once");
+    };
+    suzatary_taps::drawn::told(begun, written)
 }
 
 fn memory_of(bundle: &Bundle, trains: &ConversationId) -> wire::MemoryPayload {
@@ -1905,7 +1904,6 @@ fn the_answers_vector_holds_every_answer() {
         suzatary_api::query::Hashes::parse(Some(&names.join(","))).expect("the lines' names");
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
-    samples.add([inbox_skeleton_of(&bundle)]);
     samples.add([chain_skeleton_of(&bundle)]);
     samples.add([api::WaitingPayload {
         count: 2,
@@ -1945,6 +1943,7 @@ fn the_answers_vector_holds_every_answer() {
         actor: Some(CAST.owner.actor.to_owned()),
         chains: vec!["life".to_owned()],
         zone: "America/New_York".to_owned(),
+        root: "r00t".to_owned(),
     }]);
     let held = |todo: &str, title: &str, state, value: Option<f64>| {
         Some(cards_wire::HeldTodo {
@@ -2137,7 +2136,7 @@ fn the_answers_vector_holds_every_answer() {
         proposals: vec![api::DrawnCard {
             row: wire::ProposalRow {
                 index: 0,
-                proposal: "p0".to_owned(),
+                proposal: suzatary_inbox::secretary::inbox::ProposalId::new("p0").expect("an id"),
                 over: vec!["o0".to_owned()],
                 act: inbox_wire::ProposedAct::Changes {
                     chain: "life".to_owned(),
@@ -2164,7 +2163,6 @@ fn the_answers_vector_holds_every_answer() {
                 sources: vec!["briefing:2026-09-02".parse().expect("a reference")],
                 at: stamp(at),
                 state: wire::ProposalState::Standing,
-                decided: wire::Decided::Undecided {},
                 outcome: String::new(),
                 tries: 0,
                 turn: 0,
@@ -2589,20 +2587,6 @@ fn the_answers_vector_holds_every_answer() {
                 }],
             },
         }]);
-    }
-    {
-        samples.add([
-            Phase::Trying {
-                attempt: 1,
-                running: false,
-            },
-            Phase::Sent,
-            Phase::Applied,
-            Phase::Acted,
-            Phase::MayHaveGone,
-            Phase::Checked,
-            Phase::Dismissed,
-        ]);
     }
     {
         samples.add([

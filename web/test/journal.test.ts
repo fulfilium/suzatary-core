@@ -52,7 +52,7 @@ test("the rows read in the order they were kept, and a decision kept twice keeps
   assert.deepEqual((await j.rows("inbox")).map(e => e.decision), said)
 })
 
-test("a row an earlier build kept is kept free when the database moves to its next version", async () => {
+test("a row an earlier build kept is kept free when the database moves to its next version, and an answer to a card is set aside", async () => {
   const fake = fakeIndexedDB()
   const before: idb.Db = { ...decisions.DATABASE, version: 1, upgrade: db => void db.createObjectStore(decisions.STORE) }
   await idb.within(before, "readwrite", async s => {
@@ -63,10 +63,10 @@ test("a row an earlier build kept is kept free when the database moves to its ne
   const j = journal.of(decisions.DATABASE, decisions.Place, d.str, () => 0)
   assert.deepEqual(
     (await j.all()).map(e => [e.hold, e.serial, e.store, e.spelled]),
-    [
-      [{ type: "Free" }, 1, { type: "Inbox" }, []],
-      [{ type: "Free" }, 2, { type: "Asks" }, []],
-    ],
+    [[{ type: "Free" }, 2, { type: "Asks" }, []]],
   )
-  assert.equal(fake.rows(decisions.DB, decisions.STORE).size, 2)
+  assert.deepEqual(
+    [...fake.rows(decisions.DB, decisions.ANSWERS)],
+    [["k", { hold: { type: "Free" }, store: { type: "Inbox" }, decision: "answer(a)", tried: { type: "Untried" }, serial: 1, spelled: [] }]],
+  )
 })

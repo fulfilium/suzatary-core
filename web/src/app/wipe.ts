@@ -1,11 +1,12 @@
 // A device whose key was revoked deletes what it holds: every database of this origin (the replica, the decisions
-// not yet taken, the rendered text, the key), every cache of it (each build's, the content cache, the build last heard), the browser's key-value
+// not yet taken, the Inbox, the rendered text, the key), every cache of it (each build's, the content cache, the build last heard), the browser's key-value
 // storage and, in the Android portal, what its native code holds, then loads afresh as a new device. A wipe is marked in that storage before it deletes anything. Every other
 // tab hears the mark and, by the mark as it reads it then, wipes too or loads afresh, so no tab writes the revoked
 // device's acts back; a page that loads with the mark finishes the wipe, so a reload mid-wipe leaves no new key beside
 // the old device's storage.
 
 import { DB_NAME, DECISIONS_DB } from "../stores/objects"
+import inboxstore from "../stores/inboxstore"
 import signer from "../stores/signer"
 import kv from "./kv"
 import portal from "./portal"
@@ -43,9 +44,9 @@ export namespace wipe {
   }
 
   // The databases this build opens, whatever `indexedDB.databases()` can list: the replica, what a person
-  // decided and the box has not taken, the rendered text, the key.
+  // decided and the box has not taken, the Inbox, the rendered text, the key.
   // Read when asked, since the rendered store reaches this module through the wire.
-  export const known = (): readonly string[] => [DB_NAME, DECISIONS_DB, rendered.DB, signer.DB]
+  export const known = (): readonly string[] => [DB_NAME, DECISIONS_DB, inboxstore.DB, rendered.DB, signer.DB]
 
   // Sealed first: a write still in flight would otherwise open a database again after it was deleted. The storage is
   // cleared and marked before the first wait, and cleared again after the last: a page that writes to it while the

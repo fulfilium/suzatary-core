@@ -60,7 +60,7 @@ const linesSince = await frontier("/api/stores/lines/skeleton")
 const results: Timed[] = [
   // What every page pull costs with nothing new: the floor under each "then the page pulls" below.
   await timed("pull: lines skeleton, nothing new", async () => (await fetch(`${BASE}/api/stores/lines/skeleton?since=${linesSince}`)).status),
-  await timed("pull: inbox objects, whole", async () => (await fetch(`${BASE}/api/stores/inbox/objects`)).status),
+  await timed("the Inbox, as a new device is given it", async () => (await fetch(`${BASE}/api/stores/inbox/letters`)).status),
   await timed("ask to trust a new key (/api/devices/ask)", async () => {
     const asker = await device()
     return (await post(asker, "/api/devices/ask", { key: asker.public })).status

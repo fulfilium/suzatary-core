@@ -1,7 +1,7 @@
 {
  "answer": {
   "answer": {
-   "body": {},
+   "body": 1790000000000,
    "type": "Done"
   },
   "ask": "answered:3",
@@ -139,7 +139,7 @@
   },
   {
    "answer": {
-    "body": {},
+    "body": 1790000000000,
     "type": "Done"
    },
    "ask": "answered:0",
@@ -383,14 +383,8 @@
           "uncertain": "It may have gone through; it is never done again."
          },
          "coding": null,
-         "decided": {
-          "kind": "undecided"
-         },
          "index": 0,
          "outcome": "first allow https://cal.example.test: the link is served from there, which the ics plugin may not reach yet, so nothing was stored",
-         "over": [
-          "o0"
-         ],
          "proposal": "p0",
          "revises": null,
          "sources": [
@@ -446,15 +440,9 @@
           "uncertain": "It may have gone through; it is never done again."
          },
          "coding": null,
-         "decided": {
-          "kind": "undecided"
-         },
          "index": 1,
          "outcome": "",
-         "over": [
-          "o0"
-         ],
-         "proposal": "p0",
+         "proposal": "p1",
          "revises": null,
          "sources": [
           "proposal:setup/1"
@@ -526,15 +514,9 @@
           "uncertain": "It may have gone through; it is never done again."
          },
          "coding": null,
-         "decided": {
-          "kind": "undecided"
-         },
          "index": 2,
          "outcome": "",
-         "over": [
-          "o0"
-         ],
-         "proposal": "p0",
+         "proposal": "p2",
          "revises": null,
          "sources": [
           "proposal:setup/2"
@@ -599,14 +581,8 @@
           "uncertain": "It may have gone through; it is never done again."
          },
          "coding": null,
-         "decided": {
-          "kind": "undecided"
-         },
          "index": 3,
          "outcome": "",
-         "over": [
-          "o0"
-         ],
          "proposal": "p3",
          "revises": null,
          "sources": [

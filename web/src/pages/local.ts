@@ -2,7 +2,7 @@
 
 import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
 import type { At, Whose } from "../wire/generated/viewtree"
-import type { DrawnPayload, FoldPayload } from "../wire/generated/wire"
+import type { FoldPayload } from "../wire/generated/wire"
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
@@ -16,11 +16,11 @@ import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
+import inboxpage from "../stores/inboxpage"
 import readings from "../stores/readings"
 import facts from "../shell/facts"
 import data from "../algebra/data"
 import last from "../algebra/last"
-import once from "../algebra/once"
 import reading from "../algebra/reading"
 import source from "../algebra/source"
 import dressed from "../chat/dressed"
@@ -149,17 +149,18 @@ export namespace local {
 
   type Cards = Extract<Local, { type: "Cards" }>
   const cardsKey = (c: Cards): string => JSON.stringify([c.conversation, c.indices])
-  // The box's drawing of the cards, kept until the box moves (this hearer is its first): a move of this tab's
-  // stores alone redraws their taps and asks the box nothing, so a tap kept here shows while the box is out of reach.
-  const drawnByBox = once.each<DrawnPayload>()
-  storesync.watchDrawn(drawnByBox.forget)
-  // Each tap as this tab holds it: the box knows only the taps it holds.
-  const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
-    const drawn = await drawnByBox.get(cardsKey(c), () => drawnProposals(c.conversation, c.indices))
+  // The box's drawing of the cards, asked again when the box moves. What this device answered is the page's own to say.
+  const cards = asked.family(cardsKey, async (c: Cards): Promise<Answer<"Cards">> => {
+    const drawn = await drawnProposals(c.conversation, c.indices)
     for (const { row } of drawn.proposals) acts.drawn(c.conversation, row)
-    const taps = await storesync.taps(drawn.proposals, laneOf(c))
-    return { v: text.object({ title: text.printed(drawn.title), proposals: taps.v }), at: taps.at }
+    return drawn
   })
+
+  // What a page opens its part of the Inbox with, again once the person it writes as is known.
+  const inbox = reading.againOn(
+    asked.question(() => inboxpage.flags(app.actor(app.now()))),
+    heard => app.hear(app.actor, heard),
+  )
 
   // What the box says a message or a card reads as: a mail's or thread's subject, a card's title; `null` where it no longer holds one.
   // Every mail and thread asked in one turn is one ask of the box, by the reference text each page names it with.
@@ -323,12 +324,8 @@ export namespace local {
         const unhear = [storesync.watchConversation(l.id, heard), storesync.watchBox(heard)]
         return () => unhear.forEach(u => u())
       }),
-    // Asked again when the box moves, and when this tab's stores move: a tap kept here moves the card.
-    Cards: l =>
-      reading.againOn(cards(l), heard => {
-        const unhear = [storesync.watch(heard), storesync.watchDrawn(heard)]
-        return () => unhear.forEach(u => u())
-      }),
+    Cards: l => printed(reading.againOn(cards(l), storesync.watchDrawn)),
+    Inbox: () => unstated(reading.map(inbox, text.said)),
     Asks: () => asking,
     Draft: l => printed(draftOf(l.id)),
     Uploads: () => printed(filesHeld),
@@ -370,6 +367,7 @@ export namespace local {
     Stream: "Outside",
     Window: "Outside",
     Cards: "Outside",
+    Inbox: "Outside",
     Asks: "Outside",
     Draft: "Outside",
     Uploads: "Outside",

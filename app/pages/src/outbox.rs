@@ -156,14 +156,15 @@ impl Held {
         }
     }
 
-    /// The device alone holds it, so the person may let it go. A refused change to a todo goes with its copy.
+    /// The device alone holds it, so the person may let it go. A refused change to a todo goes with its copy, and a
+    /// refused tap stands on its card until the person taps there again.
     fn lets_go(&self) -> bool {
         match &self.standing {
             Standing::Kept {}
             | Standing::AwaitingCopy {}
             | Standing::Unmade {}
             | Standing::Unwritable { .. } => true,
-            Standing::Refused { .. } => self.marked(),
+            Standing::Refused { .. } => self.marked() && self.store != Store::Inbox,
             Standing::Sending | Standing::AwaitingTrust => false,
         }
     }

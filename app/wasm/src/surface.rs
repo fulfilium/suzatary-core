@@ -8,8 +8,8 @@ use suzatary_store::replica::{journal, objects};
 use ts_rs::TypeVisitor;
 
 use crate::{
-    bars, chain, chains, decision, fetches, left_out, memo, object_rows, pulls, relist, seal,
-    secretary, seek, telling,
+    bars, chain, chains, decision, fetches, inbox_thread, left_out, memo, object_rows, pulls,
+    relist, seal, secretary, seek, telling,
 };
 
 /// What the core says to the tab as JSON, each with a decoder.
@@ -21,6 +21,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<chain::UnsentWrites>();
     visit.visit::<chains::ChainHeld>();
     visit.visit::<decision::Worded>();
+    visit.visit::<inbox_thread::OwnTap>();
     visit.visit::<left_out::Printed>();
     visit.visit::<left_out::Tips>();
     visit.visit::<memo::Do>();

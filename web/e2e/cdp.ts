@@ -271,7 +271,13 @@ export interface WaitOptions {
  * the box answers a request it decided no to, a 403 with its sentence; `unprocessable` answers a 422 with `refusal` and
  * counts each request it answered; `refuseObjects` takes a post and answers its receipt with every object in it refused for good, in `refusal`.
  */
-type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "unprocessable";
+type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "awaitTrust" | "unprocessable";
+
+/** What a page posts of a shared store. */
+type Letter = Record<string, unknown> & { readonly letter: string };
+
+/** Why the box is not shown a letter's writes, as its answer says it. */
+type Withheld = { readonly type: "Refused"; readonly names: readonly string[] } | { readonly type: "AwaitsTrust" };
 type Stage = "Request" | "Response";
 
 /** A response's body as `captureNetwork` read it at its headers, or why it could not be read. */
@@ -311,6 +317,26 @@ export type Wired = {
 const printsIn = (body: unknown): string[] =>
   typeof body === "string" ? (/^(?!Signed\()[A-Z][A-Za-z]*\(/.test(body) ? [body] : []) : Array.isArray(body) ? body.flatMap(printsIn) : typeof body === "object" && body !== null ? Object.values(body).flatMap(printsIn) : [];
 
+const inBase64 = (text: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+
+/** The text of a `Fetch.getResponseBody`'s answer. */
+const bodyOf = (answer: Record<string, unknown>): string => {
+  const body = String(answer["body"] ?? "");
+  return answer["base64Encoded"] === true ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0))) : body;
+};
+
+/** The things a letter of the shared state brings, as Python spells its strings: its last field, a tuple of prints. */
+const LETTER_PRINTS = /, prints=\(.*\)\)$/su;
+const STRING = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/gsu;
+const ESCAPED: Readonly<Record<string, string>> = { n: "\n", r: "\r", t: "\t" };
+const thingsIn = (letter: string): string[] =>
+  [...(LETTER_PRINTS.exec(letter)?.[0] ?? "").matchAll(STRING)].map(([quoted]) =>
+    quoted.slice(1, -1).replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4})|U([0-9a-f]{8})|(.))/gsu, (_, x?: string, u?: string, wide?: string, one?: string) => {
+      const point = x ?? u ?? wide;
+      return point === undefined ? (ESCAPED[one ?? ""] ?? one ?? "") : String.fromCodePoint(parseInt(point, 16));
+    }),
+  );
+
 export class Page {
   /** What to do with an intercepted request; null when nothing is. */
   private answer: Verdict | null = null;
@@ -335,7 +361,8 @@ export class Page {
 
   /** The sentence `refuse` answers with. */
   private refusal = "";
-  private refusalKind: "final" | "trust" = "final";
+  /** The writes held back from each letter whose answer is still to come, by the request's network id. */
+  private readonly refusing = new Map<string, Withheld>();
 
   /** The URLs `unprocessable` answered, in the order they came. */
   private unprocessed: string[] = [];
@@ -767,10 +794,7 @@ export class Page {
           : streamed
             ? { type: "Unread", why: "a stream, which never ends whole" }
             : await this.command("Fetch.getResponseBody", { requestId: id }).then(
-              (r): Answer => {
-                const body = String(r["body"] ?? "");
-                return { type: "Read", body: r["base64Encoded"] === true ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0))) : body };
-              },
+              (r): Answer => ({ type: "Read", body: bodyOf(r) }),
               (e: unknown): Answer => ({ type: "Unread", why: String(e) }),
             );
     const networkId = String(params["networkId"] ?? id);
@@ -782,6 +806,13 @@ export class Page {
 
 /** What `intercept`'s verdict does with a paused request it names; anything else goes on. */
   private decide(id: string, params: Record<string, unknown>, stage: Stage, url: string): void {
+    const network = String(params["networkId"] ?? id);
+    const withheld = stage === "Response" ? this.refusing.get(network) : undefined;
+    if (withheld !== undefined) {
+      this.refusing.delete(network);
+      void this.withheldFrom(id, withheld);
+      return;
+    }
     const ours = this.paused !== null && this.paused.stage === stage && this.paused.fragments.some((f) => url.includes(f));
     const verdict = ours ? (this.answer ?? "continue") : "continue";
     if (verdict === "hold") {
@@ -807,6 +838,10 @@ export class Page {
       void this.refuseObjectsOf(id, params);
       return;
     }
+    if (verdict === "awaitTrust" && posted) {
+      void this.posted(id, params).then((body) => this.withhold(id, params, JSON.parse(body) as Letter, { type: "AwaitsTrust" }));
+      return;
+    }
     if (verdict === "unprocessable") this.unprocessed.push(url);
     if (verdict === "fail") this.failedAt.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
@@ -825,31 +860,57 @@ export class Page {
     });
   }
 
-  /** Answer a post with a receipt that refuses for good every object in its body, in `refusal`. */
-  private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
-    const sent = params["request"] as { postData?: string; hasPostData?: boolean } | undefined;
-    const asked: Record<string, unknown> =
-      (sent?.postData ?? "") !== ""
-        ? { postData: sent?.postData }
-        : await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({}));
-    const body = typeof asked["postData"] === "string" ? asked["postData"] : "[]";
-    const receipt = {
-      heads: [],
-      adopted: [],
-      already: [],
-      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: sha256(print), reason: this.refusal, kind: this.refusalKind })),
-      since: "Known",
-      frontier: { digest: "9".repeat(64), count: 1 },
-      epoch: 1,
-    };
+  /** A paused post's body. */
+  private async posted(id: string, params: Record<string, unknown>): Promise<string> {
+    const sent = params["request"] as { postData?: string } | undefined;
+    if ((sent?.postData ?? "") !== "") return sent?.postData ?? "";
+    const asked = await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({ postData: "[]" }));
+    return String(asked["postData"] ?? "[]");
+  }
+
+  private async answerJson(id: string, said: unknown, status = 200): Promise<void> {
     await this.command("Fetch.fulfillRequest", {
       requestId: id,
-      responseCode: 200,
+      responseCode: status,
       responseHeaders: [{ name: "content-type", value: "application/json" }],
-      body: btoa(JSON.stringify(receipt)),
+      body: inBase64(JSON.stringify(said)),
     }).catch(() => {
       // A request whose page navigated away is no longer ours to answer.
     });
+  }
+
+  /** Answer a post as the box answers one whose every write it refuses for good, in `refusal`. */
+  private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
+    const body = JSON.parse(await this.posted(id, params)) as unknown;
+    if (typeof body === "object" && body !== null && "letter" in body && typeof body.letter === "string") {
+      await this.withhold(id, params, { ...body, letter: body.letter }, { type: "Refused", names: printsIn(thingsIn(body.letter)).map(sha256) });
+      return;
+    }
+    await this.answerJson(id, {
+      heads: [],
+      adopted: [],
+      already: [],
+      refused: printsIn(body).map((print) => ({ hash: sha256(print), reason: this.refusal, kind: "final" })),
+      since: "Known",
+      frontier: { digest: "9".repeat(64), count: 1 },
+      epoch: 1,
+    });
+  }
+
+  /** Let a letter reach the box without its writes; `withheldFrom` makes the box's answer to it say `why`. */
+  private async withhold(id: string, params: Record<string, unknown>, body: Letter, why: Withheld): Promise<void> {
+    this.refusing.set(String(params["networkId"] ?? id), why);
+    const letter = body.letter.replace(LETTER_PRINTS, ", prints=())");
+    await this.command("Fetch.continueRequest", { requestId: id, interceptResponse: true, postData: inBase64(JSON.stringify({ ...body, letter })) }).catch(() => {});
+  }
+
+  /** The box's answer to a letter `withhold` sent on: with a refusal of each write, or its 202 where they wait for trust. */
+  private async withheldFrom(id: string, why: Withheld): Promise<void> {
+    const answer = await this.command("Fetch.getResponseBody", { requestId: id }).catch(() => null);
+    if (answer === null) return;
+    const said = JSON.parse(bodyOf(answer)) as { refused: Record<string, string> };
+    if (why.type === "AwaitsTrust") return this.answerJson(id, said, 202);
+    await this.answerJson(id, { ...said, refused: { ...said.refused, ...Object.fromEntries(why.names.map((name) => [name, this.refusal])) } });
   }
 
   /**
@@ -880,13 +941,17 @@ export class Page {
 
   /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`: one
    * that `holdRequests` holds already among them. */
-  async refuseObjects(fragments: readonly string[], said: string, kind: "final" | "trust" = "final"): Promise<void> {
+  async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
     this.refusal = said;
-    this.refusalKind = kind;
     await this.intercept(fragments, "refuseObjects");
     const waiting = this.held;
     this.held = [];
     for (const { answer } of waiting) answer();
+  }
+
+  /** Answer every letter whose URL contains one of these as the box answers a device it does not trust yet. */
+  async awaitTrust(fragments: readonly string[]): Promise<void> {
+    await this.intercept(fragments, "awaitTrust");
   }
 
   /** Answer every request whose URL contains one of these with a 422 and `said`, as the box refuses a block it cannot draw. */
@@ -953,10 +1018,11 @@ export class Page {
   }
 
   /**
-   * Record every request and response body matching one of `fragments`, each answer's body read over `Fetch` paused at
-   * its headers, since `Network.getResponseBody` loses the body of a response that ends as `net::ERR_ABORTED`, and an
-   * answer read as nothing would pass a scene that asserts no answer carried a secret. A body that cannot be read fails
-   * the capture by its URL; `stop` waits for every other request to end and returns them.
+   * Record every request and response body of the page and its workers matching one of `fragments`, each
+   * answer's body read over `Fetch` paused at its headers, since `Network.getResponseBody` loses the body of a response
+   * that ends as `net::ERR_ABORTED`, and an answer read as nothing would pass a scene that asserts no answer carried a
+   * secret. A body that cannot be read fails the capture by its URL; `stop` waits for every other request to end and
+   * returns them.
    */
   async captureNetwork(
     fragments: readonly string[],
@@ -978,7 +1044,7 @@ export class Page {
         | { url?: string; postData?: string; hasPostData?: boolean }
         | undefined;
       const url = request?.url ?? "";
-      if (!running || session !== this.session || typeof requestId !== "string" || !matches(url)) return;
+      if (!running || session === undefined || !this.fetches(session) || typeof requestId !== "string" || !matches(url)) return;
       // A redirect's next hop comes under the same id, and the request still ends once.
       const held = byId.get(requestId);
       if (held !== undefined) {
@@ -992,7 +1058,8 @@ export class Page {
       byId.set(requestId, { url, requestId, requestBody: request?.postData ?? "", finished, resolve });
       // A body over CDP's inline threshold arrives as `hasPostData` with no `postData`.
       if (request?.hasPostData === true && (request.postData ?? "") === "") {
-        void this.command("Network.getRequestPostData", { requestId })
+        void this.connection
+          .send("Network.getRequestPostData", { requestId }, session)
           .then((result) => {
             const entry = byId.get(requestId);
             if (entry !== undefined) entry.requestBody = String(result["postData"] ?? "");
@@ -1002,14 +1069,15 @@ export class Page {
           });
       }
     };
-    const onFinished = (params: Record<string, unknown>, session?: string): void => {
+    const onFinished = (params: Record<string, unknown>): void => {
       const requestId = params["requestId"];
-      if (session !== this.session || typeof requestId !== "string") return;
+      if (typeof requestId !== "string") return;
       byId.get(requestId)?.resolve();
     };
     this.connection.on("Network.requestWillBeSent", onRequest);
     this.connection.on("Network.loadingFinished", onFinished);
     this.connection.on("Network.loadingFailed", onFinished);
+    await this.workersToo();
     await this.command("Network.enable", {});
     this.captures.push(capture);
     await this.fetchWhat();
@@ -1122,6 +1190,11 @@ export class Page {
       this.workerScripts.delete(source);
       if (this.workerScripts.size === 0) await this.command("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     };
+  }
+
+  /** Whether `session` is the page or one of its workers. */
+  private fetches(session: string): boolean {
+    return session === this.session || this.workers.has(session);
   }
 
   private async workersToo(): Promise<void> {

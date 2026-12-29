@@ -5,7 +5,8 @@
  * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or
  * with `inbox`, the Inbox is drawn, its first card and its last dated beside it) and until no read of the box's API
  * is left open. Each pass then opens the page again, on the store the first opening kept, and times that draw and
- * first card too. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
+ * first card and its requests too; for the Inbox it then answers one card at the box's terminal while the page is open,
+ * and records what that one change costs on the wire. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
  * each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU,
  * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
@@ -20,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import type { Conditions, Page, Wired } from "./cdp"
-import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, suite, trustThisDevice, FORGET_COPY } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, atTheTerminal, suite, trustThisDevice, FORGET_DEVICE } from "./harness"
 import { BULK } from "./longtasks"
 
 const LINES_BASE = process.env["E2E_BASE_LINES"] ?? ""
@@ -171,7 +172,7 @@ const DRAWN_AT = `(() => {
 // The device's store deleted, from a file of the origin so no page of the app holds it open.
 const forget = async (): Promise<void> => {
   await app.page.navigate(`${LINES_BASE}/manifest.webmanifest`)
-  await app.page.evaluate(FORGET_COPY)
+  await app.page.evaluate(FORGET_DEVICE)
 }
 
 const QUIET_MS = 5000
@@ -193,6 +194,9 @@ type Pass = {
   readonly cardMs: number | null
   // The same two for the page opened again on what the first opening kept.
   readonly again: { readonly drawnMs: number; readonly cardMs: number | null }
+  readonly againRoutes: Record<string, Route>
+  // What went over the wire when one card was answered elsewhere while the Inbox was open.
+  readonly oneCard: Record<string, Route> | null
   // The requests for drawn cards each opening sent.
   readonly cardRequests: { readonly first: number; readonly again: number }
   readonly cards: { readonly count: number; readonly at: number } | null
@@ -250,7 +254,10 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     await app.page.waitFor(`window.__drawnAt !== undefined`, { timeout: STEP_MS })
     await ended()
     const again = await app.page.evaluate<Pass["again"]>(`({ drawnMs: Math.round(window.__drawnAt), cardMs: window.__cardAt === undefined ? null : Math.round(window.__cardAt) })`)
-    const cardRequests = { first: drawnRequests(wired), again: drawnRequests(stopAgain()) }
+    const wiredAgain = stopAgain()
+    const cardRequests = { first: drawnRequests(wired), again: drawnRequests(wiredAgain) }
+    const againRoutes = routes(wiredAgain, (await app.page.evaluate<number>(`performance.timeOrigin`)) + again.drawnMs)
+    const oneCard = PAGE === "inbox" ? await answeredElsewhere(ended) : null
     await app.page.network(null)
     const nodes = await app.page.evaluate<Node[]>(SKELETON)
     const of = new Set(drawn)
@@ -264,6 +271,8 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
       drawnMs: Math.round(drawnAt - origin),
       cardMs,
       again,
+      againRoutes,
+      oneCard,
       cardRequests,
       cards,
       endedMs: Math.round(endedAt - origin),
@@ -292,6 +301,22 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
   }
 }
 
+// The first card dismissed at the box's terminal; its wire is counted until the card is gone and no read is out.
+const answeredElsewhere = async (ended: () => Promise<void>): Promise<Record<string, Route>> => {
+  const card = await app.page.evaluate<{ conversation: string; proposal: string }>(`({ ...document.querySelector(".proposal[data-conversation]").dataset })`)
+  const stop = await app.page.wire()
+  atTheTerminal(["secretary", "dismiss", card.conversation, card.proposal, "--reason", "measured"], LINES_INSTANCE)
+  await app.page.waitFor(`document.querySelector('.proposal[data-conversation="${card.conversation}"][data-proposal="${card.proposal}"]') === null`, { timeout: STEP_MS })
+  await ended()
+  return routes(stop(), Date.now())
+}
+
+const brief = (by: Record<string, Route>): string =>
+  Object.entries(by)
+    .filter(([name]) => name !== "shell")
+    .map(([name, r]) => `${name} ${r.requests} requests ${r.bytes} bytes (${r.decoded} decoded)`)
+    .join("; ")
+
 const table = (p: Pass): string => {
   const kb = (b: number): string => `${Math.round(b / 1000)} KB`
   const rows = Object.entries(p.routes)
@@ -313,6 +338,8 @@ const table = (p: Pass): string => {
     `protocols: ${p.protocols.join(", ")}`,
     `the page's readings until the cold load ended: ${Object.entries(p.asks).map(([k, n]) => `${k} ${n}`).join(", ")}`,
     `opened again: drawn ${p.again.drawnMs} ms, first card ${p.again.cardMs ?? "never"} ms`,
+    `opened again, the wire: ${brief(p.againRoutes)}`,
+    ...(p.oneCard === null ? [] : [`one card answered elsewhere, the wire: ${brief(p.oneCard)}`]),
     `requests for drawn cards: ${p.cardRequests.first} at the first opening, ${p.cardRequests.again} at the second`,
     ...p.box,
     `worker: decode ${w("http:decode")}; the core's piece ${w("lines:piece")}; the piece's frame kept ${w("lines:kept")}; content verified ${w("content:admit")}; content kept and held ${w("content:kept")}`,

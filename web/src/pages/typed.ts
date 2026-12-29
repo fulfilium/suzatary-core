@@ -4,9 +4,9 @@
 import type { Secret } from "../wire/generated/pages"
 
 export namespace typed {
-  // `sent` is the value an act carries, `undefined` where it carries none; null is a kept value that is gone.
+  // `sent` is the value typed; null is a field or a kept value that is gone.
   export type T = {
-    readonly sent: (s: Secret, field: (name: string) => string) => { readonly value: string | undefined } | null
+    readonly sent: (s: Secret, field: (name: string) => string | null) => { readonly value: string } | null
     readonly forget: (kept: string) => void
     readonly clear: () => void
   }
@@ -15,10 +15,9 @@ export namespace typed {
     const held = new Map<string, string>()
     const sent: T["sent"] = (s, field) => {
       switch (s.type) {
-        case "None":
-          return { value: undefined }
         case "Field": {
           const value = field(s.field)
+          if (value === null) return null
           if (s.keep !== null) held.set(s.keep, value)
           return { value }
         }

@@ -8,7 +8,6 @@ use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_signatures::chain_set::ChainSet;
 
 use crate::secretary::answers::{AnswerError, Answers};
-use crate::secretary::decided;
 use crate::wire::topics as wire;
 use suzatary_base::answer::Renderable;
 use suzatary_base::capability::Datetime;
@@ -1260,10 +1259,10 @@ pub fn proposal(
     };
     wire::ProposalRow {
         index,
-        proposal: standing.object.id.as_str().to_owned(),
+        proposal: standing.object.id.clone(),
         over: standing
             .object
-            .heads
+            .said
             .iter()
             .map(ToString::to_string)
             .collect(),
@@ -1273,7 +1272,6 @@ pub fn proposal(
         sources: standing.object.asked.reasons.sources().to_vec(),
         at: stamp(standing.asking.at),
         state,
-        decided: decided::drawn(&standing.object),
         outcome,
         tries: u32::try_from(standing.object.tries()).unwrap_or(u32::MAX),
         turn: standing.asking.after_turn,
@@ -1284,6 +1282,12 @@ pub fn proposal(
             carried: revised.carried,
         }),
     }
+}
+
+/// The title of the card that shows `proposal`.
+#[must_use]
+pub fn title(proposal: &Proposal) -> String {
+    card::of(&proposed(proposal, &Undrawn, None, None)).title
 }
 
 /// A proposal as its card shows it; `running` names the card while its flow runs.
@@ -1417,7 +1421,6 @@ mod tests {
             Status::BadRequest,
             Status::Forbidden,
             Status::NotFound,
-            Status::MethodNotAllowed,
             Status::Conflict,
             Status::UnprocessableEntity,
             Status::TooLarge,

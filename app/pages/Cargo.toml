@@ -32,6 +32,7 @@ suzatary-lines.workspace = true
 suzatary-topics.workspace = true
 suzatary-cards.workspace = true
 suzatary-inbox.workspace = true
+suzatary-taps.workspace = true
 suzatary-api.workspace = true
 qrcode.workspace = true
 prodrome_data.workspace = true
@@ -42,6 +43,7 @@ viewtree = { workspace = true, features = ["host"] }
 tiles.workspace = true
 tileshost.workspace = true
 prosopon.workspace = true
+prosopon-store.workspace = true
 sourcefield.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -55,6 +57,7 @@ wasm-bindgen = "=0.2.127"
 [dev-dependencies]
 proptest.workspace = true
 suzatary-base = { workspace = true, features = ["arbitrary"] }
+suzatary-taps = { workspace = true, features = ["nothing"] }
 # A loop as the Prodrome prints it, for the laws of a todo on one.
 prodrome_reading.workspace = true
 prodrome_term.workspace = true

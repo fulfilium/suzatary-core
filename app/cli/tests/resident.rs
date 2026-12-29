@@ -219,7 +219,7 @@ fn round(base: &str, key: &prodrome_dag::sign::Secret, round: usize) {
         get(base, path);
     }
     let lines = pulled(base, "/api/stores/lines/skeleton");
-    pulled(base, "/api/stores/inbox/skeleton");
+    get(base, "/api/stores/inbox/letters");
     for store in ["topics", "topic-aliases"] {
         pulled(base, &format!("/api/stores/{store}/objects"));
     }

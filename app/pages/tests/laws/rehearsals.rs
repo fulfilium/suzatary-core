@@ -1,5 +1,6 @@
 use crate::common::*;
 use prosopon::UNREAD;
+use suzatary_pages::shared::Sharing;
 use viewtree::host::{Host, Hosted};
 
 fn deliver<P: Hosted>(host: &mut Host<P>, input: &Value) -> Vec<u8> {
@@ -51,12 +52,12 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "the todo list's"
     );
     assert_eq!(
-        unread::<conversation::Conversation>(),
+        unread::<Sharing<conversation::Conversation>>(),
         Vec::<String>::new(),
         "a conversation's"
     );
     assert_eq!(
-        unread::<inbox::Inbox>(),
+        unread::<Sharing<inbox::Inbox>>(),
         Vec::<String>::new(),
         "the Inbox's"
     );
@@ -71,7 +72,7 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "the strip's"
     );
     assert_eq!(
-        unread::<settings::Settings>(),
+        unread::<Sharing<settings::Settings>>(),
         Vec::<String>::new(),
         "Settings'"
     );

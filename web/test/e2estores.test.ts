@@ -10,6 +10,8 @@ import { readFileSync, readdirSync } from "node:fs"
 import { REPLICA } from "../src/stores/objects"
 import decisions from "../src/stores/decisions"
 import signer from "../src/stores/signer"
+import inboxstore from "../src/stores/inboxstore"
+import device from "../src/prosopon/device"
 
 // The stores the app's database creates from nothing, as its own upgrade creates them.
 const created = (): Set<string> => {
@@ -23,6 +25,17 @@ const created = (): Set<string> => {
   return stores
 }
 
+// The stores that the library creates in the database of what this device keeps.
+const kept = (): Set<string> => {
+  const stores = new Set<string>()
+  const result = { createObjectStore: (n: string) => (stores.add(n), { put: () => {}, transaction: {} }) }
+  const request = { result, onupgradeneeded: () => {} }
+  Object.assign(globalThis, { isSecureContext: true, indexedDB: { open: () => request } })
+  void device.open(inboxstore.KEPT)
+  request.onupgradeneeded()
+  return stores
+}
+
 const DIR = "web/e2e"
 const OLDER = /indexedDB\.open\("suzatary",/
 // `transaction("a"`, `transaction(["a", "b"]` and `objectStore("a")`: each quoted name inside.
@@ -31,7 +44,7 @@ const namesIn = (source: string): string[] => [...source.matchAll(NAMING)].flatM
 const MODES = new Set(["readonly", "readwrite"])
 
 test("law: every IndexedDB store a browser scene names is one the app's databases hold", () => {
-  const held = new Set([...created(), signer.STORE, decisions.STORE])
+  const held = new Set([...created(), ...kept(), signer.STORE, decisions.STORE])
   const scenes = readdirSync(DIR).filter(f => f.endsWith(".ts"))
   const read = scenes.map(f => [f, readFileSync(`${DIR}/${f}`, "utf8")] as const).filter(([, s]) => !OLDER.test(s))
   const named = read.flatMap(([f, s]) => namesIn(s).filter(n => !MODES.has(n)).map(n => `${f}: ${n}`))

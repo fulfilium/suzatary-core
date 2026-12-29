@@ -14,22 +14,19 @@ import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { BLOCKS } from "../src/stores/objects"
-import type { Named } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import rendered from "../src/app/rendered"
 import http from "../src/wire/http"
-import type { ContentPayload, InboxSkeleton, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import { BOX_INBOX_NODES, headsOf as objectHeads, held as prodromes } from "./held"
+import type { ContentPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import { headsOf as objectHeads, held as prodromes, inboxAnswered, openInbox } from "./held"
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
-  inbox: Shipped[]
   conversations: Shipped[]
   skeleton: SkeletonPayload
   stale: Record<string, string>
   erased: Record<string, string[]>
 }
-const inbox: Named[] = box.inbox.map(o => ({ held: "literal" as const, hash: o.hash, literal: o.text }))
 const literals = new Map(box.conversations.map(o => [o.hash, o.text]))
 const erasure = box.conversations.find(o => o.text.includes("event=Erased("))!
 const conversation = /conversation='([^']+)'/.exec(erasure.text)![1]!
@@ -92,17 +89,8 @@ Object.assign(globalThis, {
       const next = queued.shift() ?? (erased ? box.skeleton : before)
       return next === "Down" ? new Response("", { status: 503 }) : json(next)
     }
-    if (url.pathname === "/api/stores/inbox/skeleton") {
-      const since = url.searchParams.get("since") ?? ""
-      const frontier = { digest: "9".repeat(64), count: BOX_INBOX_NODES.length }
-      const parents = new Set(BOX_INBOX_NODES.flatMap(n => n.parents))
-      const nodes = since === frontier.digest ? [] : [...BOX_INBOX_NODES]
-      return json({ heads: { are: "these", heads: BOX_INBOX_NODES.map(n => n.hash).filter(h => !parents.has(h)) }, geneses: prodromes(inbox), epoch: 1, nodes, since: "Known", frontier, rest: 0, size: 0, weight: 0 } satisfies InboxSkeleton)
-    }
-    if (url.pathname === "/api/stores/inbox/content") {
-      const hashes = (url.searchParams.get("hashes") ?? "").split(",")
-      return json({ objects: hashes.flatMap(hash => inbox.filter(o => o.hash === hash).map(o => ({ held: "literal" as const, hash, literal: o.literal }))) } satisfies ContentPayload)
-    }
+    const inbox = inboxAnswered(url.pathname)
+    if (inbox !== null) return inbox
     const store = /^\/api\/stores\/(topics|topic-aliases|asks)\/objects$/.exec(url.pathname)?.[1]
     if (store !== undefined) return json(objectsOf([], url.searchParams.get("since") ?? ""))
     if (url.pathname === "/api/stores/lines/content") {
@@ -119,7 +107,7 @@ const made: { readonly ask: <K extends questions.Kind>(q: questions.Of<K>) => Pr
 // A worker over the device, every message it sends kept printed, and the page's blocks over it.
 const worker = () => {
   const posted: string[] = []
-  const serve = questions.serve(core, said => void posted.push(JSON.stringify(said)))
+  const serve = openInbox(questions.serve(core, said => void posted.push(JSON.stringify(said))))
   const ask = async <K extends questions.Kind>(q: questions.Of<K>): Promise<questions.Answer<K>> => {
     const a = (await serve(q, () => Promise.resolve())) as questions.Answer<K>
     posted.push(JSON.stringify(a, (_, v: unknown) => (v instanceof Set ? [...v] : v)))
@@ -167,6 +155,11 @@ test("law: once the box erases words, no row, message or page holds them or thei
     ...posted.filter(holds).map(m => `message ${m.slice(0, 60)}`),
     ...http.keptTexts().filter(holds).map(t => `kept answer ${t.slice(0, 60)}`),
   ]
+  // The rows an erasure empties go in a transaction after the pull that heard of it, so what is left is read until none is.
+  const gone = async (posted: () => readonly string[], what: string): Promise<void> => {
+    for (let n = 0; n < 200 && holders(posted()).length > 0; n += 1) await new Promise(next => setTimeout(next, 5))
+    assert.deepEqual(holders(posted()), [], what)
+  }
 
   // The erasure comes in the first piece of the next pull, and the rest after it; the landing's write fails, so its
   // pieces stay on the device.
@@ -176,7 +169,7 @@ test("law: once the box erases words, no row, message or page holds them or thei
   device.failing = k => k === "head"
   await first.ask({ type: "Pull" })
   device.failing = () => false
-  assert.deepEqual(holders(first.posted.slice(from)), [], "a landing that failed leaves nothing holding them")
+  await gone(() => first.posted.slice(from), "a landing that failed leaves nothing holding them")
   await read(first)
   // A join the page sent before it heard of the erasure reaches the worker after it, and one the page asks after, each
   // as the box answered it: a copy of the erased slot.
@@ -186,7 +179,7 @@ test("law: once the box erases words, no row, message or page holds them or thei
   // Another tab's worker, which heard of no erasure, joins its page's copy of the blocks.
   const other = worker()
   await other.ask({ type: "KeepBlocks", copies })
-  assert.deepEqual(holders(first.posted.slice(from)), [], "nothing holds the erased words or their key")
+  await gone(() => first.posted.slice(from), "nothing holds the erased words or their key")
   assert.deepEqual(await first.page.get(FED), FED.map(() => null), "the page holds none of the blocks")
 
   // A worker made again over the same device restores the lines' row and the blocks from its rows, and pulls. (The
@@ -194,6 +187,6 @@ test("law: once the box erases words, no row, message or page holds them or thei
   // reads.)
   const reloaded = worker()
   await read(reloaded)
-  assert.deepEqual(holders(reloaded.posted), [], "a reload brings none back")
+  await gone(() => reloaded.posted, "a reload brings none back")
   assert.deepEqual(await reloaded.page.get(FED), FED.map(() => null))
 })

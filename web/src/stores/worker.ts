@@ -11,7 +11,7 @@ import * as box from "../wire/box"
 import lo from "../algebra/lo"
 
 // The DOM's types name `self` a window; a dedicated worker's scope answers on the same port it listens on.
-const scope: questions.Port<questions.Asked, questions.Out> = self
+const scope: questions.Port<questions.In, questions.Out> = self
 const say = (said: questions.Said): void => scope.postMessage({ said })
 
 // The worker's reads are signed with the key the page minted, read afresh and never minted here; what the box answers a

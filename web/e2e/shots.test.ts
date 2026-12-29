@@ -45,7 +45,7 @@ let releaseOffline: () => Promise<void> = async () => {};
  * hidden; the next page reads the store from the box again. `content` also empties the fetched literals. The box never
  * held what a shot left unsent or refused, so the next shot starts from the box's own state.
  */
-async function dropReplica(page: Page, store: "inbox" | "lines" | "chain/life", content: boolean): Promise<void> {
+async function dropReplica(page: Page, store: "lines" | "chain/life", content: boolean): Promise<void> {
   await page.resumeRequests();
   await page.navigate(`${WRITE_BASE}/api/about`);
   await page.evaluate(`new Promise((done, fail) => {
@@ -74,6 +74,13 @@ async function dropReplica(page: Page, store: "inbox" | "lines" | "chain/life", 
       tx.onerror = () => fail(String(tx.error));
     };
   })`);
+}
+
+/** Forgets this device's taps, from a document that runs no app: the next opening takes the Inbox from the box. */
+async function dropTaps(page: Page): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${WRITE_BASE}/api/about`);
+  await page.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("kept inbox"); r.onsuccess = r.onerror = r.onblocked = () => done(true); })`);
 }
 
 /** One word per scene (two themes at each of three widths), so no run adds a todo another already added. */
@@ -333,8 +340,6 @@ function sendInConversation(width: number): Shot {
   };
 }
 
-/** Each run files a card of its own, which the box files once. */
-let unreadRun = 0;
 
 /** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
 let sentRun = 0;
@@ -362,10 +367,13 @@ function sendingToast(width: number): Shot {
 /** Each card-state shot taps a card of changes of its own, filed for it. */
 let cardRun = 0;
 
+/** The todo that the newest of those cards adds, by which its title is found once it is settled. */
+const cardName = (): string => `e2ecardstate${cardRun}`;
+
 /** The selector of a fresh card of changes in the Inbox, opened at it. */
 async function cardOfChanges(page: Page): Promise<string> {
   cardRun += 1;
-  const name = `e2ecardstate${cardRun}`;
+  const name = cardName();
   rerunTriage("--hold", name);
   await openInbox(page, WRITE_BASE);
   const key = await page.evaluate<string>(
@@ -1207,7 +1215,8 @@ const SHOTS: readonly Shot[] = [
       const card = await answerable(page);
       await page.click(`${card} .act-dismiss`);
       await page.type(`${card} [data-field^=reason]`, "not this week");
-      await page.block(["*/api/stores/inbox/objects*"]);
+      await page.attachWorkers();
+      await page.block(["*/api/stores/inbox/letters*"]);
       try {
         await page.click(`${card} .act-dismiss.confirming`);
         await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 8000 });
@@ -1463,8 +1472,8 @@ const SHOTS: readonly Shot[] = [
       await letGoOfRefused(page);
     },
   },
-  // A card answer the box takes but refuses, as the strip names it: "1 refused", then the list with the box's words
-  // and Open; and a card answer the box keeps until this device is trusted: "1 not sent yet" and the way to Settings.
+  // A card answer the box takes but refuses, as the strip names it: "1 change refused", then the panel with the box's words
+  // and Open; and a card answer the box keeps until this device is trusted: "1 not sent" and the way to Settings.
   ...(["refused", "trust"] as const).map((stage): Shot => ({
     name: `outbox-${stage}`,
     hash: "#/inbox",
@@ -1475,7 +1484,8 @@ const SHOTS: readonly Shot[] = [
       await page.navigate(`${WRITE_BASE}/#/inbox`);
       const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
-      await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
+      if (stage === "refused") await page.refuseObjects(["/api/stores/inbox/letters"], "this device may not answer cards here");
+      else await page.awaitTrust(["/api/stores/inbox/letters"]);
       await page.click(`${card} .act-dismiss`);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not wanted");
@@ -1483,8 +1493,9 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(newsSays(stage === "refused" ? "1 change refused" : "1 not sent"), { timeout: 15000 });
       await page.evaluate(`window.scrollTo(0, 0)`);
       await openPanel(page);
+      if (stage === "trust") await page.waitFor(`${panelRow("waits until this device is trusted, in Settings.")} !== undefined`, { timeout: 15000 });
     },
-    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+    undo: (page: Page): Promise<void> => dropTaps(page),
   })),
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
@@ -2563,8 +2574,8 @@ const SHOTS: readonly Shot[] = [
       await page.reload();
     },
   },
-  // A dismissal made while the inbox does not read: the device keeps the answer, the card in its conversation loses its buttons
-  // (that conversation cannot be read again until the inbox reads), and the mark says the answer is not sent.
+  // A dismissal made while the box takes no letter: the device keeps the answer, the card in its conversation loses its
+  // buttons, and the strip says the answer is not sent.
   {
     name: "conversation-tap-kept",
     hash: "#/secretary/default",
@@ -2575,26 +2586,20 @@ const SHOTS: readonly Shot[] = [
       await proposedSend(page);
       const card = ".proposal";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
-      // An answer an earlier shot gave is held until its time ends: it must reach the box before the inbox stops reading.
-      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").count(); r.onsuccess = () => ok(r.result === 0); }; })`, { timeout: 25000 });
-      await page.failRequests(["/api/stores/inbox/content"]);
-      unreadRun += 1;
-      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
-      await new Promise((done) => setTimeout(done, 4000));
       await page.click(`${card} .act-dismiss`);
+      await page.failRequests(["/api/stores/inbox/letters"]);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.click(`${card} .act-dismiss.confirming`);
-      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 25000 });
-      await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && ${newsSays("1 not sent")}`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && ${newsSays("1 not sent")}`, { timeout: 20000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
-    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+    undo: (page: Page): Promise<void> => dropTaps(page),
   },
   // The states of a card answer at phone width, each on a card of changes the triage agent files for it: the card with its
-  // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
+  // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the strip says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
-  // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
+  // `outbox-trust`.
   ...(["card-tapped", "card-refused", "card-kept-away", "card-held", "card-going", "card-done", "card-undone"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
@@ -2609,9 +2614,9 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
         await snap("card-before");
       }
-      if (name === "card-going") releaseGoing = await page.holdRequests(["/objects"]);
-      else if (name === "card-refused") await page.refuseObjects(["/objects"], "this device may not answer cards here.");
-      else if (name !== "card-done" && name !== "card-held" && name !== "card-undone") await page.failRequests(["/api/stores/inbox/objects"]);
+      if (name === "card-going") releaseGoing = await page.holdRequests(["/api/stores/inbox/letters"]);
+      else if (name === "card-refused") await page.refuseObjects(["/api/stores/inbox/letters"], "this device may not answer cards here.");
+      else if (name !== "card-done" && name !== "card-held" && name !== "card-undone") await page.failRequests(["/api/stores/inbox/letters"]);
       // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
       const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
       await tapped(page, `${card} .act-confirm`);
@@ -2640,18 +2645,16 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
       if (name === "card-done") {
-        // A done row says the time it settled, never one of the two words a row says while it waits.
-        const waits = JSON.stringify(["sends in a moment", "on its way"]);
-        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll("[data-pile] ${PILE_STATE}")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
+        const settled = `[...document.querySelectorAll("[data-pile]")].find((item) => item.textContent.includes("add ${cardName()}"))`;
+        await page.waitFor(`(${OPEN_PILE}, ${settled}?.querySelector("${PILE_STATE}").textContent.startsWith("Done ") === true)`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
+        await page.evaluate(`${settled}.scrollIntoView({ block: "center" })`);
       }
     },
     undo: async (page: Page): Promise<void> => {
       await releaseGoing();
       releaseGoing = async () => {};
-      await page.resumeRequests();
-      await dropReplica(page, "inbox", false);
+      await dropTaps(page);
     },
   })),
   // A card read while the box is away (`card-box-away`), and the same card once the box is back, with no reload between.
@@ -2680,45 +2683,6 @@ const SHOTS: readonly Shot[] = [
     },
     undo: (page: Page): Promise<void> => page.resumeRequests(),
   },
-  // A card answered while the inbox does not read: the phone keeps the answer, the card stays gone and the mark lists it with
-  // "Let it go"; and after that button, the card as it was.
-  ...(["card-unmade", "card-let-go"] as const).map((name): Shot => ({
-    name,
-    hash: "#/inbox",
-    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
-    base: WRITE_BASE,
-    phoneOnly: true,
-    cards: true,
-    act: async (page: Page): Promise<void> => {
-      const card = await cardOfChanges(page);
-      await page.failRequests(["/api/stores/inbox/content"]);
-      unreadRun += 1;
-      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
-      // The tab hears of the new card and asks for its literal, which fails.
-      await page.untilFailed();
-      await tapped(page, `${card} .act-confirm`);
-      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
-      await tapped(page, `${card} .act-confirm.confirming`);
-      // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
-      await page.waitFor(`document.querySelector('${card}') === null && ${newsSays("1 not sent")}`, { timeout: 15000 });
-      await openPanel(page);
-      if (name === "card-unmade") return;
-      // A new card redraws the page under the open panel.
-      unreadRun += 1;
-      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
-      await page.untilFailed();
-      assert.equal(await page.evaluate<boolean>(`${panelRow("")} !== undefined`), true, "the redraw closed the panel");
-      await rowAct(page, "", "Let it go");
-      await page.waitFor(NEWS_QUIET, { timeout: 8000 });
-      await shutPanel(page);
-      await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 8000 });
-      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.resumeRequests();
-      await dropReplica(page, "inbox", false);
-    },
-  })),
   // A chain that lacks objects, and one that is damaged: the Todos page of a device while its data comes, the same device
   // when the box gives it no more, and one whose stored copy reads as nothing. The sync mark or the red note says which.
   ...(["chain-getting", "chain-waiting", "chain-damaged"] as const).map((name): Shot => ({

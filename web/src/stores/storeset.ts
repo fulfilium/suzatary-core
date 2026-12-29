@@ -2,12 +2,11 @@
 // and what moved. The page holds none of it.
 
 import { unansweredOf } from "./core"
-import type { AskStore, Core, Lines, ObjectStore, Proposals, Todos, TopicReading, TopicStore } from "./core"
+import type { AskStore, Core, Lines, ObjectStore, Todos, TopicReading, TopicStore } from "./core"
 import type { BarLine, SyncEvent, SyncTold, Told } from "../wire/generated/core"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
-import inboxsync from "./inboxsync"
 import content from "../prodrome/content"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
@@ -40,7 +39,7 @@ export namespace storeset {
     | { readonly type: "Refused"; readonly why: string }
     | { readonly type: "Wrote"; readonly names: readonly string[] }
 
-  export type Scope = "Inbox" | "Asks" | "Stream" | "All"
+  export type Scope = "Asks" | "Stream" | "All"
 
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
@@ -49,19 +48,11 @@ export namespace storeset {
   // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
   // the id the core gave it.
   export type Decided = { readonly row: string; readonly todo: string | null }
-  // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
-  // A typed value is sealed to the card's key `to` when the tap is made, so no object holds it in the clear.
-  export type Tap =
-    | { readonly type: "Perform"; readonly note: string; readonly always: boolean }
-    | { readonly type: "Value"; readonly note: string; readonly to: string; readonly value: string }
-    // A card that asks to trust a new device, answered yes: this device's key signs that `key` writes as `writes_as`.
-    | { readonly type: "Vouch"; readonly note: string; readonly writes_as: string; readonly key: string }
-    | { readonly type: "Fix" }
-    | { readonly type: "Dismiss"; readonly reason: string }
-    | { readonly type: "Drop"; readonly reason: string }
-  // The stream reads the lines and the topics, never the inbox or the asks, so it does not wait for their restore.
-  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Asks: ["asks"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
-  const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Asks", "Stream", "All"]
+  // What a device this person trusts says of a new one: its own key, and its signature over the new key's registration.
+  export type Vouched = { readonly key: string; readonly signature: string }
+  // The stream reads the lines and the topics, never the asks, so it does not wait for their restore.
+  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Asks: ["asks"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
+  const SCOPE_NAMES: readonly Scope[] = ["Asks", "Stream", "All"]
 
   // The topic stores this tab writes.
   const WRITTEN: readonly ["topics", "topic-aliases"] = ["topics", "topic-aliases"]
@@ -72,10 +63,8 @@ export namespace storeset {
 
   type T = {
     readonly lines: linesync.T
-    readonly inbox: inboxsync.T
     // The device's content rows no store keeps dropped, once every store has heard the box.
     readonly sweep: () => ReturnType<typeof content.keepOnly>
-    readonly proposals: () => Proposals
     readonly topics: () => Topics
     // Local-first: a store this device has landed answers at once; one it never landed is waited for until whole.
     readonly ready: (scope: Scope) => Promise<void>
@@ -89,10 +78,9 @@ export namespace storeset {
     readonly reset: (store: stores.Name) => Promise<readonly string[]>
     // `line` sealed as `actor`'s and signed, kept and read at once, handed over behind the answer.
     readonly seal: (line: Line, at: string, actor: string) => Promise<LineTold>
-    // The owner's `tap` of the proposal `proposal`, kept in the journal before any store is read, spelled into the inbox and
-    // handed over behind the answer. The card's outcome is the box's, never this tab's.
-    readonly tap: (proposal: string, tap: Tap, at: string, actor: string, holdMs: number) => Promise<void>
-    // What a person chose, kept the same way. The box performs an ask once, so an ask whose latest asking still waits for the
+    // This device's word that `key` writes as `writes_as`, over the registration the first chain holds.
+    readonly vouch: (writes_as: string, key: string) => Promise<Vouched>
+    // What a person chose, kept in the journal before any store is read, spelled into its store and handed over behind the answer. The box performs an ask once, so an ask whose latest asking still waits for the
     // box is no new ask. A change a form made is spelled before this answers where its store can be, and rejects in the core's
     // words, nothing kept, where the core refuses it.
     readonly decide: (chosen: decisions.Chosen, at: string, actor: string, holdMs: number) => Promise<Decided>
@@ -102,9 +90,9 @@ export namespace storeset {
     readonly letGoRow: (id: string) => Promise<void>
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
     readonly asked: () => Promise<string>
-    // The names of this device's writes the box has still to answer at `at`: an ask, a tap, a question. None is done with
+    // The names of this device's writes the box has still to answer: an ask, a question. None is done with
     // when the box takes it, so the reading that carries its answer is still the person's own.
-    readonly unanswered: (at: string) => readonly string[]
+    readonly unanswered: () => readonly string[]
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
@@ -123,15 +111,14 @@ export namespace storeset {
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
   // The noun a sentence about a write of each store names.
-  const WHAT: { readonly [N in stores.Written]: string } = { topics: "topic", "topic-aliases": "topic's new name", lines: "line", inbox: "tap", asks: "ask" }
+  const WHAT: { readonly [N in stores.Written]: string } = { topics: "topic", "topic-aliases": "topic's new name", lines: "line", asks: "ask" }
   const PLACE: { readonly [N in stores.Written]: decisions.Lone } = {
     topics: { type: "Topics" },
     "topic-aliases": { type: "TopicAliases" },
     lines: { type: "Lines" },
-    inbox: { type: "Inbox" },
     asks: { type: "Asks" },
   }
-  const EVERY: readonly stores.Written[] = [...WRITTEN, "asks", "lines", "inbox"]
+  const EVERY: readonly stores.Written[] = [...WRITTEN, "asks", "lines"]
 
   // The todo chains as the stores beside them need them: what they keep of the device's content, each as a decision is
   // spelled into it, and the reading of the first.
@@ -180,7 +167,7 @@ export namespace storeset {
     // named: until then a sweep would drop what a chain keeps.
     const sweep = (): ReturnType<typeof content.keepOnly> => {
       const beside = chains.owners()
-      return beside === null ? Promise.resolve(lo.val(null)) : content.keepOnly(CONTENT, [lines.owner, inbox.owner, ...beside])
+      return beside === null ? Promise.resolve(lo.val(null)) : content.keepOnly(CONTENT, [lines.owner, ...beside])
     }
 
     const lines = linesync.of(
@@ -203,13 +190,6 @@ export namespace storeset {
       core,
       new core.Fetches(),
     )
-    const proposals = new core.Proposals()
-    const inbox = inboxsync.of(
-      proposals,
-      { told, bars, moved: () => (say({ type: "Moved", conversations: "All" }), settling("inbox")), replaced: replaced("inbox"), sweep },
-      bytes => replicalog.formOf(core.inbox_form(bytes)),
-      new core.Fetches(),
-    )
     const topicStores: { readonly [N in TopicName]: { readonly store: TopicStore; readonly sync: replicasync.T } } = {
       topics: objectStore("topics", new core.Memberships(), () => settling("topics")),
       "topic-aliases": objectStore("topic-aliases", new core.TopicAliases(), () => settling("topic-aliases")),
@@ -221,9 +201,9 @@ export namespace storeset {
     }
     const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => (void refusedIn(asks.store), settling("asks")))
     // The stores one engine writes whole. The lines keep their own words in the device's row as well (`ownlines`).
-    const own = { inbox: { store: proposals, sync: inbox.engine }, asks, ...topicStores }
+    const own = { asks, ...topicStores }
     type Own = keyof typeof own
-    const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
+    const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
 
     const reading = last.of<string, TopicReading>(
       (a, b) => a === b,
@@ -246,24 +226,20 @@ export namespace storeset {
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
       lines: { ...posts("lines"), store: held, exclusive: f => f(), stepped: lines.ownStepped, ready: uploads.ready, told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
-      inbox: { ...entry("inbox"), drawn: true },
       asks: { ...entry("asks"), drawn: true },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }), names => say({ type: "Wrote", names }))
-    // An answer and an ask are one event each, whatever the store holds.
+    // An ask is one event, whatever the store holds.
     const oneEvent = (decision: string): Promise<(lost: readonly string[]) => readonly string[]> => Promise.resolve(lost => (lost.length > 0 ? lost : [core.decision_event(decision)]))
     // A decision is spelled into a store in its turn, and what it appends is kept in one frame.
-    const lend = (name: Own, events: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>, whole: decisions.Fetches = decisions.NOTHING): decisions.Lends => {
+    const lend = (name: Own, events: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>): decisions.Lends => {
       const { store, sync } = own[name]
       return {
-        turn: decisions.alone(name, sync, whole),
+        turn: decisions.alone(name, sync),
         restored: sync.sync.restored,
         landed: sync.sync.landed,
         seen: names => store.seen(names),
-        planner: decisions.planned(async (made, named) => {
-          whole.readsWhole()
-          return writes.own(name, written.appended(store, made), named, frame => sync.kept(frame))
-        }, events),
+        planner: decisions.planned((made, named) => writes.own(name, written.appended(store, made), named, frame => sync.kept(frame)), events),
       }
     }
     // A change of a topic is planned over the reading of both topic stores, so it settles once both are read.
@@ -276,23 +252,10 @@ export namespace storeset {
       landed: () => WRITTEN.every(n => topicStores[n].sync.sync.landed()),
     })
     // The conversation each line this tab spelled opens, by the line's first name: read while the line is the tab's own,
-    // which it may stop being before the tap is answered.
+    // which it may stop being before the person is answered.
     const opened = new Map<string, string>()
 
     const lends: { readonly [T in decisions.Lone["type"]]: decisions.Lends } = {
-      Inbox: {
-        // A vouch is signed over the registration the first chain holds, by this device's own key. It is planned under
-        // the inbox's lock, so it asks the box for nothing.
-        ...lend("inbox", async decision => {
-          if (decisions.chose(decision) !== "Vouch") return oneEvent(decision)
-          const todos = await chains.first()
-          const key = await signer.held()
-          if (key.type !== "Held") throw new Error(`this browser cannot sign (${key.e})`)
-          const signature = await signer.sign(key.key, todos.vouching(decision))
-          return lost => (lost.length > 0 ? lost : [core.vouched(decision, key.key.public, signature)])
-        }, decisions.fetches(inbox.whole, inbox.lacking)),
-        ended: decision => proposals.card_ended(decision),
-      },
       Asks: { ...lend("asks", oneEvent), waits: decision => asks.store.waits_for(decision) },
       Topics: topicLends("topics"),
       TopicAliases: topicLends("topic-aliases"),
@@ -359,7 +322,7 @@ export namespace storeset {
       lines.ownHeard().then(() => (formed.type === "Unspelled" ? writes.handOver("lines") : writes.heard("lines")))
 
     // Which stores a reading has asked for so far: a reconnect pulls those alone.
-    const wanted = new Set<"Inbox" | "Asks" | "All">()
+    const wanted = new Set<"Asks" | "All">()
 
     // What this tab wrote to a store handed over before it is pulled, so the pull holds it as the box's.
     const pulled = (name: stores.Written): Promise<boolean> =>
@@ -368,8 +331,7 @@ export namespace storeset {
         .then(() => writes.handOver(name))
         .catch(failed(name))
         .then(() => engines[name].want())
-    // The inbox beside the lines, and again once the lines are pulled, since the box files a proposal before the line
-    // naming it. The topic stores beside them after their hand-over, and the asks after those posts.
+    // The topic stores beside the lines after their hand-over, and the asks after those posts.
     const all = (): Promise<boolean> => {
       wanted.add("All")
       const topicPulls = Promise.all(WRITTEN.map(pulled))
@@ -379,20 +341,14 @@ export namespace storeset {
         void writes.said("lines").catch(failed("lines"))
         return whole
       })
-      return Promise.all([linesPulled, pulled("inbox")]).then(([l]) => inbox.engine.want().then(i => asked.then(t => l && i && t)))
+      return Promise.all([linesPulled, asked]).then(([l, a]) => l && a)
     }
     // The asks alone, for a page that draws the box's answers to asks: the box's answer comes only by a pull.
     const asksOnly = (): Promise<boolean> => {
       wanted.add("Asks")
       return pulled("asks")
     }
-    // The inbox alone; a move pulls the rest too once a reading asked for all.
-    const inboxOnly = (): Promise<boolean> => {
-      wanted.add("Inbox")
-      return pulled("inbox")
-    }
-
-    const pulls: { readonly [W in "Inbox" | "Asks" | "All"]: () => Promise<boolean> } = { Inbox: inboxOnly, Asks: asksOnly, All: all }
+    const pulls: { readonly [W in "Asks" | "All"]: () => Promise<boolean> } = { Asks: asksOnly, All: all }
 
     // A store is ready once it is restored, and, where it never landed, once a pull of it ended whole.
     const readyOf = (names: readonly stores.Name[], pulling: () => Promise<boolean>): once.T<void> =>
@@ -407,7 +363,7 @@ export namespace storeset {
           return Promise.all(unlanded.flat().map(name => engines[name].sync.whole())).then(() => undefined)
         }),
       )
-    const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), Asks: readyOf(SCOPES.Asks, asksOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
+    const readies: { readonly [S in Scope]: once.T<void> } = { Asks: readyOf(SCOPES.Asks, asksOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
 
     // The writes that wait on what the box no longer holds, read from the store as it stands. A write that is only unsent is
     // left alone: once let go it is sent only if it is written again.
@@ -508,17 +464,15 @@ export namespace storeset {
       }
     }
 
-    // The owner's tap, kept in the journal before any store is read: it answers once the device holds it. The inbox then
-    // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds. A
-    // hand-over that fails is tried again by the pacer, and the shell's mark says so once it is late: no toast speaks for it.
-    const tap = async (proposal: string, answer: Tap, at: string, actor: string, holdMs: number): Promise<void> => {
-      const row = await decided.answer(proposal, answer, at, actor, holdMs)
-      if (row !== null) say({ type: "Wrote", names: [row] })
-      void writes.handOver("inbox").catch(() => {})
+    // Planned under no store's lock, so it may wait for the chain.
+    const vouch = async (writes_as: string, key: string): Promise<Vouched> => {
+      const [todos, own] = await Promise.all([chains.first(), signer.held()])
+      if (own.type !== "Held") throw new Error(`this browser cannot sign (${own.e})`)
+      return { key: own.key.public, signature: await signer.sign(own.key, todos.vouching(writes_as, key)) }
     }
 
-    // An ask kept or read in this tab wants the asks pulled: a tab that wanted the inbox alone (the home page) or nothing
-    // (the mail page) would never hear the box's answer.
+    // An ask kept or read in this tab wants the asks pulled: a tab that wanted nothing (the mail page) would
+    // never hear the box's answer.
     const hearsAsks = (): void => void readies.Asks.get().catch(() => {})
 
     const decide = async (chosen: decisions.Chosen, at: string, actor: string, holdMs: number): Promise<Decided> => {
@@ -554,28 +508,25 @@ export namespace storeset {
 
     return {
       lines,
-      proposals: () => proposals,
-      inbox,
       sweep,
       topics: topicsNow,
       ready: scope => readies[scope].get(),
       pull: all,
       heard: (store, box) => engines[store].heard(box),
       opened: () => void (wanted.has("All") ? all() : Promise.all([...wanted].map(w => pulls[w]()))),
-      shown: on => Promise.all([on ? Promise.resolve() : released(), lines.shown(on), inbox.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
+      shown: on => Promise.all([on ? Promise.resolve() : released(), lines.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
       reset: store => engines[store].reset(),
       seal,
-      tap,
+      vouch,
       decide,
       decisions: decided,
       letGoRow,
       asked,
-      unanswered: at => unansweredOf(core, asks.store, proposals, held, at),
+      unanswered: () => unansweredOf(core, asks.store, held),
       acted,
       owed: async () => {
         await Promise.all([...WRITTEN.map(name => topicStores[name].sync.sync.restored.get()), asks.sync.sync.restored.get()])
         await lines.ownHeard()
-        await inbox.engine.sync.restored.get()
         return EVERY.reduce((n, name) => n + writes.held(name).length, 0)
       },
       held: () => EVERY.flatMap(name => replicasync.held(entries[name].store).map((h): Held => ({ store: PLACE[name], name: h.name, standing: h.standing }))),

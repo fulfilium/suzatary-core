@@ -57,10 +57,11 @@ esbuild "${entries[@]}" \
   --out-extension:.js=.mjs \
   --outdir="$out"
 
+# A worker's lines are tried again for as long as it lives, so a file ends with its last test.
 # Files named explicitly: `node --test <dir>` loads the directory itself as a module (node 24).
 # Several zones, so a test or module that reads the device's zone fails here; $SUZATARY_WEB_ZONES
 # names fewer.
 for zone in ${SUZATARY_WEB_ZONES:-UTC America/New_York Europe/Berlin Pacific/Kiritimati}; do
   echo "==> the web unit suite with TZ=$zone"
-  TZ="$zone" node --test "$out"/*.test.mjs
+  TZ="$zone" node --test --test-force-exit "$out"/*.test.mjs
 done

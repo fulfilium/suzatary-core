@@ -2499,6 +2499,8 @@ impl Fakes {
             .lines
             .begin()
             .expect("the scene begins its lines, as the box does at start");
+        let inbox = suzatary_io_chains::objects::Objects::open(root.join("inbox"));
+        inbox.begin().expect("the scene begins its Inbox");
         Self {
             topics,
             chain,
@@ -2517,7 +2519,7 @@ impl Fakes {
             model: FakeModel::default(),
             journal: suzatary_base::capability::Recording::default(),
             web: FakeWeb::default(),
-            inbox: suzatary_io_chains::objects::Objects::open(root.join("inbox")),
+            inbox,
             repos: Arc::new(suzatary_io_sources::repos::Mirrors::new(
                 root.join("mirrors"),
                 suzatary_io_sources::repos::Source::Local {
@@ -3900,43 +3902,59 @@ fn card_acted(
     } else {
         !settled.iter().any(|state| card["state"] == *state) && card["state"] != "acted"
     };
-    let skeleton = || {
-        let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
-        assert_eq!(status(&read), 200, "the inbox's skeleton answers");
-        body_json(&mut read)
-    };
     let mut me = get(&format!("{base}/api/me"));
     let actor = body_json(&mut me)["actor"]
         .as_str()
         .expect("a device that writes")
         .to_owned();
-    let before = tap::responses(&skeleton(), &proposal);
-    let objects = tap::tapped_objects(
-        tap::genesis_of(&skeleton()).expect("the inbox's genesis"),
-        &serde_json::from_value(card.clone()).expect("a drawn card"),
+    let mut page = inbox_page(base, &actor, key);
+    let row: suzatary_topics::wire::topics::ProposalRow =
+        serde_json::from_value(card.clone()).expect("a drawn card");
+    let tap = suzatary_taps::Tap {
+        proposal: row.proposal,
         answer,
-        (
-            prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
-            Actor::new(actor).expect("an actor"),
-        ),
-        key,
-    )
-    .expect("the tap's objects");
+    };
+    let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant");
+    page.taps(&tap, at, &row.over, key).expect("the page taps");
     let mut posted = act_fresh(
-        &format!("{base}/api/stores/inbox/objects"),
-        &serde_json::json!({ "objects": objects, "since": "", "keys": {} }),
+        &format!("{base}{}", tap::LETTERS),
+        &page.letter().expect("a letter"),
         key,
     );
     if status(&posted) != 200 {
         return posted;
     }
-    if let Some(why) = tap::refusal(&body_json(&mut posted)) {
-        return answer_of(403, &serde_json::json!({ "error": why }));
+    page.hears(serde_json::from_value(body_json(&mut posted)).expect("a letter"))
+        .expect("the page hears the box");
+    for said in page.told().expect("reads") {
+        if let viewtree::state::Said::Refused { words } = said {
+            return answer_of(403, &serde_json::json!({ "error": words }));
+        }
     }
     if answerable {
-        until_answered(base, (id, index, verb), &card, &proposal, &before);
+        until_answered(base, (id, index, verb), &card, &proposal, &row.over);
     }
     answer_of(200, &reading(base, id, &[]))
+}
+
+/// The Inbox as the box tells it now to the device of `actor` that signs as `key`.
+#[must_use]
+pub fn inbox_page(
+    base: &str,
+    who: &str,
+    key: &prodrome_dag::sign::Secret,
+) -> suzatary_cli::commands::tap::Page {
+    use suzatary_cli::commands::tap;
+    let mut read = get(&format!("{base}{}", tap::LETTERS));
+    assert_eq!(status(&read), 200, "the box tells its Inbox");
+    tap::Page::opens(
+        &serde_json::from_value(body_json(&mut read)).expect("a letter"),
+        actor(who),
+        key,
+        cast_keys().root().public(),
+        &suzatary_io_local::texts::SystemEntropy,
+    )
+    .expect("the page opens")
 }
 
 /// The answer a card route's body is, as the tab would tap it, or the box's refusal.
@@ -4032,16 +4050,15 @@ fn until_answered(
     (id, index, verb): (&str, &str, &str),
     card: &serde_json::Value,
     proposal: &str,
-    before: &std::collections::BTreeSet<String>,
+    over: &[String],
 ) {
-    use suzatary_cli::commands::tap;
     let answered = || {
         if verb == "drop" {
             let now = drawn_cards(base, id, index).expect("the card draws");
             now["proposals"][0]["row"]["coding"] != card["coding"]
         } else {
-            let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
-            tap::responses(&body_json(&mut read), proposal) != *before
+            let page = inbox_page(base, "ada", &phone());
+            !page.stands().expect("reads")[proposal].drew(over)
         }
     };
     let began = std::time::Instant::now();
@@ -4528,20 +4545,6 @@ pub fn fetched(
     (last, prints)
 }
 
-pub fn pulled<E: prodrome_data::schema::Schema<Vocabulary: Default>>(
-    base: &str,
-    store: &str,
-) -> Vec<prodrome_dag::registers::Node<E>> {
-    let prints = fetched(base, &format!("/api/stores/{store}")).1;
-    prodrome_dag::dag::Dag::from_prints(
-        &E::Vocabulary::default(),
-        prints.into_iter().map(|(name, bytes)| (name, Ok(bytes))),
-        prodrome_data::husk::Sender::Stranger,
-    )
-    .nodes()
-    .expect("a replica of the store reads")
-}
-
 /// The lines as a tab holds them: the skeleton pulled piece after piece and landed, then every
 /// node's content asked by hash, each literal held as its print and each husk taken in its place.
 pub fn held_lines(base: &str) -> suzatary_lines::secretary::held_replica::HeldReplica {
@@ -4581,7 +4584,9 @@ pub fn replicas(
     // The conversations first: the box files a proposal before the line that names it, so an inbox
     // pulled after them holds every proposal they name.
     let mut lines = held_lines(base);
-    let inbox = suzatary_inbox::secretary::inbox::Fold::of(&pulled(base, "inbox"));
+    let inbox = inbox_page(base, "ada", &phone())
+        .inbox()
+        .expect("the Inbox reads");
     let conversations = lines
         .lines
         .read()
@@ -4610,7 +4615,9 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
         about: suzatary_api::query::about(asked("about")).expect("an about"),
     };
     let mut lines = held_lines(base);
-    let inbox = suzatary_inbox::secretary::inbox::Fold::of(&pulled(base, "inbox"));
+    let inbox = inbox_page(base, "ada", &phone())
+        .inbox()
+        .expect("the Inbox reads");
     let stored = lines
         .lines
         .transcript(&suzatary_base::conversation_id::ConversationId::new(id).expect("an id"))

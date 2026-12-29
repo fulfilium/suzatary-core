@@ -194,11 +194,11 @@ export async function trustThisDevice(page: Page, base: string, instance?: strin
  * device key: an expression of a function of the path and the body's text, answering the `fetch`'s promise.
  */
 /**
- * A value typed into a card is sealed in the tab, and the object that holds it is posted by the core's worker, whose
- * requests the page's capture does not see. What the capture does see must hold the value in no request and no answer;
- * `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
+ * A value typed into a card is sealed in the tab: no request and no answer heard while it was tapped holds it, and the
+ * letter that carried the tap is among them. `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
  */
 export function notInTheClear(traffic: readonly { url: string; requestBody: string; responseBody: string }[], value: string): void {
+  assert.ok(traffic.some(({ url, requestBody }) => url.endsWith("/api/stores/inbox/letters") && requestBody !== ""), "the tap was heard on its way");
   assert.deepEqual(
     traffic.filter((exchange) => exchange.requestBody.includes(value) || exchange.responseBody.includes(value)).map((exchange) => exchange.url),
     [],
@@ -1116,17 +1116,12 @@ export const CHAIN_LITERALS = `
         literals.push(...answer.objects);
       }`
 
-/** Script run in the page: `inbox` is the core's inbox holding the box's whole skeleton and every literal a reading reads. */
+/** Script run in the page: `inbox` is the core's inbox as a new device that only reads opens it. */
 export const INBOX_HELD = `
-      const skeleton = await (await fetch("/api/stores/inbox/skeleton")).json();
-      const inbox = new core.Proposals();
-      inbox.piece(JSON.stringify(skeleton), 0);
-      inbox.land().free();
-      const read = skeleton.nodes.filter((n) => !(n.header.node === "structure" && n.header.kind === "Signed")).map((n) => n.hash).sort();
-      for (let at = 0; at < read.length; at += 64) {
-        const answer = await (await fetch("/api/stores/inbox/content?hashes=" + read.slice(at, at + 64).join(","))).json();
-        inbox.hold(JSON.stringify(answer.objects.map((o) => ({ hash: o.hash, text: o.literal }))), "[]");
-      }`
+      const { root } = await (await fetch("/api/me")).json();
+      const store = await (await fetch("/api/stores/inbox/letters")).json();
+      const run = "0".repeat(64);
+      const inbox = new core.InboxThread(JSON.stringify({ run, who: { type: "Reads" }, root, store, device: { type: "Clearable", things: [] } }));`
 
 /** Opens the pile of what was settled, if it is shut. */
 export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .prosopon-fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
@@ -1188,8 +1183,14 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 export const letIn = (condition: string): string =>
   `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
 
-/** The browser lets go of every object it holds: true once they are gone, false where another page still holds the database. */
-export const FORGET_COPY = `new Promise((ok) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); })`;
+const deleted = (...databases: readonly string[]): string =>
+  `Promise.all(${JSON.stringify(databases)}.map((name) => new Promise((ok) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); }))).then((gone) => gone.every(Boolean))`;
+
+/** The browser lets go of every object of the replica: true once they are gone, false where another page still holds the database. */
+export const FORGET_COPY = deleted("suzatary");
+
+/** The browser lets go of all it holds. A page of the app loads itself again when its part of the Inbox goes, so this is for a page that is none of the app's. */
+export const FORGET_DEVICE = deleted("suzatary", "kept inbox");
 
 /** What the page's own fold says of a todo. */
 export const stateOf = async (page: Page, todo: string): Promise<string | undefined> => (await fold(page)).find((entry) => entry.todo === todo)?.state;

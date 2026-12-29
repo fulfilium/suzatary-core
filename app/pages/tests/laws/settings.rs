@@ -1,5 +1,6 @@
 use crate::cards::*;
 use crate::common::*;
+use suzatary_pages::shared;
 use viewtree::program::{Covered, Hearing};
 
 fn overview() -> impl Strategy<Value = Value> {
@@ -83,6 +84,7 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
     prop_oneof![
         held(settings::Hold::Overview, overview()).prop_map(host),
         held(settings::Hold::Device, device()).prop_map(host),
+        Just(the_inbox()),
         watched()
             .prop_flat_map(move |(w, v)| held(settings::Hold::Rows(w), Just(v)))
             .prop_map(host),
@@ -171,29 +173,32 @@ fn a_card_that_changes_asks_the_overview_again() {
     );
 }
 
-/// A card's tap answered asks the overview again: the box checks what the tap stored before it
+/// The box's answer to a tap asks the overview again: the box checks what the tap stored before it
 /// answers, so the answer is when the line's health has moved.
 #[test]
 fn a_card_tap_answered_asks_the_overview_again() {
-    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let grant = card::Key {
+        conversation: "setup".to_owned(),
+        index: 3,
+    };
+    let (mut rt, _) = Runtime::<shared::Sharing<settings::Settings>>::start(settings::Flags {
         context: context(true),
         at: settings::Section::Top,
     });
-    let answered = settings::Msg::Host(Box::new(Input::Answered {
-        ask: settings::Ask::Card(card::Asking::Act {
-            key: card::Key {
-                conversation: "setup".to_owned(),
-                index: 0,
-            },
-            then: card::Then { yes: false },
-        }),
-        answer: Answer::Done {
-            body: Text::printed(
-                &json!({"type": "Answered", "answer": {"type": "Taken"}, "held": true}),
-            ),
-        },
-    }));
-    let effects = rt.step(answered).1;
+    let before = recorded["before"].as_array().expect("inputs").iter();
+    let steps = std::iter::once(the_inbox())
+        .chain(before.map(scene_input))
+        .chain([
+            settings::Msg::Card(grant, card::Ev::Yes(0)),
+            scene_input(&recorded["answer"]),
+        ]);
+    for step in steps {
+        rt.step(shared::Msg::Page(step));
+    }
+    let mut answer = opening(&[])["store"].clone();
+    answer["refused"][holds(&rt)[0].rests[0].name().to_hex().as_str()] = "The box said no.".into();
+    let effects = rt.step(letter(&answer)).1;
     assert!(
         effects
             .iter()
@@ -202,8 +207,44 @@ fn a_card_tap_answered_asks_the_overview_again() {
     );
 }
 
-/// An input of `allow.json`, which names the ask it carries by a label.
+/// The page of a person who writes, once it read `before` and the Inbox that asked its cards.
+fn held_by(before: &[Value]) -> Runtime<settings::Settings> {
+    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+        context: context(true),
+        at: settings::Section::Top,
+    });
+    rt.step(the_inbox());
+    for one in before {
+        rt.step(scene_input(one));
+    }
+    rt
+}
+
+/// The Inbox that asked the cards of `allow.json`.
+fn the_inbox() -> settings::Msg {
+    let cards = ["p0", "p1", "p2", "p3", "p0123456789abcdef0123456789abcdef"];
+    let v = Answer::Done {
+        body: Text::printed(&opening(&cards)),
+    };
+    settings::Msg::Host(Box::new(held_as(
+        settings::Hold::Card(card::Held::Opening),
+        Reading::Val { v },
+    )))
+}
+
+/// An input of `allow.json`, which names the ask it carries by a label. A recording holds no name
+/// of an object, so each card gets the names the box's own writes about it have.
 fn scene_input(one: &Value) -> settings::Msg {
+    let mut one = one.clone();
+    let cards = one["reading"]["v"]["body"]["proposals"].as_array_mut();
+    for row in cards
+        .into_iter()
+        .flatten()
+        .filter_map(|card| card.get_mut("row"))
+    {
+        let over = row["proposal"].as_str().map(suzatary_taps::drawn::over);
+        row["over"] = json!(over.expect("a card has its proposal"));
+    }
     if one["type"] == "Context" {
         let context = prodrome_json::from_str(&one.to_string()).expect("a context");
         return settings::Msg::Host(Box::new(Input::Context(context)));
@@ -231,20 +272,17 @@ fn scene_input(one: &Value) -> settings::Msg {
         index,
     };
     let answered = |index| Input::Answered {
-        ask: settings::Ask::Card(card::Asking::Act {
-            key: card(index),
-            then: card::Then { yes: true },
-        }),
+        ask: settings::Ask::Card(moment(card(index), &format!("p{index}"))),
         answer: Answer::Done {
             body: Text::printed(&one["answer"]["body"]),
         },
     };
     let input = match label {
         "overview" => held(settings::Hold::Overview),
-        "card:0" => held(settings::Hold::Card(card(0))),
-        "card:1" => held(settings::Hold::Card(card(1))),
-        "card:2" => held(settings::Hold::Card(card(2))),
-        "card:3" => held(settings::Hold::Card(card(3))),
+        "card:0" => held(settings::Hold::Card(card::Held::Register(card(0)))),
+        "card:1" => held(settings::Hold::Card(card::Held::Register(card(1)))),
+        "card:2" => held(settings::Hold::Card(card::Held::Register(card(2)))),
+        "card:3" => held(settings::Hold::Card(card::Held::Register(card(3)))),
         "rows:proposals" => held(settings::Hold::Rows(Watched::Proposals)),
         "rows:waiting" => held(settings::Hold::Rows(Watched::Waiting)),
         "rows:cards:setup" => held(settings::Hold::Rows(Watched::Cards("setup".to_owned()))),
@@ -272,7 +310,7 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     };
     let resends = |effects: &[Effect<settings::Ask>]| {
         effects.iter().any(|e| {
-            matches!(e, Effect::Other(AppEffect::Act { ask: settings::Ask::Card(card::Asking::Act { key, .. }), .. }) if *key == link)
+            matches!(e, Effect::Other(AppEffect::Seal { ask: settings::Ask::Card(card::Asking::Sealed { key, .. }), .. }) if *key == link)
         })
     };
     // The rows of the setup conversation as they read once the grant is performed.
@@ -294,13 +332,14 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
         row["card"]["answers"] = serde_json::json!([]);
     }
     for overview_first in [false, true] {
-        let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-            context: context(true),
-            at: settings::Section::Top,
-        });
-        for one in recorded["before"].as_array().expect("inputs") {
-            rt.step(input(one));
-        }
+        let mut rt = held_by(recorded["before"].as_array().expect("inputs"));
+        rt.step(settings::Msg::Card(
+            card::Key {
+                conversation: "setup".to_owned(),
+                index: 3,
+            },
+            card::Ev::Yes(0),
+        ));
         let effects = if overview_first {
             rt.step(input(&recorded["overview_after"]));
             rt.step(input(&recorded["answer"])).1
@@ -325,13 +364,7 @@ fn value_sent(before: &[Value]) -> (Runtime<settings::Settings>, Vec<Secret>) {
         conversation: "setup".to_owned(),
         index: 0,
     };
-    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-        context: context(true),
-        at: settings::Section::Top,
-    });
-    for one in before {
-        rt.step(scene_input(one));
-    }
+    let mut rt = held_by(before);
     rt.step(settings::Msg::Card(
         card.clone(),
         card::Ev::Entered(card::Entry::Filled),
@@ -341,7 +374,11 @@ fn value_sent(before: &[Value]) -> (Runtime<settings::Settings>, Vec<Secret>) {
         .1
         .into_iter()
         .filter_map(|e| {
-            if let Effect::Other(AppEffect::Act { secret, .. }) = e {
+            if let Effect::Other(AppEffect::Seal {
+                seal: Proof::Value { secret },
+                ..
+            }) = e
+            {
                 Some(secret)
             } else {
                 None
@@ -445,13 +482,13 @@ fn what_this_tab_began_is_drawn_when_it_ends() {
         }
     }
     let refused = settings::Msg::Host(Box::new(Input::Answered {
-        ask: settings::Ask::Card(card::Asking::Act {
-            key: card::Key {
+        ask: settings::Ask::Card(sealing(
+            card::Key {
                 conversation: "setup".to_owned(),
                 index: 0,
             },
-            then: card::Then { yes: true },
-        }),
+            "p0",
+        )),
         answer: Answer::Refused {
             status: 403,
             words: "this device only reads".to_owned(),
@@ -471,14 +508,7 @@ fn what_this_tab_began_is_drawn_when_it_ends() {
                     answer.clone().map(|answer| rt.step(answer));
                     rt
                 } else {
-                    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-                        context: context(true),
-                        at: settings::Section::Top,
-                    });
-                    for one in before {
-                        rt.step(scene_input(one));
-                    }
-                    rt
+                    held_by(before)
                 };
                 if heard {
                     rt.step(scene_input(&running));
@@ -721,14 +751,7 @@ fn the_card_a_refusal_files_is_drawn_at_once_after_the_refusal_was() {
         let mut rt = if own {
             value_sent(&before).0
         } else {
-            let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-                context: context(true),
-                at: settings::Section::Top,
-            });
-            for one in &before {
-                rt.step(scene_input(one));
-            }
-            rt
+            held_by(&before)
         };
         // A page with no row on the screen takes every reading, so report all of them.
         rt.look(None, &(0..10_000).collect::<Vec<_>>());
@@ -821,14 +844,7 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
                 let mut rt = if own {
                     value_sent(&before).0
                 } else {
-                    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-                        context: context(true),
-                        at: settings::Section::Top,
-                    });
-                    for one in &before {
-                        rt.step(scene_input(one));
-                    }
-                    rt
+                    held_by(&before)
                 };
                 if heard {
                     rt.step(scene_input(&started));

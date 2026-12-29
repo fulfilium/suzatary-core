@@ -16,7 +16,7 @@ use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::requests::Requests;
-use suzatary_io_local::{epochs, frontiers};
+use suzatary_io_local::{covers, epochs, frontiers};
 use suzatary_plugin::Effects;
 use suzatary_server::gate::{self, Door};
 
@@ -75,6 +75,21 @@ fn asks_begun(instance: &Instance) -> Arc<Objects<suzatary_stores::asks::AskEven
     Arc::new(asks)
 }
 
+/// Where what a device signs is kept.
+fn signed(instance: &Instance) -> Signed {
+    Signed {
+        requests: Arc::new(Requests::open(
+            instance.requests(),
+            instance.paths.answers.clone(),
+        )),
+        asks: asks_begun(instance),
+        pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
+            instance.paths.pairing.clone(),
+        )),
+        nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes)),
+    }
+}
+
 pub(crate) async fn listen(
     instance: &Instance,
     serving: Serving,
@@ -115,17 +130,7 @@ pub(crate) async fn listen(
         rest.clone(),
         Arc::new(instance.deployment.clone()),
         serving.door,
-        Signed {
-            requests: Arc::new(Requests::open(
-                instance.requests(),
-                instance.paths.answers.clone(),
-            )),
-            asks: asks_begun(instance),
-            pairings: Arc::new(suzatary_io_local::pairing::Pairings::at(
-                instance.paths.pairing.clone(),
-            )),
-            nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes)),
-        },
+        signed(instance),
         Performers {
             postman: Arc::new(serving.postman),
             acting: Arc::new((serving.acting)(stores, Arc::clone(&workers))),
@@ -165,6 +170,7 @@ pub(crate) async fn listen(
         Arc::new(epochs::open(instance.paths.epochs.clone())),
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
+    .with_covers(covers::open(instance.paths.covers.clone()))
     .with_sign_ins(serving.signing, serving.verify)
     .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);

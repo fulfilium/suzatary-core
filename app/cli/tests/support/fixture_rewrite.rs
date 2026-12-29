@@ -1,8 +1,9 @@
-//! `suzatary-dev fixture-rewrite`: the second world of the scene "a store rewritten under a
+//! `suzatary-dev fixture-rewrite`: the second world of the scene "stores that changed under a
 //! replica" (`web/e2e/rewritten.test.ts`). It leaves out the change card of the fixture's
-//! `lease` conversation, with every inbox object of its proposal, and the line that names it,
-//! so every later line of that conversation takes a new name. The plan is the scene's own, and
-//! a plain `rewrite` of the store library.
+//! `lease` conversation, with every inbox object of its proposal, and the line that names it. So
+//! every later line of that conversation takes a new name, and the Inbox is one that came back
+//! without a card: it keeps its genesis, and a device that holds the card gives it back. The plan
+//! is the scene's own, and a plain `rewrite` of the store library.
 
 use std::path::Path;
 

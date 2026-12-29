@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Answered;
-use suzatary_store::store::{Doc, Gets, StoreError};
+use suzatary_store::store::{Doc, Remembered};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Seen {
@@ -63,7 +63,7 @@ impl Epochs {
     /// For a server with no state directory of its own.
     #[must_use]
     pub fn remembered() -> Self {
-        Self::kept(Held::default())
+        Self::kept(Remembered::default())
     }
 
     /// Runs `read` under the lock that steps the epoch, so an answer's epoch and objects are one
@@ -89,34 +89,6 @@ impl Epochs {
     fn lock_of(&self, store: &str) -> Arc<Mutex<()>> {
         let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(locks.entry(store.to_owned()).or_default())
-    }
-}
-
-/// The shipped build's in-memory records, since `store::InMemoryDoc` is test-only.
-#[derive(Default)]
-struct Held(Mutex<BTreeMap<String, Served>>);
-
-impl Gets<String, Served> for Held {
-    fn get(&self, key: &String) -> Result<Option<Served>, StoreError> {
-        Ok(self.held().get(key).cloned())
-    }
-}
-
-impl Doc<String, Served> for Held {
-    fn set(&self, key: &String, value: &Served) -> Result<(), StoreError> {
-        self.held().insert(key.clone(), value.clone());
-        Ok(())
-    }
-
-    fn remove(&self, key: &String) -> Result<(), StoreError> {
-        self.held().remove(key);
-        Ok(())
-    }
-}
-
-impl Held {
-    fn held(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Served>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

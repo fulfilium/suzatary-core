@@ -18,10 +18,10 @@ export namespace signer {
   const ED25519 = { name: "Ed25519" }
   const keys: idb.Db = { name: DB, version: 1, store: STORE, upgrade: db => void db.createObjectStore(STORE) }
 
-  // What a signature of an object signs, the Prodrome's own prefix before the name.
-  const message = (name: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`prodrome object ${name}`)
+  export const signed = async (k: Key, says: string): Promise<string> => hex(await crypto.subtle.sign(ED25519, k.key, new TextEncoder().encode(says)))
 
-  export const sign = async (k: Key, name: string): Promise<string> => hex(await crypto.subtle.sign(ED25519, k.key, message(name)))
+  // What a signature of an object signs, the Prodrome's own prefix before the name.
+  export const sign = (k: Key, name: string): Promise<string> => signed(k, `prodrome object ${name}`)
 
   const isKey = (u: unknown): u is Key =>
     typeof u === "object" && u !== null && "public" in u && typeof u.public === "string" && "key" in u && u.key instanceof CryptoKey

@@ -51,7 +51,7 @@ const LIVE_READS: &[&str] = &[
     "CLAUDE.md", "app/Cargo.toml", "app/Cargo.lock", "app/wit", "app/address", "app/base",
     "app/record", "app/release", "app/store", "app/skeleton", "app/signatures", "app/todo",
     "app/plan", "app/held", "app/memory", "app/mail", "app/health", "app/triage", "app/services",
-    "app/grant", "app/google", "app/connect", "app/inbox", "app/conversations", "app/lines",
+    "app/grant", "app/google", "app/connect", "app/inbox", "app/taps", "app/conversations", "app/lines",
     "app/topics", "app/digest", "app/stores", "app/cards", "app/secretary", "app/api",
     "app/server", "app/os", "app/io-access", "app/io-local", "app/io-typeset", "app/io-chains",
     "app/io-model", "app/io-mail", "app/io-sources", "app/plugin", "app/plugin-ics/Cargo.toml",

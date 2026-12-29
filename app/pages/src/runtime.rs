@@ -5,6 +5,7 @@ use prodrome_json::FromJson;
 use prosopon::{Never, Slot};
 use serde::Serialize;
 pub(crate) use suzatary_api::wire::{Lifecycle, Revision, TodoWrite};
+use suzatary_inbox::secretary::inbox::ProposalId;
 pub use suzatary_topics::wire::topics::TopicWrite;
 use ts_rs::TS;
 use viewtree::asks::Handle;
@@ -77,13 +78,8 @@ pub enum Untrusted {
 
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
-/// An act that carries no secret.
 pub(crate) fn act<A>(ask: A, act: Act) -> Effect<A> {
-    Effect::Other(AppEffect::Act {
-        ask,
-        act,
-        secret: Secret::None,
-    })
+    Effect::Other(AppEffect::Act { ask, act })
 }
 
 /// A refusal drawn under its field, said to a screen reader at once: the field's own words are not a live region.
@@ -150,6 +146,9 @@ pub enum AppEffect<A> {
     AgainWindow { id: String, window: Window },
     /// Put a new key in this device's place, answered with `null`.
     NewKey { ask: A },
+    /// The instant, in milliseconds of the epoch, answered in the step that asks: what the person did is written before
+    /// the page can go.
+    Now { ask: A },
     SetRegister {
         register: Register,
         #[ts(type = "unknown")]
@@ -160,12 +159,10 @@ pub enum AppEffect<A> {
     /// The phone's own notification settings for this app, asked of the app that holds the page.
     PhoneSettings,
     /// A write kept in the tab's replica of its store, answered once with `Kept`.
-    Act {
-        ask: A,
-        act: Act,
-        /// The page never holds the value a typed answer carries.
-        secret: Secret,
-    },
+    Act { ask: A, act: Act },
+    /// What an answer needs beside its words and only the tab can make, answered with
+    /// the sealed value or the vouch.
+    Seal { ask: A, at: AskedCard, seal: Proof },
     /// Forget the value kept under `kept`: nothing sends it again.
     ForgetSecret { kept: String },
     /// A picked file's bytes kept on the device under their hash, until the box has them.
@@ -213,15 +210,17 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
         match self {
             AppEffect::AgainWindow { id, window } => AppEffect::AgainWindow { id, window },
             AppEffect::NewKey { ask } => AppEffect::NewKey { ask: f(ask) },
+            AppEffect::Now { ask } => AppEffect::Now { ask: f(ask) },
             AppEffect::SetRegister { register, value } => {
                 AppEffect::SetRegister { register, value }
             }
             AppEffect::Sync => AppEffect::Sync,
             AppEffect::PhoneSettings => AppEffect::PhoneSettings,
-            AppEffect::Act { ask, act, secret } => AppEffect::Act {
+            AppEffect::Act { ask, act } => AppEffect::Act { ask: f(ask), act },
+            AppEffect::Seal { ask, at, seal } => AppEffect::Seal {
                 ask: f(ask),
-                act,
-                secret,
+                at,
+                seal,
             },
             AppEffect::ForgetSecret { kept } => AppEffect::ForgetSecret { kept },
             AppEffect::Hold { id, base64 } => AppEffect::Hold { id, base64 },
@@ -444,6 +443,9 @@ pub enum Local {
     Device,
     /// Every proposal as this device's Inbox stands (`InboxProposalsPayload`).
     Proposals,
+    /// What a page opens the Inbox's shared part with (`suzatary_taps::opening::Opening`), given again only when the
+    /// person, the device's key or the box is another.
+    Inbox,
     /// As the box last folded it (`FoldPayload`).
     Decisions {
         chain: String,
@@ -527,7 +529,7 @@ pub(crate) enum Nameable {
 #[derive(TS)]
 #[ts(rename_all = "PascalCase")]
 #[allow(dead_code)]
-pub struct LocalAnswers {
+pub(crate) struct LocalAnswers {
     device: Option<crate::settings::ThisDevice>,
     proposals: suzatary_topics::wire::topics::InboxProposalsPayload,
     decisions: suzatary_api::wire::FoldPayload,
@@ -537,6 +539,8 @@ pub struct LocalAnswers {
     stream: crate::answer::Dressed<crate::secretary::Streamed>,
     window: crate::conversation::Windowed,
     cards: suzatary_api::wire::DrawnPayload,
+    #[ts(type = "unknown")]
+    inbox: serde_json::Value,
     fold: Option<crate::held::Folded>,
     named: Option<String>,
     unsent: crate::held::Unsents,
@@ -576,7 +580,7 @@ pub(crate) enum Register {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
-pub struct Scrolled {
+pub(crate) struct Scrolled {
     pub(crate) by: Mover,
     pub(crate) at: Place,
 }
@@ -619,13 +623,6 @@ pub struct Window {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Act {
-    Answer {
-        at: AskedCard,
-        answer: Answering,
-        hold_ms: u32,
-    },
-    /// A decision the device keeps and could not write, dropped by the person.
-    LetGo { at: AskedCard },
     /// The act the device keeps under this row of its journal, dropped before it is written.
     LetGoRow { row: String },
     Forget {
@@ -667,52 +664,34 @@ pub(crate) enum When {
 }
 
 /// A proposal as its card saw it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
-pub(crate) struct AskedCard {
-    pub(crate) conversation: String,
-    pub(crate) index: u32,
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+pub struct AskedCard {
+    #[serde(flatten)]
+    pub(crate) key: crate::card::Key,
     /// The filed proposal, which a sealed tap names.
-    pub(crate) proposal: String,
+    #[ts(type = "string")]
+    pub(crate) proposal: ProposalId,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+/// What only the tab can add to an answer: the page holds neither the value nor the key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub(crate) enum Answering {
-    Tap {
-        note: String,
-        always: bool,
-    },
-    /// The tap that trusts the device of a card: this device's own key signs that `key` writes as `writes_as`.
-    Vouch {
-        note: String,
-        writes_as: String,
-        key: String,
-    },
-    Dismiss {
-        reason: String,
-    },
-    Drop {
-        reason: String,
-    },
-    /// The tap of the card's fix.
-    Fix,
+pub enum Proof {
+    /// The value, sealed for the box alone.
+    Value { secret: Secret },
+    /// This device's own signature that `key` writes as `writes_as`.
+    Vouch { writes_as: String, key: String },
 }
 
 /// The value a typed answer carries, which the page never holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub enum Secret {
-    None,
     /// The field marked `data-field`, read at the act. The tab forgets the value once it is
     /// sent, or keeps it under `keep` until it is sent again, forgotten, or the page is left.
-    Field {
-        field: String,
-        keep: Option<String>,
-    },
+    Field { field: String, keep: Option<String> },
     /// The value kept under `kept`, sent once more and forgotten.
-    Kept {
-        kept: String,
-    },
+    Kept { kept: String },
 }
 
 /// A write kept: sealed into the tab's replica, which hands it to the box. A write the tab could

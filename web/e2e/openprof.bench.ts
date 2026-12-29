@@ -518,7 +518,7 @@ const measuredVisit = async (load: string, stop: () => Promise<readonly TraceEve
 app.scene(`measured: what the page's thread runs inside the longest task of a phase (${PHASE})`, async () => {
   assert.notEqual(LINES_BASE, "", "E2E_BASE_LINES is unset — scripts/web-e2e.sh sets it")
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
-  if (REMEMBERED_ZONE !== "") await app.page.evaluate(`localStorage.setItem("suzatary.me", ${JSON.stringify(JSON.stringify({ login: "", actor: null, chains: [], zone: REMEMBERED_ZONE }))})`)
+  if (REMEMBERED_ZONE !== "") await app.page.evaluate(`localStorage.setItem("suzatary.me", ${JSON.stringify(JSON.stringify({ login: "", actor: null, chains: [], zone: REMEMBERED_ZONE, root: "" }))})`)
   // The first page's phase begins with the document.
   const unobserve = await app.page.beforeEveryDocument(`${LONG}; ${OBSERVE}${PHASE === "first" ? `; performance.mark(${JSON.stringify(OPEN)})` : ""}`)
   await app.page.throttle(RATE)

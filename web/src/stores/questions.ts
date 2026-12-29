@@ -4,7 +4,6 @@
 import type {
   ConversationPayload,
   ConversationsPayload,
-  DrawnCard,
   FoldPayload,
   InboxProposalsPayload,
   MemoryPayload,
@@ -31,7 +30,6 @@ import {
   seekPulled,
   conversationOf,
   windowOf,
-  excludedOf,
   holdIn,
   inboxOf,
   linesLeft,
@@ -44,9 +42,12 @@ import {
   searchOf,
   streamOf,
   talksOf,
+  tapsOf,
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import inboxthread from "./inboxthread"
+import inboxstore from "./inboxstore"
 import copies from "./copies"
 import literals from "./literals"
 import type decisions from "./decisions"
@@ -109,6 +110,12 @@ export namespace questions {
   export type Grouped = Unheld | ({ readonly type: "Held" } & Windowed) | NotHere
 
   type Table = {
+    // What a page opens its own part of the Inbox with, once this device can open it.
+    Opening: { q: Record<never, never>; a: inboxstore.Opening }
+    // What a person's yes to a phone app's key rests on: this device's key, and its signature over the app's.
+    Vouch: { q: { readonly writes_as: string; readonly key: string }; a: storeset.Vouched }
+    // The value typed for a card, sealed to the box's key for it (`to`), in the text a tap carries.
+    SealValue: { q: { readonly proposal: string; readonly to: string; readonly value: string }; a: string }
     // The chains the box serves: each is held, and pulled with the open one's exchange.
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
@@ -136,11 +143,7 @@ export namespace questions {
     // Answers with what the reset could not do.
     Reset: { q: { readonly store: stores.Name }; a: readonly string[] }
     Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<InboxProposalsPayload> }
-    // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
-    Taps: { q: { readonly cards: readonly DrawnCard[] }; a: text.Text<readonly DrawnCard[]> }
-    // The decision on a card the device could not make, let go.
-    LetGo: { q: { readonly proposal: string }; a: null }
-    // The same for the row the mark names.
+    // The decision the device could not make that the row names, let go.
     LetGoRow: { q: { readonly id: string }; a: null }
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
@@ -181,7 +184,6 @@ export namespace questions {
     // Kept in the journal, then sealed as this tab's line and handed over behind the answer: its conversation.
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.LineTold }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
-    Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
     Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string; readonly holdMs: number }; a: storeset.Decided }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
@@ -200,7 +202,7 @@ export namespace questions {
   export type Said =
     | storeset.Said
     | chainsync.Said
-    | { readonly type: "Heard"; readonly store: stores.Name; readonly box: storeevents.Frame["box"] }
+    | { readonly type: "Heard"; readonly store: storeevents.Frame["store"]; readonly box: storeevents.Frame["box"] }
     | { readonly type: "Left"; readonly left: Left }
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
@@ -213,7 +215,11 @@ export namespace questions {
 
   // The tab's writes the replicas hold that the box has not had its last word on, and those it or this device refused.
   export type Outstanding = { readonly waiting: readonly string[]; readonly refused: readonly string[] }
-  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & { readonly outstanding: () => Outstanding }
+  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & {
+    readonly outstanding: () => Outstanding
+    // The page's thread to the Inbox.
+    readonly inbox: (asked: inboxthread.Asked) => void
+  }
 
   // `decided` is told the device's decisions once, as the stores are made; `phone`, each word of the page's phone app.
   export const serve = (
@@ -240,6 +246,11 @@ export namespace questions {
       sweep: () => stores.sweep(),
       settle: chain => stores.decisions.settle({ type: "Chain", chain }),
       forgo: (chain, names) => stores.decisions.forgo({ type: "Chain", chain }, names),
+    })
+    const inboxThread = inboxthread.of(core, {
+      moved: () => say({ type: "Moved", conversations: "All" }),
+      say: why => say({ type: "Refused", why }),
+      vouch: (writes_as, key) => stores.vouch(writes_as, key),
     })
     const set: Chains = new core.Chains()
     const session = new core.Session()
@@ -288,11 +299,15 @@ export namespace questions {
       stream.open(
         stream.of(storeevents.PATH),
         {
-          opened: () => stores.opened(),
+          opened: () => {
+            stores.opened()
+            inboxThread.heard()
+          },
           frame: data => {
             const f = readFrame(data)
             if (f === null) return
-            stores.heard(f.store, f.heads)
+            if (f.store === "inbox") inboxThread.heard()
+            else stores.heard(f.store, f.heads)
             say({ type: "Heard", store: f.store, box: f.box })
           },
         },
@@ -306,33 +321,12 @@ export namespace questions {
         },
       )
     admit = sync.admit
-    const proposals = stores.proposals
-    const whole = async <A>(read: () => Promise<A>): Promise<A> => {
-      for (;;) {
-        try {
-          return await read()
-        } catch (e: unknown) {
-          if (stores.inbox.lacking() === 0) throw e
-          await stores.inbox.whole().catch((x: unknown) => {
-            throw new Error(`${stores.inbox.lacking()} objects of the inbox are not on this device yet (${lo.reason(x)})`)
-          })
-        }
-      }
-    }
     const notHere = (scope: SkeletonScope, e: unknown): NotHere => {
       const lacked = sync.lacking(scope)
       if (lacked === 0) throw e
       return { type: "NotHere", lines: lacked, why: lo.reason(e) }
     }
     const ready = (scope: storeset.Scope, turn: Turn): Promise<void> => stores.ready(scope).then(turn)
-    // A copy that starts over is emptied in the same turn of its store that forgets its readiness: past that turn, readiness is
-    // the box's answer to the new copy.
-    const inboxHeld = async (turn: Turn): Promise<void> => {
-      await ready("Inbox", turn)
-      if (stores.inbox.engine.sync.landed()) return
-      await stores.inbox.engine.exclusive(() => Promise.resolve())
-      await ready("Inbox", turn)
-    }
     const scoped = <A>(turn: Turn, scope: () => SkeletonScope, read: () => A, stores: storeset.Scope = "All"): Promise<Whole<A>> =>
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
@@ -385,19 +379,20 @@ export namespace questions {
 
     const outstanding = (): Outstanding => {
       const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
+      const taps = inboxThread.taps()
       const over = (h: (typeof held)[number]): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
-      const refused = new Set(held.filter(over).map(h => h.name))
-      // The box holds a tap before it performs it, and performs it before it answers it; an ask or a question stays open
-      // until its answer.
-      const open = stores.unanswered(time.moment())
-      // A held tap has no object to let go of or to hand over, so its row in the journal is its name. The
-      // decisions also name each object said to be made here that no store holds yet.
+      const refused = new Set([...held.filter(over), ...taps.filter(t => t.standing.type === "Refused")].map(h => h.name))
+      // An ask or a question stays open until its answer, and a tap until the box has answered it. The decisions also
+      // name each object said to be made here that no store holds yet.
+      const open = [...stores.unanswered(), ...taps.map(t => t.name)]
       const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unsettled(), ...open.filter(n => !refused.has(n))]
       return { waiting, refused: [...refused] }
     }
 
     const answer = (q: Question, turn: Turn): Answer<Kind> | Promise<Answer<Kind>> => {
       switch (q.type) {
+        case "Opening":
+          return inboxThread.opening()
         case "Served":
           chains.serve(q.chains)
           return null
@@ -442,16 +437,15 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return inboxHeld(turn).then(() =>
-            whole(async () => {
-              const of = proposals()
-              return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
-            }),
-          )
+          return inboxThread.held.then(async of => {
+            await turn()
+            return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
+          })
         case "Conversations":
-          return local(turn, TITLES_SCOPE, () => new core.Relist()).then(relist => {
+          return inboxThread.held.then(async of => {
+            const relist = await local(turn, TITLES_SCOPE, () => new core.Relist())
             const listing = async (): Promise<ConversationsPayload> => {
-              const read = await whole(async () => listingOf(held, proposals(), drawnIn(session)))
+              const read = listingOf(held, of, drawnIn(session))
               const next = listedIn(relist, read.need.map(n => n.hash))
               if (next.type === "Answer") {
                 session.drew(JSON.stringify(read.words))
@@ -469,7 +463,8 @@ export namespace questions {
           })
         case "Conversation": {
           const { id, window, memory } = q
-          return conversation(id, turn, () => whole(() => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, proposals(), id, window, memory) }))))
+          return inboxThread.held
+            .then(of => conversation(id, turn, () => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, of, id, window, memory) }))))
             .catch((e: unknown): One => notHere(conversationScope(id), e))
         }
         case "Talk": {
@@ -486,11 +481,8 @@ export namespace questions {
             .then(() => answeringOf(held))
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
-          const standings = stores.decisions.standings()
-          return conversation(id, turn, async () => {
-            const own = await standings
-            return whole(() => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn, own)))
-          })
+          return inboxThread.held
+            .then(of => conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, of, id, window, memory, offsets, sync.whole(), drawn))))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
               const { about, blocks, drawn: given, drawing, receipts } = w.said
@@ -508,7 +500,7 @@ export namespace questions {
         case "Search":
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         case "Left":
-          told("store/inbox", excluded.told(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : excluded.NONE))
+          told("store/inbox", excluded.told(inboxThread.left()))
           told("store/lines", excluded.told(linesLeft(held)))
           return null
         case "PhoneApp":
@@ -521,9 +513,15 @@ export namespace questions {
           return Promise.all([
             Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => cs.reduce((n, c) => n + unsentIn(c.store).losses.length, 0)),
             stores.owed(),
-          ]).then(([a, b]) => a + b)
+            inboxThread.held.then(tapsOf),
+          ]).then(([a, b, taps]) => a + b + taps.filter(t => t.standing.type === "Kept" || t.standing.type === "Sending").length)
         case "Held":
-          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.name, c.store)), ...stores.held(), ...decided])
+          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [
+            ...cs.flatMap(c => heldIn(c.name, c.store)),
+            ...stores.held(),
+            ...decided,
+            ...inboxThread.unsent(),
+          ])
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
@@ -556,21 +554,19 @@ export namespace questions {
           return stores.seal(q.line, q.at, q.actor)
         case "Acted":
           return stores.acted(q.lines).then(() => null)
-        case "Taps":
-          return stores.decisions.standings().then(own => text.said<readonly DrawnCard[]>(proposals().taps(JSON.stringify(q.cards), JSON.stringify(own))))
-        case "LetGo":
-          return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":
           return stores.letGoRow(q.id).then(() => null)
-        case "Tap":
-          return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
+        case "Vouch":
+          return stores.vouch(q.writes_as, q.key)
+        case "SealValue":
+          return core.seal_value(q.proposal, q.to, q.value, crypto.getRandomValues(new Uint8Array(32)))
         case "Decide":
           return stores.decide(q.chosen, q.at, q.actor, q.holdMs)
         case "Asked":
           return stores.asked()
       }
     }
-    return Object.assign(answer, { outstanding })
+    return Object.assign(answer, { outstanding, inbox: inboxThread.serve })
   }
 
   export type Port<In, Out> = {
@@ -588,7 +584,10 @@ export namespace questions {
     port2.postMessage(null)
   }
 
-  export const listen = (port: Port<Asked, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
+  // What the page says to the worker: a question, or what its thread of the Inbox begins with.
+  export type In = Asked | inboxthread.Asked
+
+  export const listen = (port: Port<In, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
     let queue = lanes.empty<Item>()
     let answering: { readonly type: "Loading" } | { readonly type: "Ready"; readonly answer: Answering } = { type: "Loading" }
     let serving: "Idle" | "Scheduled" = "Idle"
@@ -651,8 +650,9 @@ export namespace questions {
       }
     }
 
-    port.addEventListener("message", e => {
-      queue = lanes.arrived(queue, e.data.lane, { type: "Ask", asked: e.data, arrived: performance.now() })
+    port.addEventListener("message", ({ data }) => {
+      if ("inbox" in data) return void ready.then(answer => answer.inbox(data), () => {})
+      queue = lanes.arrived(queue, data.lane, { type: "Ask", asked: data, arrived: performance.now() })
       schedule()
     })
     void ready
@@ -663,7 +663,7 @@ export namespace questions {
             () => {
               throw x
             },
-            { outstanding: () => ({ waiting: [], refused: [] }) },
+            { outstanding: () => ({ waiting: [], refused: [] }), inbox: () => {} },
           ),
       )
       .then(answer => {

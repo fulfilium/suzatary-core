@@ -65,10 +65,10 @@ export namespace painterlaws {
     return n;
   };
 
-  // An effect answered once: a GET, a POST or a new key.
+  // An effect answered once: a GET, a POST, a new key or the instant.
   type Ask = { readonly type: string; readonly ask: Handle };
   const isAsk = (e: unknown): e is Ask =>
-    typeof e === "object" && e !== null && "type" in e && (e.type === "Get" || e.type === "Post" || e.type === "NewKey") && "ask" in e;
+    typeof e === "object" && e !== null && "type" in e && (e.type === "Get" || e.type === "Post" || e.type === "NewKey" || e.type === "Now") && "ask" in e;
 
   // One run of the steps: its root, every effect it asked for in order, a step, and the patch bytes of a reading handed
   // again.

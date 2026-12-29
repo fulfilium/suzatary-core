@@ -20,8 +20,8 @@ use viewtree::Answer;
 /// How far an item a person settled has got. Instants are milliseconds since the epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// Kept on the device until `until`, where Undo still drops it: nothing has left.
-    Held { until: i64 },
+    /// Kept on the device, where Undo still drops it: nothing has left. `at` orders the held items.
+    Held { at: i64 },
     /// Spelled, signed or sent: the box has not taken it.
     Going,
     /// The box took it, at `at`.
@@ -32,7 +32,7 @@ impl Way {
     /// Held items stand first, then those on their way, then the ones the box took, the newest first.
     pub(crate) fn rank(self) -> (u8, std::cmp::Reverse<i64>) {
         match self {
-            Way::Held { until } => (0, std::cmp::Reverse(until)),
+            Way::Held { at } => (0, std::cmp::Reverse(at)),
             Way::Going => (1, std::cmp::Reverse(0)),
             Way::Done { at } => (2, std::cmp::Reverse(at)),
         }
@@ -60,8 +60,8 @@ pub(crate) enum Placed {
 pub(crate) enum Stands {
     /// A write the device holds and the box has not taken.
     Unsettled(Standing),
-    /// The device keeps an answer until `until`, and Undo drops it.
-    Held { until: i64 },
+    /// The device keeps an answer, and Undo drops it. `at` orders the held items.
+    Held { at: i64 },
     /// The box took it, at `at`.
     Taken { at: i64 },
 }
@@ -71,7 +71,7 @@ impl Placed {
     #[must_use]
     pub(crate) fn of(stands: Stands) -> Placed {
         match stands {
-            Stands::Held { until } => Placed::Pile(Way::Held { until }),
+            Stands::Held { at } => Placed::Pile(Way::Held { at }),
             Stands::Unsettled(
                 Standing::Sending
                 | Standing::AwaitingTrust
@@ -274,7 +274,7 @@ pub(crate) fn stands(
     closed_today: Option<i64>,
 ) -> Option<Stands> {
     if let Some(held) = unsent.held.get(&e.todo) {
-        return Some(Stands::Held { until: held.until });
+        return Some(Stands::Held { at: held.until });
     }
     let tap = taps.get(&e.todo);
     let piled = match tap {

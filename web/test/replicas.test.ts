@@ -1,5 +1,5 @@
-// The tab's replicas of the inbox and the conversations read as the box reads the same objects, byte for byte,
-// whatever order the objects arrived in and however a sync was cut, and two tabs that hold the same objects read alike.
+// The tab's Inbox and conversations read as the box reads the same objects, byte for byte. The conversations' objects
+// read so whatever order they arrived in and however a sync was cut, and two tabs that hold the same ones read alike.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -11,7 +11,7 @@ import { conversationOf, inboxOf, listingOf, objectsOf, owedOf } from "../src/st
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
 import { completed, core } from "./core"
 import { forAll, type Rng, shuffled } from "./gen"
-import { heldChain, holdAll, inboxStoreOf, restsOn } from "./held"
+import { heldChain, holdAll, inboxHeld, restsOn } from "./held"
 import { keyed } from "./keyed"
 
 type Shipped = { hash: string; text: string }
@@ -19,7 +19,6 @@ type Asked = { id: string; before: string | null; limit: string | null; about: s
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
   at: string
   chains: { name: string; untrusted: string[]; objects: Shipped[] }[]
-  inbox: Shipped[]
   conversations: Shipped[]
   keys: Record<string, string>
   stale: Record<string, string>
@@ -32,7 +31,6 @@ const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) 
   skeleton: SkeletonPayload
 }
 const named = (xs: readonly Shipped[]): Named[] => xs.map(o => ({ hash: o.hash, literal: o.text }))
-const inbox = named(box.inbox)
 const conversations = named(box.conversations)
 const chains = box.chains.map(c => ({ name: c.name, untrusted: c.untrusted, objects: named(c.objects), heads: [] }))
 
@@ -53,9 +51,9 @@ const linesOf = (c: readonly Named[], given: Record<string, string> = box.keys):
   return t
 }
 
-/** Every answer the box gave, read by the module from the inbox `i` and the lines `t`: the raw strings, so equal means byte for byte. */
-const read = (i: readonly Named[], t: Lines): string[] => {
-  const p = inboxStoreOf(new core.Proposals(), i)
+/** Every answer the box gave, read by the module from its Inbox and the lines `t`: the raw strings, so equal means byte for byte. */
+const read = (t: Lines): string[] => {
+  const p = inboxHeld(core)
   try {
     const memory = JSON.stringify(box.memory)
     return [
@@ -70,10 +68,10 @@ const read = (i: readonly Named[], t: Lines): string[] => {
   }
 }
 
-const answers = (i: readonly Named[], c: readonly Named[], given: Record<string, string> = box.keys): string[] => {
+const answers = (c: readonly Named[], given: Record<string, string> = box.keys): string[] => {
   const t = linesOf(c, given)
   try {
-    return read(i, t)
+    return read(t)
   } finally {
     t.free()
   }
@@ -102,11 +100,11 @@ const rounds = (r: Rng, objects: readonly Named[]): Named[][] => {
 }
 
 test("the module reads the box's objects as the box does, byte for byte", () => {
-  assert.deepEqual(answers(inbox, conversations), expected)
+  assert.deepEqual(answers(conversations), expected)
 })
 
 test("an erased slot reads as erased whatever key a tab still holds, and the tab forgets what the box's sweep does", () => {
-  assert.deepEqual(answers(inbox, conversations, box.stale), expected, "a stale key opens nothing an erasure names")
+  assert.deepEqual(answers(conversations, box.stale), expected, "a stale key opens nothing an erasure names")
   for (const [given, owed] of [[box.stale, Object.keys(box.erased)], [box.keys, []]] as const) {
     // A tab whose pull handed it `given`, as a tab that pulled before the erasure holds its key.
     const lines = new core.Lines()
@@ -126,13 +124,12 @@ test("an erased slot reads as erased whatever key a tab still holds, and the tab
 test("a reading is a function of the object set: any order, any duplicate", () => {
   forAll(40, r => {
     const twice = (xs: readonly Named[]) => shuffled(r, [...xs, ...xs.filter(() => r.bool(0.3))])
-    assert.deepEqual(answers(twice(inbox), twice(conversations)), expected)
+    assert.deepEqual(answers(twice(conversations)), expected)
   })
 })
 
 test("a sync cut anywhere reads, and the last round reads as the box, in lines held round by round", () => {
   forAll(25, r => {
-    const i = rounds(r, causal(r, inbox))
     const c = rounds(r, causal(r, conversations))
     // One tab's lines, each round's new objects held on top of the last's, so every round reads through what the
     // rounds before it computed.
@@ -143,17 +140,13 @@ test("a sync cut anywhere reads, and the last round reads as the box, in lines h
       for (const lines of c) {
         t.hold(objectsOf(lines.slice(held)), "[]")
         held = lines.length
-        // The two stores sync apart, so a conversation can name a proposal the inbox has not brought yet: that refusal
-        // is the reading's, and any other is a bug.
-        for (const inboxHeld of i) {
-          try {
-            read(inboxHeld, t)
-          } catch (error: unknown) {
-            assert.match(String(error), /does not hold|no conversation named|lacks \d+ of its lines here/)
-          }
+        try {
+          read(t)
+        } catch (error: unknown) {
+          assert.match(String(error), /no conversation named|lacks \d+ of its lines here/)
         }
       }
-      assert.deepEqual(read(i.at(-1) ?? [], t), expected)
+      assert.deepEqual(read(t), expected)
     } finally {
       t.free()
     }
@@ -162,8 +155,8 @@ test("a sync cut anywhere reads, and the last round reads as the box, in lines h
 
 test("two tabs that took the same objects in different rounds read alike", () => {
   forAll(25, r => {
-    const one = answers(causal(r, inbox), causal(r, conversations))
-    const two = answers(shuffled(r, inbox), causal(r, conversations).reverse())
+    const one = answers(causal(r, conversations))
+    const two = answers(causal(r, conversations).reverse())
     assert.deepEqual(two, one)
     assert.deepEqual(one, expected)
   })
@@ -171,7 +164,7 @@ test("two tabs that took the same objects in different rounds read alike", () =>
 
 test("the decoded readings are the wire's shapes", () => {
   const lines = linesOf(conversations)
-  const p = inboxStoreOf(new core.Proposals(), inbox)
+  const p = inboxHeld(core)
   const s = {
     inbox: (at: string, memory: MemoryPayload | null): InboxProposalsPayload => JSON.parse(new TextDecoder().decode(inboxOf(p, at, memory).bytes)),
     list: () => listingOf(lines, p, []).list,

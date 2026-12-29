@@ -3,7 +3,7 @@
 //! with `WebCrypto` and hands over the signature, and this module checks and prints it.
 
 use prodrome_dag::sign::Registrar;
-use prodrome_data::event::{Actor, Envelope, canonical_envelope, seal_hash};
+use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
 use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::{PublicKey, Signature, Signed};
 use prodrome_wasm_exports::Holds as _;
@@ -13,6 +13,7 @@ use suzatary_api::wire::{
 use suzatary_signatures::signatures::{Enrolment, Trust};
 use wasm_bindgen::prelude::*;
 
+use crate::decision::actor_of;
 use crate::line_rows::name;
 use crate::{Event, Todos, json as printed_json, parsed, refused};
 
@@ -51,28 +52,21 @@ pub(crate) fn key_of(key: &str) -> Result<PublicKey, JsError> {
     PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))
 }
 
-/// `key` asking to write as `actor`.
-pub(crate) fn enrolment(actor: &str, key: &str) -> Result<Enrolment, JsError> {
-    Ok(Enrolment {
-        actor: Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?,
-        key: key_of(key)?,
-    })
-}
-
+#[wasm_bindgen]
 impl Todos {
-    /// The name of the `KeyAdded` a device card asks for, in these objects' first prodrome:
-    /// what a trusted device signs to vouch for `key` writing as `actor`.
-    pub(crate) fn key_added(&self, actor: &str, key: &str) -> Result<String, JsError> {
+    /// The name of the registration of `key` writing as `writes_as`, in these objects' first
+    /// prodrome: what a trusted device signs to vouch for it.
+    pub fn vouching(&self, writes_as: &str, key: &str) -> Result<String, JsError> {
         let read = self.0.replica().read().map_err(refused)?;
-        enrolment(actor, key)?
-            .added(read.dag)
+        let asks = Enrolment {
+            actor: actor_of(writes_as)?,
+            key: key_of(key)?,
+        };
+        asks.added(read.dag)
             .map(|added| seal_hash(&added).to_hex())
             .ok_or_else(|| refused("these objects begin no prodrome yet"))
     }
-}
 
-#[wasm_bindgen]
-impl Todos {
     /// The class's `verify`, with each object beneath an epoch that no key proves read as
     /// history written before signatures rather than as a finding, as the box's own verify
     /// reads it.

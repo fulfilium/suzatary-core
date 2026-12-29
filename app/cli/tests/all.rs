@@ -73,6 +73,8 @@ mod init;
 mod instance;
 #[path = "junk.rs"]
 mod junk;
+#[path = "letters.rs"]
+mod letters;
 #[path = "live_blocks.rs"]
 mod live_blocks;
 #[path = "mail.rs"]

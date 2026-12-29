@@ -3541,6 +3541,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-store"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=d77db7d5c1ebf3f01361fa042539208890bdfaa6#d77db7d5c1ebf3f01361fa042539208890bdfaa6"
+dependencies = [
+ "chrono",
+ "prodrome-core",
+ "prodrome-json",
+ "prodrome-wasm-exports",
+ "prosopon",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "url",
+ "viewtree",
+]
+
+[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4532,6 +4549,8 @@ dependencies = [
  "prodrome-term",
  "prodrome-todo",
  "proptest",
+ "prosopon",
+ "prosopon-store",
  "regex",
  "rmcp",
  "rustix",
@@ -4571,6 +4590,7 @@ dependencies = [
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-taps",
  "suzatary-testkit",
  "suzatary-todo",
  "suzatary-tooling",
@@ -4584,6 +4604,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "viewtree",
 ]
 
 [[package]]
@@ -4880,7 +4901,6 @@ dependencies = [
  "prodrome-reading",
  "prodrome-term",
  "prodrome-todo",
- "prodrome-wasm-exports",
  "proptest",
  "schemars",
  "serde",
@@ -4897,7 +4917,6 @@ dependencies = [
  "suzatary-record",
  "suzatary-services",
  "suzatary-signatures",
- "suzatary-skeleton",
  "suzatary-store",
  "suzatary-todo",
  "suzatary-triage",
@@ -5243,6 +5262,7 @@ dependencies = [
  "prodrome-todo",
  "proptest",
  "prosopon",
+ "prosopon-store",
  "qrcode",
  "serde",
  "serde_json",
@@ -5261,6 +5281,7 @@ dependencies = [
  "suzatary-plan",
  "suzatary-record",
  "suzatary-release",
+ "suzatary-taps",
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
@@ -5472,6 +5493,7 @@ dependencies = [
  "prodrome-term",
  "prodrome-todo",
  "proptest",
+ "prosopon-store",
  "rustls",
  "serde",
  "serde_json",
@@ -5507,6 +5529,7 @@ dependencies = [
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-taps",
  "suzatary-testkit",
  "suzatary-todo",
  "suzatary-topics",
@@ -5515,6 +5538,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "ts-rs",
+ "viewtree",
 ]
 
 [[package]]
@@ -5645,6 +5669,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "suzatary-taps"
+version = "0.0.0"
+dependencies = [
+ "prodrome-data",
+ "prodrome-json",
+ "proptest",
+ "prosopon",
+ "prosopon-store",
+ "serde_json",
+ "suzatary-connect",
+ "suzatary-inbox",
+ "suzatary-taps",
+ "viewtree",
+]
+
+[[package]]
 name = "suzatary-testkit"
 version = "0.0.0"
 dependencies = [
@@ -5763,12 +5803,15 @@ dependencies = [
  "prodrome-dag",
  "prodrome-data",
  "prodrome-fpl",
+ "prodrome-json",
  "prodrome-memo",
  "prodrome-reading",
  "prodrome-term",
  "prodrome-todo",
  "prodrome-wasm-exports",
  "proptest",
+ "prosopon",
+ "prosopon-store",
  "serde",
  "serde_json",
  "sha2",
@@ -5785,11 +5828,13 @@ dependencies = [
  "suzatary-skeleton",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-taps",
  "suzatary-todo",
  "suzatary-topics",
  "suzatary-triage",
  "thiserror",
  "ts-rs",
+ "viewtree",
  "wasm-bindgen",
 ]
 

@@ -6,52 +6,40 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-import type { Lines, Named, Proposals } from "../src/stores/core"
+import type { InboxThread, Lines, Named } from "../src/stores/core"
 import type { Left, SyncEvent } from "../src/wire/generated/core"
 import { core } from "./core"
-import { BOX_INBOX_NODES, entriesOf, heldChain, inboxStoreOf, restsOn } from "./held"
-import { barsToldIn, conversationOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
+import { entriesOf, heldChain, inboxHeld } from "./held"
+import { barsToldIn, conversationOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
-import type { InboxNode, MemoryPayload } from "../src/wire/generated/wire"
+import type { MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
 import { named } from "./print"
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
   at: string
-  inbox: Shipped[]
   conversations: Shipped[]
   keys: Record<string, string>
   memory: MemoryPayload
 }
 const shipped = (xs: readonly Shipped[]): Named[] => xs.map(o => ({ hash: o.hash, literal: o.text }))
 
-const asked = box.inbox.find(o => o.text.includes("act=Remember(text="))
-// A dismissal resting on its card; the lagging conversation's own dismissal rests on nothing.
-const dismissed = box.inbox.find(o => o.text.includes("event=Dismissed(") && /deps=\('[0-9a-f]{64}',\)/.test(o.text))
-if (asked === undefined || dismissed === undefined) throw new Error("replicas.json has no remember card and dismissal")
-const LOST = "p00000000000000000000000000000001"
-const proposal = (text: string): string => text.replace(/proposal='p[0-9a-f]{32}'/, `proposal='${LOST}'`)
-// The card as an older schema printed it, and a dismissal resting on it.
-const unread = named(proposal(asked.text).replace(/act=Remember\(text='[0-9a-f]+', /, "act=Remember("))
-const resting = named(proposal(dismissed.text).replace(/deps=\('[0-9a-f]{64}',\)/, `deps=('${unread.hash}',)`))
-
-// What the box says of them, as a newer schema than this one's reads them: a card, and a dismissal of it.
-const node = (o: Named, header: InboxNode["header"]): InboxNode => ({ hash: o.hash, parents: restsOn({ hash: o.hash, literal: o.literal }), size: o.literal.length, header })
-const nodes: readonly InboxNode[] = [
-  ...BOX_INBOX_NODES,
-  node(unread, { node: "asked", proposal: LOST }),
-  node(resting, { node: "responded", proposal: LOST, phase: { phase: "dismissed" } }),
-]
+const proposed = box.conversations.find(o => o.text.includes("event=Proposed("))
+if (proposed === undefined) throw new Error("replicas.json has no conversation that proposed a card")
+const LOST = "of-an-older-schema"
+const lost = (text: string): string => text.replace(/conversation='[^']*'/, `conversation='${LOST}'`)
+// A line as an older schema printed it, and a line resting on it.
+const unread = named(lost(proposed.text).replace(/deps=\([^)]*\)/, "deps=()").replace(/, object='[^']*'/, ""))
+const resting = named(lost(proposed.text).replace(/deps=\([^)]*\)/, `deps=('${unread.hash}',)`))
 
 // No chain held: every proposal's price reads as it would with nothing to refer into.
 const none = new core.Chains()
-const inbox = shipped(box.inbox)
 const conversations = shipped(box.conversations)
-const held = [...inbox, unread, resting]
+const held = [...conversations, unread, resting]
 
-// The inbox `i` and the box's lines as the worker reads them.
-type Reading = { readonly p: Proposals; readonly lines: Lines }
+// The Inbox and the lines as the worker reads them.
+type Reading = { readonly p: InboxThread; readonly lines: Lines }
 const answers = ({ p, lines }: Reading): unknown[] => [
   inboxOf(p, box.at, box.memory),
   listingOf(lines, p, []).list,
@@ -59,19 +47,19 @@ const answers = ({ p, lines }: Reading): unknown[] => [
   searchOf(lines, "deed", true),
 ]
 // The worker's join of what the stores left out, as its `Left` question tells it.
-const leftOf = ({ p, lines }: Reading): Left => {
+const leftOf = ({ lines }: Reading): Left => {
   const out = new core.LeftOut()
   try {
-    return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)])) ?? excluded.UNTOLD
+    return toldIn(out, "stores", excluded.told(linesLeft(lines))) ?? excluded.UNTOLD
   } finally {
     out.free()
   }
 }
-const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
+const reading = <A>(c: readonly Named[], ask: (s: Reading) => A): A => {
   const lines = new core.Lines()
-  const p = inboxStoreOf(new core.Proposals(), i, nodes)
+  const p = inboxHeld(core)
   try {
-    lines.hold(objectsOf(conversations), "[]")
+    lines.hold(objectsOf(c), "[]")
     keyed(lines, box.keys)
     return ask({ p, lines })
   } finally {
@@ -81,15 +69,15 @@ const reading = <A>(i: readonly Named[], ask: (s: Reading) => A): A => {
 }
 
 test("law: an unparseable print and what rests on it change no reading of the rest", () => {
-  assert.deepEqual(reading(held, answers), reading(inbox, answers))
-  assert.deepEqual(reading(inbox, leftOf), excluded.UNTOLD)
+  assert.deepEqual(reading(held, answers), reading(conversations, answers))
+  assert.deepEqual(reading(conversations, leftOf), excluded.UNTOLD)
 })
 
 test("law: what was left out is exactly the print, in the parse's words, with what rests on it", () => {
   const whole = reading(held, leftOf)
   const left = whole.details
   assert.deepEqual(left.map(x => [x.name, x.resting]), [[unread.hash, [resting.hash]]])
-  assert.match(left[0]?.why ?? "", /^failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text$/)
+  assert.match(left[0]?.why ?? "", /^failed to parse: .*missing object$/)
   assert.deepEqual([whole.said, whole.notices], ["", []])
 })
 

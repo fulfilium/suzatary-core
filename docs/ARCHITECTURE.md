@@ -235,9 +235,9 @@ again by a sync).
 | requests | each signed request the box performed | pushed |
 | local, uploads, kept | the box's own files, the owner's uploads, the files a verb kept, for the model or for the owner to open | local |
 
-A device holds the skeleton of a store and some of its content. A reading over them gives what the
-box would give at the same skeleton, or names the content it waits for; it never gives a partial
-answer. Held by `app/stores/tests/chain_skeleton.rs` and `app/inbox/tests/skeleton_reads.rs`.
+A device holds the Inbox whole. Of every other store it holds the skeleton and some of the content:
+a reading over them gives what the box would give at the same skeleton, or names the content it
+waits for; it never gives a partial answer. Held by `app/stores/tests/chain_skeleton.rs`.
 
 ## 4. The laws a change can break
 

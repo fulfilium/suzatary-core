@@ -50,7 +50,7 @@ export const completed = (todos: Todos, todo: string, at: string, actor: string)
   spelled(todos, { type: "Lifecycle", todo, kind: "Completed", note: "" }, at, actor).event
 
 export const vouching = (links: readonly Named[], writes_as: string, key: string): string =>
-  asked(links, t => t.vouching(core.decide(JSON.stringify({ type: "Vouch", proposal: "p", note: "", writes_as, key }), "2026-09-02T12:00:00", "ada")))
+  asked(links, t => t.vouching(writes_as, key))
 
 export const provenanceOf = (links: readonly Named[], root: string | null): readonly ProvenanceRow[] =>
   d.orThrow("provenance", asked(links, t => t.provenance(root)), d.arr(payload.ProvenanceRow))

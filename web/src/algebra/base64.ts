@@ -1,4 +1,4 @@
-// The bytes a base64 string spells, as the box and the page hand files to each other.
+// Bytes and the base64 string that spells them, as the box and the page hand files to each other.
 
 export namespace base64 {
   export const bytes = (text: string): Uint8Array<ArrayBuffer> => {
@@ -7,5 +7,7 @@ export namespace base64 {
     for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i)
     return data
   }
+
+  export const text = (data: Uint8Array): string => btoa(Array.from(data, byte => String.fromCharCode(byte)).join(""))
 }
 export default base64

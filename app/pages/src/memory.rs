@@ -49,9 +49,7 @@ impl Act {
         match done {
             runtime::Act::Forget { .. } => Some(Question::Memory),
             runtime::Act::Retract { .. } => Some(Question::Record),
-            runtime::Act::Answer { .. }
-            | runtime::Act::LetGo { .. }
-            | runtime::Act::LetGoRow { .. }
+            runtime::Act::LetGoRow { .. }
             | runtime::Act::CancelWatch { .. }
             | runtime::Act::Build { .. }
             | runtime::Act::Replace { .. }

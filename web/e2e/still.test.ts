@@ -187,7 +187,7 @@ app.scene("an Inbox answer leaves the list at the tap, is held, and a late answe
   assert.equal(await app.page.evaluate<number>(`document.querySelector('${card(id)}') === null ? 1 : 0`), 1, "the card is out of the list");
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
   assert.equal(await todoIn("e2eholdlate"), false, "nothing reached the box during the hold");
-  const release = await app.page.holdRequests(["/objects"]);
+  const release = await app.page.holdRequests(["/api/stores/inbox/letters"]);
   const held = await app.page.evaluate<[string, number, number][]>(PILE_PLACES);
   assert.ok(held.length > 1, "a settled item stands under the held one");
   await app.page.waitFor(`${pileWhen("on its way")} === 1`, { timeout: HOLD_MS + 8000 });
@@ -202,12 +202,16 @@ app.scene("an Inbox answer leaves the list at the tap, is held, and a late answe
 
 app.scene("a refused Inbox answer brings the card back in the box's words", async () => {
   const id = await cardProposed("propose a held refused answer");
-  await app.page.refuseObjects(["/objects"], "this device may not answer cards here.");
+  await app.page.refuseObjects(["/api/stores/inbox/letters"], "this device may not answer cards here.");
   await confirmed(id);
   await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
-  await letGoOfRefusals();
+  // Answered again, the card clears its refusal from the strip.
+  await app.page.resumeRequests();
+  await confirmed(id);
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdrefused"))`, { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(NEWS_QUIET, { timeout: 15000 });
 });
 
 app.scene("the foot notice ends with the hold", async () => {

@@ -6,6 +6,7 @@ use ts_rs::TS;
 use suzatary_base::opaque::Opaque;
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store;
+use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::wire::inbox::{Asker, Card, CodingSession, ProposedAct};
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::words;
@@ -247,48 +248,16 @@ pub enum ProposalState {
     Unreadable,
 }
 
-/// Where the owner's decision on a card stands on one device, as that device's journal reads it
-/// (`suzatary_store::replica::journal`). The box draws every row `Undecided`, or `Taken` once it
-/// holds a tap that no response answers; the device sets the rest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Decided {
-    Undecided {},
-    Decided { standing: CardStanding },
-}
-
-/// What a card says of a decision the device holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum CardStanding {
-    /// The device holds it back until `until` (milliseconds on its clock), so Undo can drop it.
-    Held {
-        #[ts(type = "number")]
-        until: i64,
-    },
-    /// The journal holds it and no object spells it yet.
-    Kept {},
-    /// The core would not spell it as an object, so the device keeps it until the person lets it go.
-    Unmade {},
-    /// An object spells it and the box has not taken it.
-    Sending {},
-    /// The box keeps it until this device is trusted.
-    AwaitingTrust {},
-    /// The box refused it for good, in its own words.
-    Refused { why: String },
-    /// The box holds it and no response answers it.
-    Taken {},
-}
-
 /// Every field whole: the tap names an index, so what is shown is exactly what is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct ProposalRow {
     /// What the box's routes name: the card's place in its conversation.
     pub index: usize,
     /// What a tap names: the filed proposal, so its signature covers what was shown.
-    pub proposal: String,
-    /// The names of the proposal's heads in the state it was drawn from, never empty: a tap rests
-    /// on them, so it says what its person saw.
+    #[ts(type = "string")]
+    pub proposal: ProposalId,
+    /// The names of the box's newest writes on the proposal in the state it was drawn from, never empty: a tap rests
+    /// on them, so it says what its person saw. Taps are not among them, since the box may have refused one.
     pub over: Vec<String>,
     pub act: ProposedAct,
     pub card: Card,
@@ -298,7 +267,6 @@ pub struct ProposalRow {
     pub sources: Vec<Reference>,
     pub at: String,
     pub state: ProposalState,
-    pub decided: Decided,
     /// The transport's words, the recipients, or the owner's reason; `""` while standing.
     pub outcome: String,
     pub tries: u32,

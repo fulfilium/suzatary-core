@@ -2,9 +2,12 @@
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
 import { readFileSync } from "node:fs"
-import type { ChainNode, ChainSkeleton, FoldPayload, InboxNode, InboxSkeleton, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import type { ChainStore, Chains, Core, Named, ObjectStore, Proposals } from "../src/stores/core"
+import type { ChainNode, ChainSkeleton, FoldPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainStore, Chains, Core, InboxThread, Named, ObjectStore } from "../src/stores/core"
 import { holdIn, listOf, objectsOf } from "../src/stores/core"
+import inboxthread from "../src/stores/inboxthread"
+import inboxstore from "../src/stores/inboxstore"
+import type questions from "../src/stores/questions"
 
 const NAME = /[0-9a-f]{64}/g
 const GENESIS = /^Change\(genesis='([0-9a-f]{64})', /
@@ -43,29 +46,33 @@ export const storeOf = <S extends ObjectStore>(store: S, objects: readonly Store
   return store
 }
 
-// The inbox held as a tab holds it: the skeleton of `objects`, their nodes as the box serves them (`nodes`, of which those
-// of `objects` are taken), landed, and each object's literal.
-export const BOX_INBOX_NODES: readonly InboxNode[] = (JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { inbox_skeleton: { nodes: InboxNode[] } }).inbox_skeleton.nodes
+// What the box tells a device that holds no Inbox yet, and the key that signs for it.
+const told = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { readonly inbox_opening: unknown; readonly root: string }
+export const OPENING: inboxstore.Opening = { root: told.root, store: JSON.stringify(told.inbox_opening) }
 
-export const inboxStoreOf = (store: Proposals, objects: readonly StoredObject[], nodes: readonly InboxNode[] = BOX_INBOX_NODES): Proposals => {
-  const given = new Set(objects.map(o => o.hash))
-  const here = nodes.filter(n => given.has(n.hash))
-  const named = new Set(here.flatMap(n => n.parents))
-  const answer: InboxSkeleton = {
-    heads: { are: "these", heads: here.map(n => n.hash).filter(h => !named.has(h)) },
-    geneses: held(objects),
-    epoch: 1,
-    nodes: [...here],
-    since: "Known",
-    frontier: { digest: "0".repeat(64), count: here.length },
-    rest: 0,
-    size: 0,
-    weight: 0,
-  }
-  store.piece(JSON.stringify(answer), 1)
-  store.land().free()
-  store.hold(JSON.stringify(objects.map(o => ({ hash: o.hash, text: o.literal }))), "[]")
-  return store
+/** The Inbox of the fixture as the worker holds it once it opened. The caller frees it. */
+export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxstore.flags(null, { type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
+
+// What the box answers for the Inbox at `path`: its first letter.
+export const inboxAnswered = (path: string): Response | null => (path === inboxthread.LETTERS ? new Response(OPENING.store) : null)
+
+// The page is served over plain http, so the Inbox keeps nothing on the device: these tests read the stores beside it.
+// What a worker's global has and node's has not. A fault of the thread fails the test it falls in.
+Object.assign(globalThis, {
+  isSecureContext: false,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  reportError: (fault: unknown) => {
+    throw fault
+  },
+})
+
+/** A worker whose Inbox opens as a page that only reads opens it. */
+export const openInbox = <W extends ReturnType<typeof questions.serve>>(serve: W): W => {
+  const { port1 } = new MessageChannel()
+  serve.inbox({ inbox: port1, signs: { type: "Reads" } })
+  serve.inbox({ inbox: { root: OPENING.root, actor: null } })
+  return serve
 }
 
 // What the box serves of the life chain of the fixture, by skeleton: each node with its header.
