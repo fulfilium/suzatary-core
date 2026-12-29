@@ -1,23 +1,23 @@
 /**
- * A STORE REWRITTEN UNDER A REPLICA. A tab syncs a world, goes offline, taps a card that stands, dismisses a card the box
- * is about to leave out and asks a question in a conversation whose lines are about to take new names, and then meets the
- * box after it rewrote both stores in place (`suzatary-dev fixture-rewrite`, a plan of this scene's own). The tab starts
- * over on the second world. The tap on the card that stands is performed; the question is written again over the new
- * lines and performed; the dismissal, whose card is gone, is refused on the phone with the box's words, once; and a new tap
- * and a new question are performed. The tab is reloaded after the rewrite and before it meets the box, and the question
- * is still written again, from the device's journal. The scene names no migration, so it stays after the migration is deleted.
+ * STORES THAT CHANGED UNDER A REPLICA. A tab syncs a world, goes offline, taps a card that stands, dismisses a card the
+ * box is about to lose and asks a question in a conversation whose lines are about to take new names, and then meets the
+ * box after `suzatary-dev fixture-rewrite`: its lines are rewritten, and its Inbox came back without the card. The tab
+ * starts over on the second world of the lines, and gives the Inbox back the card with the dismissal over it. So the tap
+ * on the card that stands is performed, the question is written again over the new lines and performed, the dismissal
+ * stands, nothing is refused, and a new tap and a new question are performed. The tab is reloaded before it meets the box,
+ * and the question is still written again, from the device's journal. The scene names no migration, so it stays after the
+ * migration is deleted.
  */
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
+import { atTheTerminal, converse, OPEN_PILE, PHONE, PILE_STATE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("rewritten");
 
 const LEASE = `.inboxpage .proposal.proposal-act-changes[data-conversation="lease"]`;
 const OFFLINE = ["/api/", "/events"];
-const GONE = "the box refused it: this proposal is not one the box holds";
 
 /** `said` asked in the conversation `id`: the composer is empty once the tab has kept the line. */
 async function ask(id: string, said: string): Promise<void> {
@@ -32,13 +32,16 @@ async function ask(id: string, said: string): Promise<void> {
 const outbox = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".outboxbar li")].map((l) => l.textContent)`);
 
+/** What the pile says of the lease card: "on its way" until the box has taken the dismissal, and then "Cancelled" with a time. */
+const DISMISSED = `(${OPEN_PILE}, [...document.querySelectorAll("[data-pile]")].find((item) => item.textContent.includes("add renewlease"))?.querySelector("${PILE_STATE}")?.textContent)`;
+
 /** The questions the person asked in the conversation on the page. */
 const asked = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".turn-person")].map((t) => t.textContent)`);
 
 const picture = (state: string): Promise<void> => app.page.screenshot(join(PICTURES, `phone-light-rewritten-${state}.png`));
 
-app.scene("a tab holding writes across a rewrite starts over, keeps what stands and is told what is gone", async () => {
+app.scene("a tab holding writes across a rewrite starts over, keeps what stands and gives back what the box lost", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
   // World one: a question in the lease card's conversation, so a line rests on the line that names the card.
@@ -63,7 +66,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await ask("lease", "and when is it due");
   await picture("2-held-offline");
 
-  // The box rewrites its stores under the tab, and the tab is reloaded before it reaches the box: the question stays
+  // The box's stores change under the tab, and the tab is reloaded before it reaches the box: the question stays
   // where it was asked, and nothing new is said.
   atTheTerminal(["fixture-rewrite"]);
   await app.page.reload();
@@ -83,17 +86,13 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   assert.ok(!(await app.page.evaluate<string>("document.body.innerText")).includes("The box refused a line"), "a question written again does not say it was refused");
   await picture("3-after");
 
-  // The dismissal of the card that is gone is refused with the box's words, once, and nothing waits.
-  await app.page.waitFor(`document.querySelectorAll(".outboxbar li").length === 1 && document.querySelector(".outboxbar li").textContent.includes(\`${GONE}\`)`, { timeout: 90000 });
-  const held = await outbox();
-  assert.equal(held.length, 1, `one write is left, ${JSON.stringify(held)}`);
-  assert.ok(!held[0]!.includes("waiting for the box"), "and it waits for nothing");
+  // The box has the lost card again, with the dismissal over it: nothing is refused and nothing waits.
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposals[data-box='Answered']") !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${LEASE}').length`), 0, "and the lease card is gone");
-  await app.page.evaluate(`document.querySelector(".outboxbar summary")?.click()`);
-  await app.page.evaluate(`document.querySelector(".outboxbar").scrollIntoView({ block: "start" })`);
-  await picture("4-refused");
+  await app.page.waitFor(`${DISMISSED}?.startsWith("Cancelled")`, { timeout: 90000 });
+  assert.deepEqual(await outbox(), [], "nothing waits");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${LEASE} .act-dismiss').length`), 0, "the lease card asks for no tap");
+  await picture("4-dismissed");
 
   // The tap on the card that stands was sent as it was.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${standing}`);
@@ -102,7 +101,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   // A new question and a new tap are performed, as they were before the rewrite.
   await ask("lease", "a new question after the rewrite");
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 3`, { timeout: 30000 });
-  assert.equal((await outbox()).length, 1, "nothing new is held back");
+  assert.deepEqual(await outbox(), [], "nothing is held back");
   await converse(app.page, WRITE_BASE, "propose an inbox tap test changeset");
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
   await tapped(app.page, `${card} .act-confirm`);

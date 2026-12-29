@@ -268,6 +268,9 @@ the box's signed snapshot over the new tips stands for them. For the library tha
 old one is over, and what was never taken is said again in the new one. The Inbox did not need this, since it was not
 rewritten.
 
+A rewrite that leaves an object out and keeps the genesis removes nothing. To a device that is a box that lost the
+object, and the device gives it back.
+
 ## 8. What is left
 
 | | Pull request | What it deletes |
