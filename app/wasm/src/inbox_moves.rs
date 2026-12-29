@@ -11,12 +11,17 @@ use prosopon::kept::{Given, Root};
 use prosopon_store::server::Gives;
 use serde::{Deserialize, Serialize};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_signatures::signatures::as_text;
+use suzatary_skeleton::prints::Prints;
+use suzatary_skeleton::replica::{Header, Skeletal};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal::{Hold, Seen};
+use suzatary_store::replica::objects::{self, Objects};
 use suzatary_store::replica::writes::Standing;
+use suzatary_store::snapshot::{self, Held as _};
 use suzatary_taps::Tap;
 use suzatary_topics::secretary::readings;
 use viewtree::Whose;
@@ -25,8 +30,9 @@ use viewtree::state::{Holder, Wait};
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision, card_of};
-use crate::inbox_rows::Proposals;
 use crate::inbox_thread::InboxThread;
+use crate::line_rows::prints;
+use crate::object_rows::form_of;
 use crate::{json, parsed, refused};
 
 /// An answer of the older build's journal, under its key there.
@@ -107,11 +113,39 @@ struct Vouches {
     key: String,
 }
 
+/// What the log of the older build says of an object beside its name.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "node", rename_all = "lowercase")]
+enum InboxHeader {
+    Structure { kind: String },
+    Asked { proposal: String },
+    Responded { proposal: String, phase: Phase },
+    Tapped { proposal: String },
+    Removed { proposal: String },
+}
+
+impl Header for InboxHeader {
+    fn genesis(&self) -> bool {
+        matches!(self, InboxHeader::Structure { kind } if kind == "Genesis")
+    }
+}
+
+type Log = Objects<Skeletal<InboxHeader>>;
+
+/// `"This"`, `"Other"` or `"None"`: whether `bytes`, a snapshot or a frame of the older build's log, are of the form
+/// that this build reads, of another, or too short to name one.
+#[wasm_bindgen]
+#[must_use]
+pub fn inbox_form(bytes: &[u8]) -> String {
+    form_of(Log::FORM, bytes).to_owned()
+}
+
 /// The Inbox as the older build kept it, read for the last time.
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct InboxBefore {
-    old: Proposals,
+    log: Log,
+    texts: Prints,
 }
 
 #[wasm_bindgen]
@@ -122,29 +156,36 @@ impl InboxBefore {
         Self::default()
     }
 
-    pub fn load(&mut self, bytes: Option<Vec<u8>>) -> Result<(), JsError> {
-        self.old.0.load(bytes, &[]).map(drop)
+    pub fn load(&mut self, bytes: &[u8]) -> Result<(), JsError> {
+        let kept = snapshot::from_snapshot(bytes).map_err(|e| refused(e.to_string()))?;
+        self.log.join(&kept);
+        Ok(())
     }
 
     pub fn apply(&mut self, frame: &[u8]) -> Result<(), JsError> {
-        self.old.0.apply(frame).map(drop)
+        let step = objects::unframe(frame).map_err(|e| refused(e.to_string()))?;
+        self.log.apply(&step);
+        Ok(())
     }
 
     /// Takes in `[{hash, text}]`, the texts that the device kept beside the log.
     pub fn hold(&mut self, texts: &str) -> Result<(), JsError> {
-        self.old.0.hold(texts, "[]").map(drop)
+        self.texts.hold(prints(texts, "texts")?, &BTreeSet::new());
+        Ok(())
     }
 
     /// The name of every object the log speaks of, as a JSON array.
     pub fn named(&self) -> Result<String, JsError> {
-        self.old.0.named()
+        let holding = self.log.rows().holding();
+        let nodes = holding.replica().nodes();
+        json(&nodes.map(|node| node.name().to_hex()).collect::<Vec<_>>())
     }
 
     /// `Moved`, as JSON, for the answers `rows` of the journal. A write that the box refused goes with its reason. One
     /// that the box took is given to it again, and it says that it has it.
     pub fn moves(&self, rows: &str) -> Result<String, JsError> {
         let rows: Vec<Kept> = parsed("rows", rows)?;
-        let replica = self.old.0.replica();
+        let replica = &self.log;
         let mut done = Vec::new();
         let mut cards = BTreeSet::new();
         for row in rows {
@@ -185,10 +226,10 @@ impl InboxBefore {
             carried.insert(*name);
         }
 
-        let prints = self.old.0.texts();
-        let texts: BTreeMap<&Hash, &str> = prints
+        let texts: BTreeMap<&Hash, &str> = self
+            .texts
             .names()
-            .filter_map(|name| Some((name, prints.get(name)?)))
+            .filter_map(|name| Some((name, self.texts.get(name)?)))
             .chain(
                 replica
                     .own()

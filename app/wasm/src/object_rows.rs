@@ -21,7 +21,7 @@ use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use ts_rs::TS;
 use wasm_bindgen::JsError;
 
-use suzatary_store::replica::pull::Shape;
+use suzatary_store::replica::pull::{Settles, Shape};
 use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
@@ -32,8 +32,6 @@ use crate::{json, parsed, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
 pub(crate) trait Opened: Schema {
-    /// What a reading is folded into, kept until the next move; `()` where nothing folds it.
-    type Folded;
     fn vocabulary() -> Self::Vocabulary;
 }
 
@@ -58,7 +56,6 @@ pub(crate) struct Store<E: Opened, N = Object, const SIGNATURES: bool = false> {
     replica: Objects<N>,
     prints: Prints,
     read: OnceCell<Result<Replica<E>, Unread>>,
-    pub(crate) folded: OnceCell<E::Folded>,
     version: u32,
     /// The version a move last said moved: a piece that moves the policy alone is said by the
     /// landing after it.
@@ -66,14 +63,11 @@ pub(crate) struct Store<E: Opened, N = Object, const SIGNATURES: bool = false> {
     pull: Puller,
 }
 
-/// A store of objects lands each pull whole, and runs its own work around a landing only where
-/// its rows say so (`Rows::SETTLES`).
-fn shape<E: Opened, N: Rows<E>>() -> Shape {
-    Shape {
-        lands: Lands::Whole,
-        settles: N::SETTLES,
-    }
-}
+/// A store of objects lands each pull whole, and runs no work of its own around a landing.
+const SHAPE: Shape = Shape {
+    lands: Lands::Whole,
+    settles: Settles::Never,
+};
 
 impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Default for Store<E, N, SIGNATURES> {
     fn default() -> Self {
@@ -81,10 +75,9 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Default for Store<E, N, SIGN
             replica: Objects::default(),
             prints: Prints::default(),
             read: OnceCell::new(),
-            folded: OnceCell::new(),
             version: 0,
             told: 0,
-            pull: Puller::new(shape::<E, N>()),
+            pull: Puller::new(SHAPE),
         }
     }
 }
@@ -135,7 +128,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's answer in `text`.
     pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
-        let mut puller = std::mem::replace(&mut self.pull, Puller::new(shape::<E, N>()));
+        let mut puller = std::mem::replace(&mut self.pull, Puller::new(SHAPE));
         let replica: &mut dyn Pulled<Answer = N::Answer, Step = Stepped, Refused = String> = self;
         let stepped = crate::pulls::step(&mut puller, replica, (kind, arg, text), at, N::piece);
         self.pull = puller;
@@ -547,7 +540,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     fn bump(&mut self) {
         self.read = OnceCell::new();
-        self.folded = OnceCell::new();
         self.version = self.version.wrapping_add(1);
     }
 
@@ -758,114 +750,9 @@ struct Text {
 
 /// A store's exports at one schema: a macro because `#[wasm_bindgen]` exports no generic item. A
 /// store `unread` exports no register readings, which only a schema with a JSON view answers.
-/// Only a store the stores' table says a tab writes (`Written`) is `written` and exports
-/// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
         $crate::object_rows::objects_store!($name = $schema, written, unread);
-        $crate::object_rows::objects_store!(@readings $name);
-    };
-    ($name:ident = $schema:ty, written, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default(), ());
-        $crate::object_rows::objects_store!(@refusable $name);
-        $crate::object_rows::objects_store!(@waiting $name);
-    };
-    ($name:ident = $schema:ty, chain) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary(), ());
-        $crate::object_rows::objects_store!(@waiting $name);
-        $crate::object_rows::objects_store!(@literals $name);
-        $crate::object_rows::objects_store!(@letgo $name);
-
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        impl $name {
-            pub fn policy(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.policy()
-            }
-            #[must_use]
-            pub fn settled(&self) -> bool {
-                self.0.settled()
-            }
-            pub fn box_heads(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.box_heads()
-            }
-        }
-    };
-    ($name:ident = $schema:ty, inbox) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_inbox::wire::skeleton::InboxHeader>, false, suzatary_inbox::secretary::inbox_event::InboxVocabulary, suzatary_inbox::secretary::inbox::Fold);
-        $crate::object_rows::objects_store!(@waiting $name);
-        $crate::object_rows::objects_store!(@literals $name);
-        $crate::object_rows::objects_store!(@letgo $name);
-        $crate::object_rows::objects_store!(@readings $name);
-    };
-    (@literals $name:ident) => {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        impl $name {
-            /// The literals fetched by name held and let go (`Store::hold`).
-            pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, wasm_bindgen::JsError> {
-                self.0.hold(add, drop)
-            }
-            pub fn held(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.held()
-            }
-            pub fn named(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.named()
-            }
-            pub fn lacking(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.lacking()
-            }
-        }
-    };
-    (@letgo $name:ident) => {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        impl $name {
-            pub fn let_go(&self, names: &str) -> Result<Vec<u8>, wasm_bindgen::JsError> {
-                self.0.let_go(names)
-            }
-            pub fn stranded(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.stranded()
-            }
-        }
-    };
-    (@waiting $name:ident) => {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        impl $name {
-            pub fn waiting(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.0.waiting()
-            }
-            /// An object store's writes carry no instant of their own, so no clock makes one due.
-            #[must_use]
-            pub fn due(&self, _ahead: Option<f64>, _now: f64) -> Option<f64> {
-                None
-            }
-        }
-    };
-    (@refusable $name:ident) => {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        impl $name {
-            pub fn refused_in(
-                &mut self,
-                asks: &$crate::asks::Asks,
-            ) -> Result<Option<$crate::line_rows::Step>, wasm_bindgen::JsError> {
-                self.0.refused_in(&asks.0)
-            }
-        }
-    };
-    ($name:ident = $schema:ty) => {
-        $crate::object_rows::objects_store!($name = $schema, unread);
-        $crate::object_rows::objects_store!(@readings $name);
-    };
-    ($name:ident = $schema:ty, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default(), ());
-        $crate::object_rows::objects_store!(@refusable $name);
-        const _: () = assert!(
-            matches!(
-                <$schema as suzatary_stores::stores::Store>::KIND.writer(),
-                suzatary_stores::stores::Writer::Box
-            ),
-            "a store a tab writes is `written`"
-        );
-    };
-    (@readings $name:ident) => {
         #[wasm_bindgen::prelude::wasm_bindgen]
         impl $name {
             /// Every entity's registers at `at` (ISO, or `null`) under `untrusted`.
@@ -882,9 +769,55 @@ macro_rules! objects_store {
             }
         }
     };
-    (@base $name:ident = $schema:ty, $rows:ty, $signatures:literal, $vocabulary:expr, $folded:ty) => {
+    ($name:ident = $schema:ty, written, unread) => {
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        impl $name {
+            pub fn refused_in(
+                &mut self,
+                asks: &$crate::asks::Asks,
+            ) -> Result<Option<$crate::line_rows::Step>, wasm_bindgen::JsError> {
+                self.0.refused_in(&asks.0)
+            }
+        }
+    };
+    ($name:ident = $schema:ty, chain) => {
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary());
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        impl $name {
+            /// The literals fetched by name held and let go (`Store::hold`).
+            pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, wasm_bindgen::JsError> {
+                self.0.hold(add, drop)
+            }
+            pub fn held(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.held()
+            }
+            pub fn named(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.named()
+            }
+            pub fn lacking(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.lacking()
+            }
+            pub fn let_go(&self, names: &str) -> Result<Vec<u8>, wasm_bindgen::JsError> {
+                self.0.let_go(names)
+            }
+            pub fn stranded(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.stranded()
+            }
+            pub fn policy(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.policy()
+            }
+            #[must_use]
+            pub fn settled(&self) -> bool {
+                self.0.settled()
+            }
+            pub fn box_heads(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.box_heads()
+            }
+        }
+    };
+    (@base $name:ident = $schema:ty, $rows:ty, $signatures:literal, $vocabulary:expr) => {
         impl $crate::object_rows::Opened for $schema {
-            type Folded = $folded;
 
             fn vocabulary() -> Self::Vocabulary {
                 $vocabulary
@@ -902,6 +835,14 @@ macro_rules! objects_store {
             #[must_use]
             pub fn new() -> $name {
                 $name::default()
+            }
+            pub fn waiting(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.waiting()
+            }
+            /// An object store's writes carry no instant of their own, so no clock makes one due.
+            #[must_use]
+            pub fn due(&self, _ahead: Option<f64>, _now: f64) -> Option<f64> {
+                None
             }
             #[must_use]
             pub fn since(&self) -> String {
@@ -1024,10 +965,6 @@ pub(crate) use objects_store;
 #[path = "object_rows_signed.rs"]
 mod signed;
 
-#[cfg(test)]
-#[path = "object_rows_tap.rs"]
-mod tap;
-
 /// Whether `bytes`, a snapshot or a frame printed under a replica's form, are of `form` (`"This"`),
 /// of another (`"Other"`, an earlier build's), or too short to name one (`"None"`).
 pub(crate) fn form_of(form: u32, bytes: &[u8]) -> &'static str {
@@ -1044,17 +981,6 @@ pub(crate) fn form_of(form: u32, bytes: &[u8]) -> &'static str {
 #[must_use]
 pub fn objects_form(bytes: &[u8]) -> String {
     form_of(<Objects as snapshot::Held>::FORM, bytes).to_owned()
-}
-
-/// [`objects_form`] of the inbox, whose rows are a skeleton.
-#[wasm_bindgen::prelude::wasm_bindgen]
-#[must_use]
-pub fn inbox_form(bytes: &[u8]) -> String {
-    form_of(
-        <Objects<Skeletal<suzatary_inbox::wire::skeleton::InboxHeader>> as snapshot::Held>::FORM,
-        bytes,
-    )
-    .to_owned()
 }
 
 /// [`objects_form`] of a chain, whose rows are a skeleton.
