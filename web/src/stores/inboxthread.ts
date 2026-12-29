@@ -22,6 +22,8 @@ export namespace inboxthread {
     readonly opening: () => Promise<inboxstore.Opening>
     // The store, once it is open.
     readonly held: Promise<InboxThread>
+    // For a page: it fails in the box's words while the box refuses a new device.
+    readonly drawn: () => Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
     // Those that are late on their way to it, or that it refused.
@@ -73,10 +75,11 @@ export namespace inboxthread {
   }
 
   // A new device opens with what the box tells, however long that takes.
-  const told = async (): Promise<string> => {
+  const told = async (refused: (words: string) => void): Promise<string> => {
     for (;;) {
       const response = await http.answered(LETTERS, { type: "Reads" }, AbortSignal.timeout(EXCHANGE_MS)).catch(() => null)
       if (response?.ok === true) return response.text()
+      if (response !== null) refused(await response.text())
       await new Promise<void>(go => void sources.online(0, () => go()))
     }
   }
@@ -143,19 +146,30 @@ export namespace inboxthread {
     let door: Door = "Knows"
     const opening = new Promise<inboxstore.Opening>(ok => (opened = ok))
     const held = new Promise<InboxThread>(ok => (holds = ok))
+    let refused = ""
+    let refuse: () => void = () => {}
+    const refusal = new Promise<void>(ok => (refuse = ok))
     let meets: (met: inboxstore.Met) => void = () => {}
     const met = new Promise<inboxstore.Met>(ok => (meets = ok))
     const open = async (signs: inboxstore.Signs): Promise<thread.Kept<readonly Given[]>> => {
       const before = await device.open(inboxstore.KEPT, thread.restart)
       const kept = (await inboxmoves.log(core, before, say)) ? await device.open(inboxstore.KEPT, thread.restart) : before
       const { root, actor } = await met
-      const by = { root, store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()) }
+      // New words are asked again.
+      const hears = (now: string): void => {
+        if (now === refused) return
+        refused = now
+        refuse()
+        moved()
+      }
+      const by = { root, store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told(hears)) }
       let unread: LeftObject[] | undefined
       left = () => (unread ??= inboxLeft(core, JSON.stringify(kept.held)))
       const program = new core.InboxThread(inboxstore.flags(actor, signs, by, kept.held))
       const moves = inboxstore.who(actor, signs).type === "Reads" ? inboxmoves.NONE : await inboxmoves.answers(program, kept, vouch, say)
       void moves.over.then(() => opened(by))
       holds(program)
+      if (refused !== "") moved()
       taps = () => tapsOf(program)
       const device_ = inboxstore.own(kept, signs)
       const says = (now: Door): void => {
@@ -172,6 +186,8 @@ export namespace inboxthread {
       serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : meets(asked.inbox)),
       opening: () => opening,
       held,
+      // The open store wins: of two settled, a race takes the first.
+      drawn: () => Promise.race([held, refusal.then(() => Promise.reject(new Error(refused)))]),
       taps: () => taps(),
       left: () => left(),
       unsent: () => taps().flatMap(tap => unsent(tap, door)),

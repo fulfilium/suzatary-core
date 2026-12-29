@@ -175,7 +175,7 @@ fn lapsed_calendar_card(instance: &Path) {
     .expect("filed");
 }
 
-/// A server over `copy` as the live smoke runs one: no key resolves, and every secret is missing.
+/// A server over `copy` with no key and every secret missing, so it owes setup cards.
 fn serving(root: &Path, copy: &Path, extra: &[&str]) -> std::process::Child {
     let secrets = root.join("no-secrets.env");
     std::fs::write(&secrets, "").expect("an empty store");

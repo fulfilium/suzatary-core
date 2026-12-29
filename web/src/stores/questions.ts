@@ -437,7 +437,7 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return inboxThread.held.then(async of => {
+          return inboxThread.drawn().then(async of => {
             await turn()
             return inbox({ version: of.version(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory))
           })

@@ -78,13 +78,13 @@ pub(super) struct Place<'a> {
 pub(super) enum Who {
     /// A viewer that acts as nobody.
     Viewer,
-    /// The deployment's owner: the actor its first `act_as` login has. The fixture's root signs
-    /// the copy's registry, so the deployment's own keys stay out of it.
+    /// The deployment's owner: the actor its first `act_as` login has.
     Owner,
 }
 
 /// The instance file's text, every byte kept but the data root, the address, the certificate
-/// directory and the logins: one login, `who`.
+/// directory, the logins (one login, `who`) and the signatures' root, which is the fixture's: a
+/// copy's server signs with the fixture's keys, so the deployment's own stay out of it.
 pub(super) fn retarget(text: &str, place: &Place<'_>, who: &Who) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse().context("parsing the instance file")?;
     let repo = std::path::absolute(place.repo)?;
@@ -107,8 +107,8 @@ pub(super) fn retarget(text: &str, place: &Place<'_>, who: &Who) -> anyhow::Resu
     if matches!(who, Who::Owner) {
         let owner = owner.context("the instance file's [web.act_as] names no actor")?;
         web["act_as"][login] = toml_edit::value(owner);
-        doc["signatures"]["root"] = toml_edit::value(super::fixture::fixture_root().as_str());
     }
+    doc["signatures"]["root"] = toml_edit::value(super::fixture::fixture_root().as_str());
     let serving = doc["web"]["serving"]
         .as_table_mut()
         .context("the instance file has no [web.serving] table")?;

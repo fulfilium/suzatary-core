@@ -31,7 +31,7 @@ const PAGES = [
 
 const TITLED = `document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null`;
 
-/** A store the scene runs over; `claim` is true on the Todos page of a fixture of it, and null for the live copy or the large store. */
+/** A store the scene runs over; `claim`, where it has one, is true on the Todos page of it. */
 interface State {
   readonly name: string;
   readonly base: string;
@@ -60,6 +60,7 @@ const STATES: readonly State[] = LIVE
         { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector(".pastline, .todo-next .rowdue") === null`, log: undefined },
         { name: "one todo", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".todo-next .prosopon-unfolds").length === 1`, log: undefined },
         { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector(".nothingnow") !== null`, log: undefined },
+        { name: "a copy, as the live smoke serves one", base: required("E2E_BASE_COPIED"), claim: null, log: undefined },
       ];
 
 /** The Todos page has read once it shows a todo or says it holds none. */
