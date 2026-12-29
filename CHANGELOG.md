@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.55] - 2026-12-29
+
+### Fixed
+- On a box whose key is missing, the Inbox on a device that has no copy of it says so, in the box's words, where it used to wait for ever.
+- The check of a deploy over a copy of the stores draws the Inbox again: the copy's server has keys of its own.
+
 ## [2.2.54] - 2026-12-29
 
 - Completes `herestrip`: One strip says where you are, what you can do here, and what's still running elsewhere
