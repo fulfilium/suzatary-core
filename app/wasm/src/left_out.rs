@@ -129,6 +129,7 @@ impl Cause {
             Cause::Behind { chain } => {
                 let of = copy_of(chain);
                 Some(Notice::Told {
+                    key: format!("behind/{chain}"),
                     short: format!("the box has an older copy of {of} than this device"),
                     words: format!(
                         "The box went back to an older copy of {of}. This device keeps showing the newer one until the box has caught up."
@@ -159,6 +160,7 @@ impl Cause {
                 let changes = plural(*acts, "change", "changes");
                 let of = spoken(chain);
                 Some(Notice::Told {
+                    key: format!("stranded/{chain}"),
                     short: format!("{acts} {changes} to {of} cannot be sent"),
                     words: format!(
                         "{acts} {changes} made here to {of} cannot be sent: the box has replaced what {} made on. Open the todo and make {} again if you still want {}; the reset there drops {}.",
@@ -208,7 +210,9 @@ pub(crate) enum Notice {
         copy: String,
         of: String,
     },
+    /// `key` stays while its words count otherwise.
     Told {
+        key: String,
         #[serde(skip)]
         short: String,
         words: String,
@@ -220,6 +224,17 @@ pub(crate) enum Notice {
         of: String,
         words: String,
     },
+}
+
+impl Notice {
+    /// What it is about: two readers that say it otherwise tell one thing.
+    fn key(&self) -> &str {
+        match self {
+            Notice::Refused { name, .. } => name,
+            Notice::Told { key, .. } => key,
+            Notice::Reset { copy, .. } => copy,
+        }
+    }
 }
 
 /// One thing left out or said of a copy, by its name, for whoever looks into it in Settings.
@@ -313,13 +328,17 @@ impl Left {
         let chains = self.chains.keys().map(|chain| {
             let of = spoken(chain);
             Notice::Told {
+                key: format!("unpriced/{chain}"),
                 short: format!("{of} cannot be read here"),
                 words: format!("This device cannot read {of} yet, so a todo that waits on one of them shows no price until it can."),
             }
         });
+        // One reset mends all of a copy, and a copy that does not read at all sorts before its parts.
+        let mut told = BTreeSet::new();
         refused
             .chain(chains)
             .chain(self.rows.iter().filter_map(Cause::notice))
+            .filter(|n| told.insert(n.key().to_owned()))
             .collect()
     }
 }
@@ -560,6 +579,14 @@ mod tests {
             prop_assert_eq!(joined(&a, &a), a.clone());
             prop_assert_eq!(joined(&a, &b), joined(&b, &a));
             prop_assert_eq!(joined(&joined(&a, &b), &c), joined(&a, &joined(&b, &c)));
+        }
+
+        /// A thing is told once, whatever its readers say of it.
+        #[test]
+        fn no_two_notices_are_about_one_thing(a in left(), b in left()) {
+            let notices = joined(&a, &b).notices();
+            let keys: BTreeSet<&str> = notices.iter().map(Notice::key).collect();
+            prop_assert_eq!(keys.len(), notices.len());
         }
 
         /// Whatever order readers tell in, the register answers the join of each reader's last

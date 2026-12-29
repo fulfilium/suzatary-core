@@ -173,7 +173,7 @@ const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
   const c = committed();
   if (mine !== pressed || host.goes() !== own || c === null) return;
   const drawn = c.pinned.type === "Drawn";
-  const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Header" ? byId("strip").querySelector<HTMLElement>(`.${names.of("topline-act")} button`) : null;
+  const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Strip" ? byId("strip").querySelector<HTMLElement>(`.${names.of("topline-act")} button`) : null;
   target?.focus({ preventScroll: to === "Door" });
 };
 
@@ -224,7 +224,7 @@ const reset = async (copy: string): Promise<void> => {
   resetting.add(copy);
   repaint(app.now());
   try {
-    if (named.type === "Chain") await resetChain(named.name, new Set());
+    if (named.type === "Chain") await resetChain(named.name, named.name === app.now().chain ? new Set(unsent().losses) : new Set());
     else await storesync.reset(named.name, toast);
   } catch {
     toast("The reset did not finish. Try again.");
@@ -232,11 +232,6 @@ const reset = async (copy: string): Promise<void> => {
     resetting.delete(copy);
     repaint(app.now());
   }
-};
-const letGoWith = (copy: string): void => {
-  const named = storesync.named(copy);
-  if (named?.type === "Chain") void resetChain(named.name, named.name === app.now().chain ? new Set(unsent().losses) : new Set());
-  if (named?.type === "Store") void storesync.reset(named.name, toast);
 };
 
 const pressedOn = (p: StripPress): void => {
@@ -246,9 +241,8 @@ const pressedOn = (p: StripPress): void => {
     case "Secretary":
       return void show();
     case "LetGo":
-      return void storesync.letGoRow(p.held).catch(() => {});
+      return void storesync.letGoRow(p.held).catch(() => toast("This was not let go of. Try again."));
     case "LetGoWith":
-      return letGoWith(p.copy);
     case "Reset":
       return void reset(p.copy);
     case "Reload":
@@ -446,7 +440,7 @@ const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
   const door = (): StripFacts["door"] => {
     if (c === null) return { type: "Empty" };
     if (c.pinned.type === "Drawn" && c.pinned.leaf.route.type === "aside") return { type: "Talk", about: c.pinned.leaf.route.about };
-    return { type: c.desk.dock(c.here.route, say()).door.type === "Header" ? "Secretary" : "Empty" };
+    return { type: c.desk.dock(c.here.route, say()).door.type === "Strip" ? "Secretary" : "Empty" };
   };
   return {
     place: app.address(a),

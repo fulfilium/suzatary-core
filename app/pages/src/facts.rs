@@ -1,4 +1,4 @@
-// What the shell tells of this device and its line to the box, and the things elsewhere it means.
+//! What the shell tells of this device and its line to the box, and the things elsewhere it means.
 
 use prodrome_json::FromJson;
 use ts_rs::TS;
@@ -66,6 +66,7 @@ pub(crate) enum Left {
         reset: Reset,
     },
     Told {
+        key: String,
         words: String,
     },
 }
@@ -180,7 +181,9 @@ impl Left {
                 };
                 thing(Kind::LeftOut, format!("copy/{copy}"), words, ways)
             }
-            Left::Told { words } => thing(Kind::LeftOut, words.clone(), words.clone(), Vec::new()),
+            Left::Told { key, words } => {
+                thing(Kind::LeftOut, key.clone(), words.clone(), Vec::new())
+            }
         }
     }
 }
