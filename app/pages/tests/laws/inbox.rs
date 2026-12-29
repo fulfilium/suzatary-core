@@ -573,8 +573,7 @@ const ANSWERED: [&str; 9] = [
 
 /// Law: the two readings of an answered card (the Inbox's rows and the card's body) arrive in
 /// either order, and once its answer is whole its item is in the pile exactly once and not in the open
-/// list. Every answered state, every way
-/// of the tap and every order is tried.
+/// list. Every answered state, every way of the tap and every order is tried.
 #[test]
 fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     use viewtree::Program;
@@ -623,25 +622,14 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
             }
         }
     };
-    let fields = |m: &inbox::Model| {
+    let drawn = |m: &inbox::Model, name: &str, value: &str| {
         let mut dom = viewtree::dom::Dom::default();
         dom.apply(&viewtree::Painter::start(inbox::Inbox::view(m)).1);
-        drawn_with(&dom.page(), "data-field", "secret/s/0")
+        drawn_with(&dom.page(), name, value)
     };
     let in_pile_only = |m: &inbox::Model, said: &str| {
-        let mut dom = viewtree::dom::Dom::default();
-        dom.apply(&viewtree::Painter::start(inbox::Inbox::view(m)).1);
-        let page = dom.page();
-        assert_eq!(
-            drawn_with(&page, "data-pile", "p0"),
-            1,
-            "in the pile: {said}"
-        );
-        assert_eq!(
-            drawn_with(&page, "data-field", "card/s/0"),
-            0,
-            "open: {said}"
-        );
+        assert_eq!(drawn(m, "data-pile", "p0"), 1, "in the pile: {said}");
+        assert_eq!(drawn(m, "data-field", "card/s/0"), 0, "open: {said}");
     };
     let done = json!({"kind": "completed", "at": "2026-09-21T10:00:00"});
     for (state, tap) in ANSWERED
@@ -666,7 +654,8 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
                 inbox::Inbox::update(&mut m, msg);
                 if n < yes().len() {
                     // The host reads the typed value from this field.
-                    assert_eq!(fields(&m), 1, "read before it is sealed: {said}");
+                    let fields = drawn(&m, "data-field", "secret/s/0");
+                    assert_eq!(fields, 1, "read before it is sealed: {said}");
                 }
             }
             if tap == Tap::Held {

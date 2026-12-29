@@ -20,6 +20,12 @@ test("a value sent without a name to keep it under is not kept", () => {
   assert.equal(t.sent(again, () => "a value"), null)
 })
 
+test("a field that is not on the page sends nothing and keeps nothing", () => {
+  const t = typed.create()
+  assert.equal(t.sent(field("setup/0"), () => null), null)
+  assert.equal(t.sent(again, () => null), null)
+})
+
 test("a kept value is sent once more, and is then gone", () => {
   const t = holding()
   assert.deepEqual(t.sent(again, () => ""), { value: "typed in secret/setup/0" })
