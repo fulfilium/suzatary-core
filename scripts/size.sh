@@ -19,6 +19,10 @@ base_of() {
   fi
 }
 base=${1:-$(base_of)}
+if [ -n "$(git -C "$root" ls-files --deleted -- app web/src)" ]; then
+  echo "size: tracked source is missing from the work tree" >&2
+  exit 1
+fi
 
 # The tracked files under a path, NUL-separated: a built or vendored copy in the work tree is no
 # production code. The archive of the base holds tracked files alone.
