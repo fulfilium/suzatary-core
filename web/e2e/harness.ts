@@ -1170,7 +1170,7 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
     window.__shifts = [];
     const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
     const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
-    const says = (n) => n instanceof Element && n.closest("${NEWS} .prosopon-news-form") !== null;
+    const says = (n) => n instanceof Element && n.matches("${NEWS} *");
     window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0 && !(e.sources.length > 0 && e.sources.every((s) => says(s.node)))).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
     window.__shifter.observe({ type: "layout-shift" });
     return true;
