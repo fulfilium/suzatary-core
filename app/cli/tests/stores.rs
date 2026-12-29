@@ -2,7 +2,7 @@
 //! decorations only the box can give, by content; and the topic stores, which a tab also writes.
 
 use crate::common;
-use common::scene::{Live, Want, Want::Len, World, has, is, text};
+use common::scene::{Live, Want::Len, World, has, is, text};
 use common::{FakeModel, Fakes, signed_by};
 
 use serde_json::{Value, json};
@@ -81,13 +81,20 @@ fn the_decorations_are_asked_by_content() {
 
 const KEPT: &str = "private, max-age=31536000, immutable";
 
-/// Each object of a store by name, with its literal, asked by the names its skeleton gives and
+/// The lines, which a tab pulls as nodes, and a store it pulls as objects.
+const LINES: (&str, &str) = ("lines", "/api/stores/lines/skeleton");
+const ASKS: (&str, &str) = ("asks", "/api/stores/asks/objects");
+
+/// Each object of a store by name, with its literal, asked by the names its pull gives and
 /// checked against its name.
-fn literals(live: &Live, store: &str) -> BTreeMap<String, String> {
-    let skeleton = skeleton_of(live, store);
-    let mut names: Vec<&str> = skeleton["nodes"]
+fn literals(live: &Live, (store, pull): (&str, &str)) -> BTreeMap<String, String> {
+    // The fixture's pull fits one piece.
+    let pulled = live.get(store, pull).expect(200, &[("/rest", is(0))]).body;
+    let mut names: Vec<&str> = pulled
+        .get("nodes")
+        .unwrap_or(&pulled["objects"])
         .as_array()
-        .expect("nodes")
+        .expect("what it holds")
         .iter()
         .map(|node| node["hash"].as_str().expect("a name"))
         .collect();
@@ -102,6 +109,13 @@ fn literals(live: &Live, store: &str) -> BTreeMap<String, String> {
             );
         })
         .collect()
+}
+
+fn skeleton_of(live: &Live) -> Value {
+    // The fixture's skeleton fits one piece.
+    live.get(LINES.0, LINES.1)
+        .expect(200, &[("/rest", is(0))])
+        .body
 }
 
 /// The (name, literal) of each object of a content answer, in its order.
@@ -119,12 +133,6 @@ fn pairs(body: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-fn skeleton_of(live: &Live, store: &str) -> Value {
-    let path = format!("/api/stores/{store}/skeleton");
-    // The fixture's skeleton fits one piece.
-    live.get(store, &path).expect(200, &[("/rest", is(0))]).body
-}
-
 /// Every object of each store is asked for by its name and answered with its literal, kept for
 /// good but the lines', whose line becomes its husk once its last key retires; the same question
 /// asked after the store moved answers the same bytes.
@@ -132,8 +140,8 @@ fn skeleton_of(live: &Live, store: &str) -> Value {
 fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
     let live = writing("stores-content");
     let _ = answered(&live);
-    for store in ["inbox", "lines"] {
-        let held = literals(&live, store);
+    for (store, pull) in [ASKS, LINES] {
+        let held = literals(&live, (store, pull));
         let names: Vec<&str> = held.keys().map(String::as_str).collect();
         let path = format!("/api/stores/{store}/content?hashes={}", names.join(","));
         let cache = if store == "lines" { "no-store" } else { KEPT };
@@ -146,9 +154,9 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
             held,
             "{store}: the literal of each object asked"
         );
-        // The lines and the inbox move: another conversation is opened.
+        // The lines move: another conversation is opened.
         let _ = common::opened(&live.base, &format!("After {store}"));
-        assert_ne!(literals(&live, "lines").len(), 0);
+        assert_ne!(literals(&live, LINES), held);
         let again = live
             .get(store, &path)
             .expect(200, &[])
@@ -157,7 +165,7 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
     }
     // Every other answer stays `no-store`, a stream's included, whose own header says less.
     for path in [
-        "/api/stores/inbox/skeleton",
+        "/api/stores/inbox/letters",
         "/api/stores/events",
         "/api/tip",
     ] {
@@ -179,8 +187,8 @@ fn a_store_s_objects_are_asked_for_by_hash_and_kept_for_good() {
 fn a_hash_outside_the_store_is_refused_as_an_unknown_one() {
     let live = writing("stores-content-refused");
     let _ = answered(&live);
-    let inbox = literals(&live, "inbox");
-    let lines = literals(&live, "lines");
+    let asks = literals(&live, ASKS);
+    let lines = literals(&live, LINES);
     let chain = live.get("tip", "/api/tip").expect(200, &[]).body["heads"][0]
         .as_str()
         .expect("a head")
@@ -200,15 +208,15 @@ fn a_hash_outside_the_store_is_refused_as_an_unknown_one() {
     assert_eq!(unknown.0, 404);
     for (path, hash) in [
         (
-            format!("/api/stores/lines/content?hashes={}", first_of(&inbox)),
-            first_of(&inbox),
+            format!("/api/stores/lines/content?hashes={}", first_of(&asks)),
+            first_of(&asks),
         ),
         (
             format!("/api/stores/lines/content?hashes={chain}"),
             chain.clone(),
         ),
         (
-            format!("/api/stores/inbox/content?hashes={}", first_of(&lines)),
+            format!("/api/stores/asks/content?hashes={}", first_of(&lines)),
             first_of(&lines),
         ),
         (
@@ -300,15 +308,15 @@ fn a_chain_s_objects_are_asked_for_by_hash() {
 fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
     let live = writing("stores-skeleton");
     let id = answered(&live);
-    let whole = skeleton_of(&live, "lines");
+    let whole = skeleton_of(&live);
     assert_eq!(whole["heads"]["are"], "these");
-    let held = literals(&live, "lines");
+    let held = literals(&live, LINES);
     for node in whole["nodes"].as_array().expect("nodes") {
         let hash = node["hash"].as_str().expect("a name");
         assert_eq!(node["size"], held[hash].len(), "{hash}");
     }
     let _ = common::erased(&live.base, &id, &[0]);
-    let after = skeleton_of(&live, "lines");
+    let after = skeleton_of(&live);
     let keys = after["keys"].as_object().expect("keys");
     let nodes = after["nodes"].as_array().expect("nodes");
     let mut names: Vec<&str> = nodes
@@ -582,7 +590,7 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let live = writing("stores-lines");
     let _ = answered(&live);
     let genesis = prodrome_data::event::Hash::new(
-        skeleton_of(&live, "lines")["geneses"][0]
+        skeleton_of(&live)["geneses"][0]
             .as_str()
             .expect("the lines began"),
     )
@@ -639,7 +647,7 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
                 ("/refused/0/kind", is("final")),
             ],
         );
-    let keys = skeleton_of(&live, "lines")["keys"].clone();
+    let keys = skeleton_of(&live)["keys"].clone();
     assert!(
         keys.get(open_keys[0].name().to_string()).is_some(),
         "{keys}"
@@ -762,51 +770,6 @@ fn every_fault_of_a_post_is_413_or_422() {
     }
 }
 
-/// A trusted tab's dismissal of the card the box filed is taken at the inbox's door beside its
-/// signature, and the same bytes posted again are answered as held.
-#[test]
-fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
-    use prodrome_data::event::{Envelope, Hash};
-    use suzatary_inbox::secretary::inbox::ProposalId;
-    use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-    use suzatary_inbox::secretary::tap_answer::TapAnswer;
-    let live = writing("stores-tap");
-    let _ = answered(&live);
-    let skeleton = skeleton_of(&live, "inbox");
-    let genesis =
-        Hash::new(skeleton["geneses"][0].as_str().expect("the inbox began")).expect("a name");
-    let asking = skeleton["nodes"]
-        .as_array()
-        .expect("nodes")
-        .iter()
-        .find(|node| node["header"]["node"] == "asked")
-        .expect("the box filed a card");
-    let tap: Envelope<InboxEvent> = Envelope::Change(
-        prodrome_data::change::mk_change(
-            genesis,
-            vec![Hash::new(asking["hash"].as_str().expect("a name")).expect("a name")],
-            InboxEvent {
-                proposal: ProposalId::new(asking["header"]["proposal"].as_str().expect("an id"))
-                    .expect("an id"),
-                at: prodrome_data::literal::Datetime::new(2026, 12, 1, 9, 0, 0, 0)
-                    .expect("an instant"),
-                actor: common::actor("ada"),
-                said: Said::Tapped(TapAnswer::Dismiss {
-                    reason: "not now".to_owned(),
-                }),
-            },
-        )
-        .expect("a change"),
-    );
-    let post = |step: &str, wants: &[(&str, Want)]| {
-        let body = json!({ "objects": signed_by(&tap, &common::phone()) });
-        live.post(step, "/api/stores/inbox/objects", &body)
-            .expect(200, wants);
-    };
-    post("first", &[("/adopted", Len(2))]);
-    post("again", &[("/adopted", Len(0)), ("/already", Len(2))]);
-}
-
 /// A trusted tab's ask is taken at the asks' door and performed by the executor, which answers it
 /// once in the box's words: this fixture holds no fact 7, so the answer declines.
 #[test]
@@ -863,8 +826,12 @@ fn a_trusted_tab_asks_and_the_box_answers_once() {
 fn a_read_holds_the_writes_of_every_store() {
     let live = writing("stores-holds");
     let _ = answered(&live);
-    let first_of = |store: &str| literals(&live, store).keys().next().expect("held").clone();
-    let held = format!("{},{}", first_of("inbox"), first_of("lines"));
+    let page = common::inbox_page(&live.base, "ada", &common::phone());
+    let stands = page.stands().expect("reads");
+    let card = stands.values().next().expect("the box filed a card");
+    let lines = literals(&live, LINES);
+    let line = lines.keys().next().expect("a line");
+    let held = format!("{},{line}", card.said[0]);
     let read = common::agent()
         .get(&format!("{}/api/tip", live.base))
         .header("x-suzatary-wrote", &format!("{held},{}", "0".repeat(64)))

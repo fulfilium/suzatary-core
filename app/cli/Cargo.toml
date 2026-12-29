@@ -49,6 +49,10 @@ suzatary-conversations.workspace = true
 suzatary-lines.workspace = true
 suzatary-pages.workspace = true
 suzatary-topics.workspace = true
+suzatary-taps.workspace = true
+prosopon.workspace = true
+prosopon-store.workspace = true
+viewtree.workspace = true
 suzatary-digest.workspace = true
 suzatary-cards.workspace = true
 suzatary-inbox.workspace = true
@@ -136,10 +140,6 @@ path = "tests/plugin.rs"
 test = false
 
 [dev-dependencies]
-prosopon.workspace = true
-prosopon-store.workspace = true
-viewtree.workspace = true
-suzatary-taps.workspace = true
 prodrome_tags.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.
 suzatary-testkit = { path = "../testkit" }

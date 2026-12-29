@@ -571,10 +571,12 @@ fn a_removal_whose_note_is_refused_runs_once_and_is_answered_once() {
         ],
     );
     let proposal = read["proposals"][0]["proposal"].as_str().expect("its name");
-    let skeleton = s.get("skeleton", "/api/stores/inbox/skeleton").body;
+    let page = common::inbox_page(&s.base, "ada", &common::phone());
+    let stand = &page.stands().expect("reads")[proposal];
     assert_eq!(
-        suzatary_cli::commands::tap::responses(&skeleton, proposal).len(),
-        1
+        stand.said.len() + stand.under.len(),
+        2,
+        "asked, and answered once"
     );
     assert_eq!(jam.deleted.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
