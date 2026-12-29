@@ -1,6 +1,6 @@
 # One strip says where Back goes, what runs elsewhere, and where the Secretary is
 
-Task `herestrip`. This is a design, and none of it is built. The form at the top is the one to build. Each
+Task `herestrip`. The form at the top is built (`app/pages/src/strip.rs`); the form at the bottom is not. Each
 picture is a drawing of an invented store, made from the app's own pages, tokens and fonts. Sheets 1 to
 5 are at 412 × 892 and show, from left to right, today's page, the strip at the top shut and open, and
 the strip at the bottom shut and open. Sheets 6 to 9 show only today's page and the top form: a refused

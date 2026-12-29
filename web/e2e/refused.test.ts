@@ -38,7 +38,7 @@ app.scene("a read-only login gets no act controls at all", async () => {
   assert.equal(
     await app.page.evaluate<boolean>(`document.querySelector(".todoview .actrow") === null`),
     true,
-    "a row with nothing in it is not drawn: no empty box under the header",
+    "a row with nothing in it is not drawn: no empty box under the strip",
   );
 
   assert.equal(

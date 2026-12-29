@@ -52,7 +52,7 @@ impl Named for Sheeted {
 
 pub(crate) type Sheets = Stack<Sheeted, 6>;
 
-/// A sheet that holds a form, in the window's layer, which stands above the page's header and tab bar.
+/// A sheet that holds a form, in the window's layer, which stands above the strip and the tab bar.
 pub(crate) fn raised<M: Clone + 'static>(
     sheet: Sheeted,
     title: &str,

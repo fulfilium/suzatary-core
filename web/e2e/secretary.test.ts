@@ -398,16 +398,16 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   }
   // The third question is held once its send settles, which on a loaded box can be after its answer is drawn.
   await app.page.waitFor(QUESTION_AT_TOP, { timeout: 20000 });
-  // Every step's scroll offset, the held question's top under the header (the anchor) and the content's height, so a
+  // Every step's scroll offset, the held question's top under the strip (the anchor) and the content's height, so a
   // failure says which step moved the reader.
   const trace: string[] = [];
   const mark = async (step: string): Promise<void> => {
     const at = await app.page.evaluate<string>(`(() => {
       const box = document.scrollingElement ?? document.documentElement;
       const question = document.querySelectorAll(".round")[2].getBoundingClientRect().top;
-      const header = document.querySelector("${BAR}").getBoundingClientRect().bottom;
+      const strip = document.querySelector("${BAR}").getBoundingClientRect().bottom;
       const room = document.querySelector(".answerroom");
-      return \`scrollTop \${box.scrollTop}, anchor \${Math.round(question - header)} px under the header, height \${box.scrollHeight}, room \${room.dataset.room}\`;
+      return \`scrollTop \${box.scrollTop}, anchor \${Math.round(question - strip)} px under the strip, height \${box.scrollHeight}, room \${room.dataset.room}\`;
     })()`);
     trace.push(`${step}: ${at}`);
   };
@@ -426,7 +426,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   await app.page.evaluate<void>(`void window.addEventListener("wheel", () => { const until = performance.now() + 1000; while (performance.now() < until) {} }, { once: true, passive: true })`);
   await app.page.wheel(-up);
   await app.page.evaluate<void>(`void document.querySelector(".turns").prepend(Object.assign(document.createElement("div"), { style: "height: 50px" }))`);
-  // The whole wheel done: the question stands the wheel's distance under the header, whatever frames it took.
+  // The whole wheel done: the question stands the wheel's distance under the strip, whatever frames it took.
   await app.page.waitFor(`document.querySelectorAll(".round")[2].getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
   // At rest is read from the page: every block of the first `answers` answers drawn.
@@ -451,8 +451,8 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
 });
 
 /**
- * A held question's top stays the top of what the box shows when the header grows and shrinks, when the node under the
- * header is replaced, when both happen in the frame that places it, and when a bar above leaves in the frame that draws
+ * A held question's top stays the top of what the box shows when the strip grows and shrinks, when the node under the
+ * strip is replaced, when both happen in the frame that places it, and when a bar above leaves in the frame that draws
  * the question's round again, where the browser's anchor is gone. Each order is forced on every run.
  */
 const heldThroughChanges = async (size: readonly [number, number]): Promise<void> => {
@@ -481,7 +481,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   await app.page.type("#compose", "give me a rendered answer 3");
   await app.page.click(".composesend");
   await app.page.waitFor(`window.heldChanged === true && document.querySelectorAll(".turnanswer").length === 3`, { timeout: 20000 });
-  // The top of what the box shows: the header's edge over the page, or a tile's top where the tile scrolls itself.
+  // The top of what the box shows: the strip's edge over the page, or a tile's top where the tile scrolls itself.
   const belowItsPlace = `(() => {
     const round = [...document.querySelectorAll(".round")].findLast((r) => r.querySelector(".turn-person") !== null);
     let box = round.parentElement;
@@ -495,10 +495,10 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
     await app.page.scrollSettled();
     below.push([what, await app.page.evaluate<number>(belowItsPlace)]);
   };
-  await after("the header taller and the node above replaced in the move's frame", null);
-  await after("the header shorter", shorter);
-  await after("the header taller", taller);
-  await after("the header shorter again", shorter);
+  await after("the strip taller and the node above replaced in the move's frame", null);
+  await after("the strip shorter", shorter);
+  await after("the strip taller", taller);
+  await after("the strip shorter again", shorter);
   await after("the node above replaced by a shorter one", replaced(200));
   await after("the node above replaced by a taller one", replaced(1500));
   await after("a bar shown above", `document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { className: "heldbar", style: "height: 36px" }))`);
@@ -511,8 +511,8 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   assert.deepEqual(below.filter(([, px]) => Math.abs(px) > 1), [], `px below its place at ${size.join("×")}`);
 };
 
-app.scene("a held question stays under the header as the header and the node above it change, on a phone", () => heldThroughChanges(PHONE));
-app.scene("a held question stays under the header as the header and the node above it change, at a desk", async () => {
+app.scene("a held question stays under the strip as the strip and the node above it change, on a phone", () => heldThroughChanges(PHONE));
+app.scene("a held question stays under the strip as the strip and the node above it change, at a desk", async () => {
   try {
     await heldThroughChanges(DESKTOP);
   } finally {

@@ -1,4 +1,4 @@
-// The header's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
+// The strip's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
 // stale banner's words and the bar, over generated inputs, through the module the
 // browser loads.
 
@@ -89,7 +89,7 @@ const EMPTY: UnsentOutbox = { since: {} }
 
 // The count the law runs at: the committed one is what the suite can afford; 20,000 was run once before this change
 // was ready, since a script of steps can pass thousands of cases and fail on an order it rarely draws.
-const CASES = Number(process.env["SUZATARY_HEADER_CASES"] ?? 300)
+const CASES = Number(process.env["SUZATARY_STRIP_CASES"] ?? 300)
 
 test("law: the stale banner, in every zone, says what the TypeScript that decided it said", () => {
   forAll(CASES, r => {

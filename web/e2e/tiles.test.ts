@@ -426,7 +426,7 @@ const NOTICE_IN = (inside: string): string =>
 app.scene("at 390 to 1,920 px, with the secretary hidden and open, the tiles obey the law; their widths are printed", async () => {
   const rows: string[] = [];
   for (const w of [390, 768, 900, 988, 1024, 1100, 1280, 1440, 1920]) {
-    // Where the wide header holds the toggle; narrower, the scene of 840 to 1,010 px reads a press made wider.
+    // Where the wide strip holds the toggle; narrower, the scene of 840 to 1,010 px reads a press made wider.
     const fits = w >= tokens.measure.wide;
     for (const open of fits ? [false, true] : [false]) {
       await app.resize([w, 900]);
