@@ -1480,10 +1480,9 @@ pub(crate) fn effects<A>(
                     seal,
                 }));
             }
-            Out::Clock(key, proposal) => effects.push(Effect::Timer {
+            Out::Clock(key, proposal) => effects.push(Effect::Other(AppEffect::Now {
                 ask: ask(Asking::Moment { key, proposal }),
-                after: 0,
-            }),
+            })),
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
             Out::Reveal(field) => effects.push(Effect::Scroll {

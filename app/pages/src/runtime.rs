@@ -146,6 +146,9 @@ pub enum AppEffect<A> {
     AgainWindow { id: String, window: Window },
     /// Put a new key in this device's place, answered with `null`.
     NewKey { ask: A },
+    /// The instant, in milliseconds of the epoch, answered in the step that asks: what the person did is written before
+    /// the page can go.
+    Now { ask: A },
     SetRegister {
         register: Register,
         #[ts(type = "unknown")]
@@ -205,6 +208,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
         match self {
             AppEffect::AgainWindow { id, window } => AppEffect::AgainWindow { id, window },
             AppEffect::NewKey { ask } => AppEffect::NewKey { ask: f(ask) },
+            AppEffect::Now { ask } => AppEffect::Now { ask: f(ask) },
             AppEffect::SetRegister { register, value } => {
                 AppEffect::SetRegister { register, value }
             }

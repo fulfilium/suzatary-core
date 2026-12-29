@@ -14,6 +14,7 @@ pub enum Kind {
     Framework(prosopon::verdict::Kind),
     AgainWindow,
     NewKey,
+    Now,
     SetRegister,
     Sync,
     PhoneSettings,
@@ -49,9 +50,10 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 16] = [
+    const OWN: [Kind; 17] = [
         Kind::AgainWindow,
         Kind::NewKey,
+        Kind::Now,
         Kind::SetRegister,
         Kind::Sync,
         Kind::PhoneSettings,
@@ -85,7 +87,9 @@ impl Kind {
             Kind::NewKey | Kind::Act | Kind::Seal | Kind::Put | Kind::Undoable => {
                 kept(Performs, Owing::Answer)
             }
-            Kind::Hold | Kind::LetGo | Kind::ForgetSecret => kept(Performs, Owing::Nothing),
+            Kind::Now | Kind::Hold | Kind::LetGo | Kind::ForgetSecret => {
+                kept(Performs, Owing::Nothing)
+            }
             Kind::AgainWindow
             | Kind::SetRegister
             | Kind::Sync
@@ -113,6 +117,7 @@ impl Kind {
             Case::Framework(k) => Kind::Framework(k),
             Case::Application(AppEffect::AgainWindow { .. }) => Kind::AgainWindow,
             Case::Application(AppEffect::NewKey { .. }) => Kind::NewKey,
+            Case::Application(AppEffect::Now { .. }) => Kind::Now,
             Case::Application(AppEffect::SetRegister { .. }) => Kind::SetRegister,
             Case::Application(AppEffect::Sync) => Kind::Sync,
             Case::Application(AppEffect::PhoneSettings) => Kind::PhoneSettings,
@@ -201,6 +206,7 @@ mod tests {
                 "Keep",
                 "LetGo",
                 "NewKey",
+                "Now",
                 "Post",
                 "Put",
                 "Seal",

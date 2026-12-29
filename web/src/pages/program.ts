@@ -222,6 +222,7 @@ export namespace program {
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
+    Now: (e, at) => answered(at, e.ask)(effects.done(Date.now())),
     Act: (e, at) => void settled(acts.keep(e.act).then(text.printed)).then(answered(at, e.ask)),
     Seal: (e, at) => {
       const { seal } = e
