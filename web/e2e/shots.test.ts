@@ -360,10 +360,13 @@ function sendingToast(width: number): Shot {
 /** Each card-state shot taps a card of changes of its own, filed for it. */
 let cardRun = 0;
 
+/** The todo that the newest of those cards adds, by which its title is found once it is settled. */
+const cardName = (): string => `e2ecardstate${cardRun}`;
+
 /** The selector of a fresh card of changes in the Inbox, opened at it. */
 async function cardOfChanges(page: Page): Promise<string> {
   cardRun += 1;
-  const name = `e2ecardstate${cardRun}`;
+  const name = cardName();
   rerunTriage("--hold", name);
   await openInbox(page, WRITE_BASE);
   const key = await page.evaluate<string>(
@@ -1484,12 +1487,13 @@ const SHOTS: readonly Shot[] = [
       const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
       if (stage === "refused") await page.refuseObjects(["/api/stores/inbox/letters"], "this device may not answer cards here");
-      else await page.refuseRequests(["/api/stores/inbox/letters"], "this device is not trusted yet");
+      else await page.awaitTrust(["/api/stores/inbox/letters"]);
       await page.click(`${card} .act-dismiss`);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not wanted");
       await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
+      if (stage === "trust") await page.waitFor(`document.getElementById("outbox").textContent.includes("waits until this device is trusted, in Settings.")`, { timeout: 15000 });
       await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
     },
     undo: (page: Page): Promise<void> => dropTaps(page),
@@ -2649,11 +2653,10 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
       if (name === "card-done") {
-        // A done row says the time it settled, never one of the two words a row says while it waits.
-        const waits = JSON.stringify(["sends in a moment", "on its way"]);
-        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll("[data-pile] ${PILE_STATE}")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
+        const settled = `[...document.querySelectorAll("[data-pile]")].find((item) => item.textContent.includes("add ${cardName()}"))`;
+        await page.waitFor(`(${OPEN_PILE}, ${settled}?.querySelector("${PILE_STATE}").textContent.startsWith("Done ") === true)`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
+        await page.evaluate(`${settled}.scrollIntoView({ block: "center" })`);
       }
     },
     undo: async (page: Page): Promise<void> => {

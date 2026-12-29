@@ -271,7 +271,13 @@ export interface WaitOptions {
  * the box answers a request it decided no to, a 403 with its sentence; `unprocessable` answers a 422 with `refusal` and
  * counts each request it answered; `refuseObjects` takes a post and answers its receipt with every object in it refused for good, in `refusal`.
  */
-type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "unprocessable";
+type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "awaitTrust" | "unprocessable";
+
+/** What a page posts of a shared store. */
+type Letter = Record<string, unknown> & { readonly letter: string };
+
+/** Why the box is not shown a letter's writes, as its answer says it. */
+type Withheld = { readonly type: "Refused"; readonly names: readonly string[] } | { readonly type: "AwaitsTrust" };
 type Stage = "Request" | "Response";
 
 /** A response's body as `captureNetwork` read it at its headers, or why it could not be read. */
@@ -357,8 +363,7 @@ export class Page {
   /** The sentence `refuse` answers with. */
   private refusal = "";
   /** The writes held back from each letter whose answer is still to come, by the request's network id. */
-  private readonly refusing = new Map<string, readonly string[]>();
-  private refusalKind: "final" | "trust" = "final";
+  private readonly refusing = new Map<string, Withheld>();
 
   /** The URLs `unprocessable` answered, in the order they came. */
   private unprocessed: string[] = [];
@@ -806,7 +811,7 @@ export class Page {
     const withheld = stage === "Response" ? this.refusing.get(network) : undefined;
     if (withheld !== undefined) {
       this.refusing.delete(network);
-      void this.refusedIn(id, withheld);
+      void this.withheldFrom(id, withheld);
       return;
     }
     const ours = this.paused !== null && this.paused.stage === stage && this.paused.fragments.some((f) => url.includes(f));
@@ -835,6 +840,10 @@ export class Page {
       void this.refuseObjectsOf(id, params);
       return;
     }
+    if (verdict === "awaitTrust" && posted) {
+      void this.posted(id, params).then((body) => this.withhold(id, params, JSON.parse(body) as Letter, { type: "AwaitsTrust" }));
+      return;
+    }
     if (verdict === "unprocessable") this.unprocessed.push(url);
     if (verdict === "fail") this.failedAt.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
@@ -861,10 +870,10 @@ export class Page {
     return String(asked["postData"] ?? "[]");
   }
 
-  private async answerJson(id: string, said: unknown): Promise<void> {
+  private async answerJson(id: string, said: unknown, status = 200): Promise<void> {
     await this.command("Fetch.fulfillRequest", {
       requestId: id,
-      responseCode: 200,
+      responseCode: status,
       responseHeaders: [{ name: "content-type", value: "application/json" }],
       body: inBase64(JSON.stringify(said)),
     }).catch(() => {
@@ -876,29 +885,34 @@ export class Page {
   private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
     const body = JSON.parse(await this.posted(id, params)) as unknown;
     if (typeof body === "object" && body !== null && "letter" in body && typeof body.letter === "string") {
-      // The box answers the letter without its writes, and `refusing` adds its words for them to that answer.
-      this.refusing.set(String(params["networkId"] ?? id), printsIn(thingsIn(body.letter)).map(sha256));
-      const letter = body.letter.replace(LETTER_PRINTS, ", prints=())");
-      await this.command("Fetch.continueRequest", { requestId: id, interceptResponse: true, postData: inBase64(JSON.stringify({ ...body, letter })) }).catch(() => {});
+      await this.withhold(id, params, { ...body, letter: body.letter }, { type: "Refused", names: printsIn(thingsIn(body.letter)).map(sha256) });
       return;
     }
     await this.answerJson(id, {
       heads: [],
       adopted: [],
       already: [],
-      refused: printsIn(body).map((print) => ({ hash: sha256(print), reason: this.refusal, kind: this.refusalKind })),
+      refused: printsIn(body).map((print) => ({ hash: sha256(print), reason: this.refusal, kind: "final" })),
       since: "Known",
       frontier: { digest: "9".repeat(64), count: 1 },
       epoch: 1,
     });
   }
 
-  /** The box's answer to a letter whose writes `refuseObjectsOf` held back, with a refusal of each. */
-  private async refusedIn(id: string, names: readonly string[]): Promise<void> {
+  /** Let a letter reach the box without its writes; `withheldFrom` makes the box's answer to it say `why`. */
+  private async withhold(id: string, params: Record<string, unknown>, body: Letter, why: Withheld): Promise<void> {
+    this.refusing.set(String(params["networkId"] ?? id), why);
+    const letter = body.letter.replace(LETTER_PRINTS, ", prints=())");
+    await this.command("Fetch.continueRequest", { requestId: id, interceptResponse: true, postData: inBase64(JSON.stringify({ ...body, letter })) }).catch(() => {});
+  }
+
+  /** The box's answer to a letter `withhold` sent on: with a refusal of each write, or its 202 where they wait for trust. */
+  private async withheldFrom(id: string, why: Withheld): Promise<void> {
     const answer = await this.command("Fetch.getResponseBody", { requestId: id }).catch(() => null);
     if (answer === null) return;
     const said = JSON.parse(bodyOf(answer)) as { refused: Record<string, string> };
-    await this.answerJson(id, { ...said, refused: { ...said.refused, ...Object.fromEntries(names.map((name) => [name, this.refusal])) } });
+    if (why.type === "AwaitsTrust") return this.answerJson(id, said, 202);
+    await this.answerJson(id, { ...said, refused: { ...said.refused, ...Object.fromEntries(why.names.map((name) => [name, this.refusal])) } });
   }
 
   /**
@@ -928,10 +942,14 @@ export class Page {
   }
 
   /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`. */
-  async refuseObjects(fragments: readonly string[], said: string, kind: "final" | "trust" = "final"): Promise<void> {
+  async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
     this.refusal = said;
-    this.refusalKind = kind;
     await this.intercept(fragments, "refuseObjects");
+  }
+
+  /** Answer every letter whose URL contains one of these as the box answers a device it does not trust yet. */
+  async awaitTrust(fragments: readonly string[]): Promise<void> {
+    await this.intercept(fragments, "awaitTrust");
   }
 
   /** Answer every request whose URL contains one of these with a 422 and `said`, as the box refuses a block it cannot draw. */
