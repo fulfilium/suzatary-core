@@ -105,6 +105,8 @@ impl Chain {
 #[serde(tag = "type")]
 pub(crate) enum BarLine {
     Syncing {
+        /// The store's name in a sentence.
+        of: String,
         said: String,
         #[ts(type = "number")]
         done: u64,
@@ -112,6 +114,7 @@ pub(crate) enum BarLine {
         needed: u64,
     },
     Waiting {
+        of: String,
         said: String,
     },
 }
@@ -185,6 +188,7 @@ impl Bars {
             match chain {
                 Chain::First(one) => syncing.extend(one.bar().map(|bar| (list, bar))),
                 Chain::Stalled(_) | Chain::Behind => waiting.push(BarLine::Waiting {
+                    of: list.to_owned(),
                     said: format!("Part of {list} is not on this device yet"),
                 }),
                 Chain::Whole => {}
@@ -193,6 +197,7 @@ impl Bars {
         syncing
             .into_iter()
             .map(|(what, bar)| BarLine::Syncing {
+                of: what.to_owned(),
                 said: format!("Syncing {what} · {}", amount(bar)),
                 done: bar.done,
                 needed: bar.needed,
@@ -226,7 +231,7 @@ mod tests {
         ]);
         assert_eq!(
             said,
-            r#"[{"type":"Syncing","said":"Syncing the inbox · 2 of 40 KB","done":2000,"needed":40000},{"type":"Syncing","said":"Syncing conversations · 0.4 of 1.1 MB","done":400000,"needed":1100000}]"#
+            r#"[{"type":"Syncing","of":"the inbox","said":"Syncing the inbox · 2 of 40 KB","done":2000,"needed":40000},{"type":"Syncing","of":"conversations","said":"Syncing conversations · 0.4 of 1.1 MB","done":400000,"needed":1100000}]"#
         );
     }
 
@@ -238,11 +243,10 @@ mod tests {
         const SHORT: &str = r#"{"of":"Lacks","chain":"life","objects":1}"#;
         const WHOLE: &str = r#"{"of":"Lacks","chain":"life","objects":0}"#;
         const NONE: &str = "[]";
-        const WAITS: &str =
-            r#"[{"type":"Waiting","said":"Part of My todos is not on this device yet"}]"#;
+        const WAITS: &str = r#"[{"type":"Waiting","of":"My todos","said":"Part of My todos is not on this device yet"}]"#;
         let syncing = |done: u64| {
             format!(
-                r#"[{{"type":"Syncing","said":"Syncing My todos · {} of 2 KB","done":{done},"needed":2000}}]"#,
+                r#"[{{"type":"Syncing","of":"My todos","said":"Syncing My todos · {} of 2 KB","done":{done},"needed":2000}}]"#,
                 done / 1000
             )
         };

@@ -111,7 +111,7 @@ test("the page reads the lines the core's bars print, a store's sync said in kil
   try {
     const inbox = (event: SyncEvent) => barsToldIn(bars, { of: "Store", name: "inbox", event })
     assert.equal(inbox({ type: "Pulled" }), null)
-    assert.deepEqual(inbox({ type: "Piece", size: 40_000, weight: 2_000 }), [{ type: "Syncing", said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
+    assert.deepEqual(inbox({ type: "Piece", size: 40_000, weight: 2_000 }), [{ type: "Syncing", of: "the inbox", said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
     assert.deepEqual(inbox({ type: "Pulled" }), [])
   } finally {
     bars.free()

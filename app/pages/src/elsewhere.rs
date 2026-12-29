@@ -64,6 +64,8 @@ pub(crate) struct Thing {
     /// Names it, and no other thing, for as long as it lasts.
     pub(crate) key: String,
     pub(crate) words: String,
+    /// What its row says once it is over, where its words tell of a moment that has passed.
+    pub(crate) about: Option<String>,
     /// What the person typed, where no other place shows it.
     pub(crate) typed: Vec<String>,
     pub(crate) ways: Vec<Way>,
@@ -296,6 +298,7 @@ pub(crate) mod laws {
             kind,
             key: format!("{kind:?}{n}"),
             words: format!("{kind:?} {n}"),
+            about: None,
             typed: Vec::new(),
             ways: Vec::new(),
         })

@@ -19,12 +19,20 @@ pub(crate) struct Facts {
     pub(crate) door: Door,
     pub(crate) link: Link,
     pub(crate) held: Vec<Thing>,
-    /// What a sync under way says of each store.
-    pub(crate) syncing: Vec<String>,
+    pub(crate) syncing: Vec<Sync>,
     pub(crate) left: Vec<Left>,
     /// Why this device cannot sign.
     pub(crate) unsigning: Option<String>,
     pub(crate) build: Build,
+}
+
+/// A store whose copy is on its way, and how far it has come.
+#[derive(Debug, Clone, FromJson, TS)]
+#[ts(rename = "StripSync")]
+pub(crate) struct Sync {
+    /// The store's name in a sentence.
+    of: String,
+    words: String,
 }
 
 /// What the strip's far end offers.
@@ -104,14 +112,28 @@ impl Facts {
             )
             .chain(self.unsigning.as_deref().map(unsigning))
             .chain(self.link.thing())
-            .chain((!self.syncing.is_empty()).then(|| Thing {
-                kind: Kind::Syncing,
-                key: "sync".to_owned(),
-                words: self.syncing.join(" "),
-                typed: Vec::new(),
-                ways: Vec::new(),
-            }))
+            .chain(self.syncing.iter().map(Sync::thing))
             .chain(self.build.thing())
+    }
+}
+
+impl Sync {
+    fn thing(&self) -> Thing {
+        let mut of = self.of.chars();
+        let about = of
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .chain(of)
+            .collect();
+        Thing {
+            kind: Kind::Syncing,
+            key: format!("sync/{}", self.of),
+            words: self.words.clone(),
+            about: Some(about),
+            typed: Vec::new(),
+            ways: Vec::new(),
+        }
     }
 }
 
@@ -120,6 +142,7 @@ fn unsigning(why: &str) -> Thing {
         kind: Kind::CannotSign,
         key: "signing".to_owned(),
         words: why.to_owned(),
+        about: None,
         typed: Vec::new(),
         ways: vec![Way::Open {
             href: Place::Settings(Section::Device).href(),
@@ -129,10 +152,11 @@ fn unsigning(why: &str) -> Thing {
 
 impl Left {
     fn thing(&self) -> Thing {
-        let thing = |kind, key: String, words: String, ways| Thing {
+        let thing = |kind, key: String, words: String, about, ways| Thing {
             kind,
             key,
             words,
+            about,
             typed: Vec::new(),
             ways,
         };
@@ -157,6 +181,7 @@ impl Left {
                     Kind::Refused,
                     name.clone(),
                     format!("{change}: the box refused it: {why}.{waits}"),
+                    Some(change),
                     vec![Way::LetGoWith {
                         copy: copy.clone(),
                         drops: *drops,
@@ -179,10 +204,10 @@ impl Left {
                     ),
                     Reset::Running => (format!("{words} Resetting this copy…"), Vec::new()),
                 };
-                thing(Kind::LeftOut, format!("copy/{copy}"), words, ways)
+                thing(Kind::LeftOut, format!("copy/{copy}"), words, None, ways)
             }
             Left::Told { key, words } => {
-                thing(Kind::LeftOut, key.clone(), words.clone(), Vec::new())
+                thing(Kind::LeftOut, key.clone(), words.clone(), None, Vec::new())
             }
         }
     }
@@ -206,6 +231,7 @@ impl Build {
             kind: Kind::NewVersion,
             key: "build".to_owned(),
             words,
+            about: None,
             typed: Vec::new(),
             ways,
         })
@@ -226,6 +252,7 @@ impl Link {
             kind,
             key: "link".to_owned(),
             words: words.to_owned(),
+            about: Some("The box".to_owned()),
             typed: Vec::new(),
             ways: Vec::new(),
         })
@@ -246,6 +273,7 @@ mod tests {
             kind,
             key: n.to_string(),
             words: format!("held {n}"),
+            about: None,
             typed: Vec::new(),
             ways: Vec::new(),
         })

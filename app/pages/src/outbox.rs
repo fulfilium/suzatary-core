@@ -137,10 +137,12 @@ impl Held {
         let let_go = self.lets_go().then(|| Way::LetGo {
             held: self.name.clone(),
         });
+        let noun = noun(&self.store, titles);
         Thing {
             kind,
             key: self.name.clone(),
-            words: format!("{}: {state}", noun(&self.store, titles)),
+            words: format!("{noun}: {state}"),
+            about: Some(noun),
             typed: match &self.standing {
                 Standing::Unwritable { typed, .. } => typed.clone(),
                 Standing::Sending

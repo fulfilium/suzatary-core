@@ -448,7 +448,7 @@ const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
     door: door(),
     link: streamOf(a.stream.link),
     held: [...held],
-    syncing: lines.map((l) => (l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said)),
+    syncing: lines.map((l) => ({ of: l.of, words: l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said })),
     left: leftThings(a.chain),
     unsigning: app.unsigning(a),
     build: a.build,

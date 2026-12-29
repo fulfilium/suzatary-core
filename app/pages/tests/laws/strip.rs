@@ -12,6 +12,7 @@ fn thing() -> impl Strategy<Value = Value> {
                 "kind": kind,
                 "key": format!("{kind}{n}"),
                 "words": words,
+                "about": null,
                 "typed": [],
                 "ways": [{ "type": "LetGo", "held": "h" }, { "type": "Reset", "copy": "chain/life", "drops": n }],
             })

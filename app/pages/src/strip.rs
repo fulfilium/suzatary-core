@@ -205,6 +205,7 @@ fn asking(w: Waiting<'_>) -> Thing {
         kind: Kind::Asks,
         key: w.key().to_owned(),
         words: w.asked(),
+        about: None,
         typed: Vec::new(),
         ways: vec![
             Way::Open {
@@ -222,6 +223,7 @@ fn answering(id: &str) -> Thing {
         kind: Kind::Answering,
         key: format!("answer/{id}"),
         words: "The secretary is writing an answer.".to_owned(),
+        about: Some("The secretary's answer".to_owned()),
         typed: Vec::new(),
         ways: vec![Way::Open {
             href: Place::conversation(id).href(),
@@ -486,7 +488,7 @@ pub(crate) fn standing<M: Clone + 'static>(
 fn drawn(row: &Row, asked: Option<&str>, here: Option<&str>) -> Node<Msg> {
     match row {
         Row::Settled(t) => view! { Div "elsewhere settled" [
-            view! { Div "elsewherewords" [t.words.clone()] },
+            view! { Div "elsewherewords" [t.about.as_ref().unwrap_or(&t.words).clone()] },
             view! { Div "elsewhereend" [t.kind.ended()] },
         ] },
         Row::Stands(t) => {
