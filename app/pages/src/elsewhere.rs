@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use components::topline::{Matter, Reach};
+use components::topline::Matter;
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use viewtree::replica::Network;
 
 /// What a thing is about. The order of the cases is the order of urgency, and nothing else holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
@@ -176,14 +177,14 @@ impl Elsewhere {
     }
 
     /// What the most urgent thing asks, and whether the box is in reach, whatever is most urgent.
-    pub(crate) fn mark(&self) -> (Matter, Reach) {
+    pub(crate) fn mark(&self) -> (Matter, Network) {
         let matter = self.0.first().map_or(Matter::Nothing, |t| t.kind.matter());
-        let reach = if self.offline() {
-            Reach::CutOff
+        let network = if self.offline() {
+            Network::Offline
         } else {
-            Reach::Reached
+            Network::Online
         };
-        (matter, reach)
+        (matter, network)
     }
 
     /// None when nothing runs and nothing failed. The longest form says all that the mark draws.
@@ -363,7 +364,7 @@ pub(crate) mod laws {
         #[test]
         fn offline_is_drawn_at_every_width_and_read_aloud(e in elsewhere()) {
             let off = e.rows().any(|t| t.kind == Kind::Offline);
-            prop_assert_eq!(e.mark().1 == Reach::CutOff, off);
+            prop_assert_eq!(e.mark().1 == Network::Offline, off);
             prop_assert_eq!(e.words().is_some_and(|w| w.longest.to_lowercase().contains("offline")), off);
         }
 
@@ -376,7 +377,7 @@ pub(crate) mod laws {
         /// Nothing but a new version is said beside the mark of a quiet day.
         #[test]
         fn the_mark_is_quiet_when_nothing_runs_or_failed(e in elsewhere()) {
-            let quiet = e.mark() == (Matter::Nothing, Reach::Reached);
+            let quiet = e.mark() == (Matter::Nothing, Network::Online);
             prop_assert_eq!(quiet, e.rows().all(|t| t.kind == Kind::NewVersion));
         }
     }

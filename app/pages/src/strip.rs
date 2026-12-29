@@ -658,7 +658,7 @@ impl Program for Strip {
     }
 
     fn view(m: &Model) -> Node<Msg> {
-        let (matter, reach) = m.elsewhere.mark();
+        let (matter, network) = m.elsewhere.mark();
         let news = match m.elsewhere.words() {
             None => News::Quiet(
                 if m.facts.is_some() && m.heard.is_some() {
@@ -670,7 +670,7 @@ impl Program for Strip {
             ),
             Some(words) => News::Said {
                 matter,
-                reach,
+                network,
                 longest: words.longest,
                 shorter: words.shorter,
                 aside: m
