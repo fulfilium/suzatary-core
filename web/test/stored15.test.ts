@@ -15,7 +15,7 @@ import idb from "../src/app/idb"
 import decisions from "../src/stores/decisions"
 import type device from "../src/prosopon/device"
 import inboxmoves from "../src/stores/inboxmoves"
-import inboxthread from "../src/stores/inboxthread"
+import inboxstore from "../src/stores/inboxstore"
 import { REPLICA } from "../src/stores/objects"
 import type { OwnTap, TapStanding } from "../src/wire/generated/core"
 import type { Root, Thing } from "../src/wire/generated/prosopon"
@@ -142,7 +142,7 @@ const OUTCOMES: Readonly<Record<string, Outcome>> = {
 
 const MAIL = "pe0202384e0620cf052da2283f47c43c8"
 const PUBLIC = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
-type Signs = Parameters<typeof inboxthread.flags>[1]
+type Signs = Parameters<typeof inboxstore.flags>[1]
 // The shelf is told the name of the key alone.
 const SIGNS = { type: "Signs", key: { public: PUBLIC } } as Signs
 
@@ -172,7 +172,7 @@ const opened = async (box: readonly Thing[], vouch: inboxmoves.Vouch): Promise<O
   const program = () => {
     const has = { type: "Lasting", things: [...new Set([...box, ...things])] } satisfies device.T["held"]
     const store = core.inbox_kept(JSON.stringify(has)) ?? OPENING.store
-    return new core.InboxThread(inboxthread.flags("ada", SIGNS, { root: OPENING.root, store }, has))
+    return new core.InboxThread(inboxstore.flags("ada", SIGNS, { root: OPENING.root, store }, has))
   }
   await inboxmoves.log(core, kept, say)
   const before = program()

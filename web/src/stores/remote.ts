@@ -5,7 +5,7 @@ import type { Core } from "./core"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import type questions from "./questions"
-import type inboxthread from "./inboxthread"
+import type inboxstore from "./inboxstore"
 import type sources from "../prosopon/sources"
 import thread from "../prosopon/thread"
 import type { Given } from "../wire/generated/prosopon"
@@ -98,7 +98,7 @@ export namespace remote {
 
   // Starts the tab's thread of the Inbox, which lives as long as the worker: a port into the worker, with the worker's
   // faults.
-  export const inbox = (signs: inboxthread.Signs): sources.Holds<readonly Given[]> => {
+  export const inbox = (signs: inboxstore.Signs): sources.Holds<readonly Given[]> => {
     const { port1, port2 } = new MessageChannel()
     const runs: thread.Runs = Object.assign(port1, { terminate: () => port1.close(), onerror: null })
     const { worker: w } = worker()
@@ -107,7 +107,7 @@ export namespace remote {
     return thread.over<readonly Given[]>(() => runs)
   }
   // The box has said who it is and who the person is.
-  export const met = (inbox: inboxthread.Met): void => worker().worker.postMessage({ inbox } satisfies questions.In)
+  export const met = (inbox: inboxstore.Met): void => worker().worker.postMessage({ inbox } satisfies questions.In)
 
   export const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => worker().ask(q, lane)
   export const stood = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> => worker().stood(q, lane)

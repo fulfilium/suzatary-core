@@ -39,7 +39,7 @@ export namespace inboxmoves {
 
   const under = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}\uffff`)
   // Every row of the old log: its snapshot and frames, and what it set aside.
-  const PARTS = ["inbox/", "aside/inbox/"].map(under)
+  const parts = (): readonly IDBKeyRange[] => ["inbox/", "aside/inbox/"].map(under)
   const MARKS = ["floor/inbox", "open/inbox"]
 
   // Whether `value`, a frame or a snapshot of the old log, was read into `old`.
@@ -60,11 +60,11 @@ export namespace inboxmoves {
 
   // Moves the old log into `kept`, and says whether there was one: what `kept` holds is then read again.
   export const log = async (core: Core, kept: Keeps, say: (why: string) => void): Promise<boolean> => {
-    const parts = await idb.within(REPLICA, "readonly", async s => (await Promise.all(PARTS.map(range => idb.done(s.getAll(range))))).flat())
-    if (parts.length === 0) return false
+    const rows = await idb.within(REPLICA, "readonly", async s => (await Promise.all(parts().map(range => idb.done(s.getAll(range))))).flat())
+    if (rows.length === 0) return false
     const old = new core.InboxBefore()
     try {
-      const unread = parts.filter(part => !taken(core, old, part)).length
+      const unread = rows.filter(part => !taken(core, old, part)).length
       const names: readonly string[] = JSON.parse(old.named())
       const texts = await idb.within(CONTENT, "readonly", s => Promise.all(names.map(name => idb.done(s.get(name)))))
       old.hold(JSON.stringify(names.flatMap((hash, n) => (texts[n] === undefined ? [] : [{ hash, text: texts[n] }]))))
@@ -72,7 +72,7 @@ export namespace inboxmoves {
       if ((await kept.keep(roots)) !== "Kept") return false
       await struck(done)
       await idb.withBeside(REPLICA, [CONTENT], "readwrite", async (s, [content]) => {
-        for (const key of [...PARTS, ...MARKS]) s.delete(key)
+        for (const key of [...parts(), ...MARKS]) s.delete(key)
         for (const name of names) content!.delete(name)
       })
       if (unread > 0) say(UNREAD)

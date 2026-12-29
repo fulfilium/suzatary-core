@@ -46,6 +46,7 @@ import {
 } from "./core"
 import chainsync from "./chainsync"
 import inboxthread from "./inboxthread"
+import inboxstore from "./inboxstore"
 import literals from "./literals"
 import type decisions from "./decisions"
 import excluded from "./excluded"
@@ -108,7 +109,7 @@ export namespace questions {
 
   type Table = {
     // What a page opens its own part of the Inbox with, once this device can open it.
-    Opening: { q: Record<never, never>; a: inboxthread.Opening }
+    Opening: { q: Record<never, never>; a: inboxstore.Opening }
     // What a person's yes to a phone app's key rests on: this device's key, and its signature over the app's.
     Vouch: { q: { readonly writes_as: string; readonly key: string }; a: storeset.Vouched }
     // The value typed for a card, sealed to the box's key for it (`to`), in the text a tap carries.

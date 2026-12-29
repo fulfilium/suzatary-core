@@ -6,6 +6,7 @@ import type { ChainNode, ChainSkeleton, FoldPayload, StorePayload, StoredObject 
 import type { ChainStore, Chains, Core, InboxThread, Named, ObjectStore } from "../src/stores/core"
 import { holdIn, listOf, objectsOf } from "../src/stores/core"
 import inboxthread from "../src/stores/inboxthread"
+import inboxstore from "../src/stores/inboxstore"
 import type questions from "../src/stores/questions"
 
 const NAME = /[0-9a-f]{64}/g
@@ -47,10 +48,10 @@ export const storeOf = <S extends ObjectStore>(store: S, objects: readonly Store
 
 // What the box tells a device that holds no Inbox yet, and the key that signs for it.
 const told = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as { readonly inbox_opening: unknown; readonly root: string }
-export const OPENING: inboxthread.Opening = { root: told.root, store: JSON.stringify(told.inbox_opening) }
+export const OPENING: inboxstore.Opening = { root: told.root, store: JSON.stringify(told.inbox_opening) }
 
 /** The Inbox of the fixture as the worker holds it once it opened. The caller frees it. */
-export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxthread.flags(null, { type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
+export const inboxHeld = (core: Core): InboxThread => new core.InboxThread(inboxstore.flags(null, { type: "Reads" }, OPENING, { type: "Lasting", things: [] }))
 
 // What the box answers for the Inbox at `path`: its first letter.
 export const inboxAnswered = (path: string): Response | null => (path === inboxthread.LETTERS ? new Response(OPENING.store) : null)

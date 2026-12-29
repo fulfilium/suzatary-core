@@ -6,7 +6,7 @@
 // the old device's storage.
 
 import { DB_NAME, DECISIONS_DB } from "../stores/objects"
-import inboxthread from "../stores/inboxthread"
+import inboxstore from "../stores/inboxstore"
 import signer from "../stores/signer"
 import kv from "./kv"
 import portal from "./portal"
@@ -46,7 +46,7 @@ export namespace wipe {
   // The databases this build opens, whatever `indexedDB.databases()` can list: the replica, what a person
   // decided and the box has not taken, the Inbox, the rendered text, the key.
   // Read when asked, since the rendered store reaches this module through the wire.
-  export const known = (): readonly string[] => [DB_NAME, DECISIONS_DB, inboxthread.DB, rendered.DB, signer.DB]
+  export const known = (): readonly string[] => [DB_NAME, DECISIONS_DB, inboxstore.DB, rendered.DB, signer.DB]
 
   // Sealed first: a write still in flight would otherwise open a database again after it was deleted. The storage is
   // cleared and marked before the first wait, and cleared again after the last: a page that writes to it while the

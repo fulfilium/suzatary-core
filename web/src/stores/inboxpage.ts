@@ -7,13 +7,13 @@ import once from "../algebra/once"
 import device from "../prosopon/device"
 import type sources from "../prosopon/sources"
 import lanes from "../prodrome/lanes"
-import inboxthread from "./inboxthread"
+import inboxstore from "./inboxstore"
 import remote from "./remote"
 import signer from "./signer"
 
 export namespace inboxpage {
   export type Lines = (holder: Holder) => sources.Holds<readonly Given[]>
-  type Here = { readonly signs: inboxthread.Signs; readonly kept: device.T; readonly box: sources.Holds<readonly Given[]> }
+  type Here = { readonly signs: inboxstore.Signs; readonly kept: device.T; readonly box: sources.Holds<readonly Given[]> }
 
   // Set by `open`, which every opening a page is given waited for: no page has a line before it.
   let here = (): Here => {
@@ -23,9 +23,9 @@ export namespace inboxpage {
   // Starts the worker's thread too, so what it feeds, the badge and the lists, is there without a page of cards.
   export const open = once.of(async (): Promise<Here> => {
     const held = await signer.held()
-    const signs: inboxthread.Signs = held.type === "Held" ? { type: "Signs", key: held.key } : { type: "Reads" }
+    const signs: inboxstore.Signs = held.type === "Held" ? { type: "Signs", key: held.key } : { type: "Reads" }
     const box = apart(remote.inbox(signs))
-    const kept = await device.open(inboxthread.KEPT)
+    const kept = await device.open(inboxstore.KEPT)
     const opened = { signs, kept, box }
     here = () => opened
     return opened
@@ -36,7 +36,7 @@ export namespace inboxpage {
   export const flags = async (actor: string | null): Promise<string> => {
     const { signs, kept } = await open()
     const opening = await remote.ask({ type: "Opening" }, lanes.FIRST)
-    return inboxthread.flags(actor, signs, opening, kept.held)
+    return inboxstore.flags(actor, signs, opening, kept.held)
   }
 
   // Each word of a line in a task of its own, so that no two readings of the store are one long task. It is also later than
@@ -48,7 +48,7 @@ export namespace inboxpage {
   // The lines of one page. The one to the device says what one page holds, so each has its own.
   export const lines = (): Lines => {
     let own: sources.Holds<readonly Given[]> | null = null
-    return holder => (holder === "Device" ? (own ??= apart(inboxthread.own(here().kept, here().signs))) : here().box)
+    return holder => (holder === "Device" ? (own ??= apart(inboxstore.own(here().kept, here().signs))) : here().box)
   }
 }
 export default inboxpage
