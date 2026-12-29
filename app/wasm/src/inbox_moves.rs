@@ -117,6 +117,7 @@ pub struct InboxBefore {
 #[wasm_bindgen]
 impl InboxBefore {
     #[wasm_bindgen(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -181,7 +182,7 @@ impl InboxBefore {
                 }
                 | Seen::Taken => {}
             }
-            carried.insert(name.clone());
+            carried.insert(*name);
         }
 
         let prints = self.old.0.texts();
@@ -225,6 +226,56 @@ impl InboxBefore {
     }
 }
 
+/// What an answer of the journal is to the Inbox.
+enum Says {
+    Taps {
+        proposal: String,
+        answer: TapAnswer,
+    },
+    /// It waits for a trusted key to say its word.
+    Waits {
+        writes_as: String,
+        key: String,
+    },
+    /// It is of another store.
+    Elsewhere,
+}
+
+fn says(chose: &Chose, vouched: Option<Vouched>) -> Says {
+    match (chose, vouched) {
+        (Chose::Answer { proposal, answer }, _) => Says::Taps {
+            proposal: proposal.clone(),
+            answer: answer.clone(),
+        },
+        (Chose::Vouch { proposal, note, .. }, Some(Vouched { key, signature })) => Says::Taps {
+            proposal: proposal.clone(),
+            answer: TapAnswer::Endorse {
+                note: note.clone(),
+                key,
+                signature,
+            },
+        },
+        (Chose::Vouch { writes_as, key, .. }, None) => Says::Waits {
+            writes_as: writes_as.clone(),
+            key: key.clone(),
+        },
+        (Chose::Ask { .. } | Chose::Write { .. } | Chose::Topic { .. } | Chose::Line { .. }, _) => {
+            Says::Elsewhere
+        }
+    }
+}
+
+/// For how long an answer of `at` waits from its tap: not at all when its time is over at `now`.
+fn waits(hold: &Hold, at: u64, now: u64) -> u64 {
+    match hold {
+        Hold::Free => 0,
+        Hold::Until { at: until } => match u64::try_from(*until) {
+            Ok(until) if until > now => until.saturating_sub(at),
+            Ok(_) | Err(_) => 0,
+        },
+    }
+}
+
 #[wasm_bindgen]
 impl InboxThread {
     /// `Sealed`, as JSON, for the answers of the older build's journal that no object of it spelled: each is sealed over
@@ -244,39 +295,19 @@ impl InboxThread {
                 unread.push(row.id);
                 continue;
             };
-            let (proposal, answer) = match (&decision.chose, row.vouched) {
-                (Chose::Answer { proposal, answer }, _) => (proposal, answer.clone()),
-                (Chose::Vouch { proposal, note, .. }, Some(Vouched { key, signature })) => {
-                    let note = note.clone();
-                    (
-                        proposal,
-                        TapAnswer::Endorse {
-                            note,
-                            key,
-                            signature,
-                        },
-                    )
-                }
-                (Chose::Vouch { writes_as, key, .. }, None) => {
-                    vouches.push(Vouches {
-                        id: row.id,
-                        writes_as: writes_as.clone(),
-                        key: key.clone(),
-                    });
+            let (proposal, answer) = match says(&decision.chose, row.vouched) {
+                Says::Taps { proposal, answer } => (proposal, answer),
+                Says::Waits { writes_as, key } => {
+                    let id = row.id;
+                    vouches.push(Vouches { id, writes_as, key });
                     continue;
                 }
-                (
-                    Chose::Ask { .. }
-                    | Chose::Write { .. }
-                    | Chose::Topic { .. }
-                    | Chose::Line { .. },
-                    _,
-                ) => {
+                Says::Elsewhere => {
                     unread.push(row.id);
                     continue;
                 }
             };
-            let Ok(event) = decision.tapped(proposal, answer.clone()) else {
+            let Ok(event) = decision.tapped(&proposal, answer.clone()) else {
                 unread.push(row.id);
                 continue;
             };
@@ -308,15 +339,7 @@ impl InboxThread {
             };
             let at = u64::try_from(instant_of(event.at).and_utc().timestamp_millis())
                 .map_err(|e| refused(e.to_string()))?;
-            let left = match hold {
-                Hold::Free => 0,
-                // It waits from the tap, so what is left of it is told from there.
-                Hold::Until { at: until } => match u64::try_from(until) {
-                    Ok(until) if until > now => until.saturating_sub(at),
-                    Ok(_) | Err(_) => 0,
-                },
-            };
-            match u32::try_from(left) {
+            match u32::try_from(waits(&hold, at, now)) {
                 Ok(0) => sealed.seal(&tap, at, Over::Named(&over)),
                 Ok(ms) => {
                     let asked = &card.asked.proposal;
