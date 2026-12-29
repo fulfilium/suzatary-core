@@ -87,7 +87,7 @@ jobs:
         id: affected
         name: affected
         env:
-          STEPS: ${{ matrix.steps }}
+          STEPS: ${{ matrix.verdict || matrix.steps }}
           EVENT: ${{ github.event_name }}
         run: |
           run=true
@@ -394,13 +394,14 @@ jobs:
           # Each part runs web-inputs and build-web for e2e; scripts/e2e-part.sh deals the untimed
           # files to the numbered parts, the timed ones to the `timed:` parts, which each run their
           # share of those files' scenes, and the gallery's scenes (the longest file, which no
-          # numbered part holds) by name to the three `gallery:` parts.
-          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/3', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/3', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/3', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: phone-light, steps: 'web-inputs,build-web,e2e', part: 'gallery:^shots: phone( cards)?, light', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: phone-dark, steps: 'web-inputs,build-web,e2e', part: 'gallery:^shots: phone( cards)?, dark', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: middle-wide, steps: 'web-inputs,build-web,e2e', part: 'gallery:^shots: (middle|wide), ', builds: 'build-web-dev', deps: true, wasm: development }
+          # numbered part holds) by name to the three `gallery:` parts. web-inputs and build-web are
+          # there for e2e, so `verdict` names the one step whose reads decide whether the lane runs.
+          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: '1/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: '2/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: '3/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: phone-light, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'gallery:^shots: phone( cards)?, light', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: phone-dark, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'gallery:^shots: phone( cards)?, dark', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: middle-wide, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'gallery:^shots: (middle|wide), ', builds: 'build-web-dev', deps: true, wasm: development }
     steps: *lane
 
   # The deploy's bundle reads the optimised modules alone.
@@ -427,8 +428,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { lane: e2e-timed-1, steps: 'web-inputs,build-web,e2e', part: 'timed:1/2', builds: 'build-web', deps: true, wasm: optimised }
-          - { lane: e2e-timed-2, steps: 'web-inputs,build-web,e2e', part: 'timed:2/2', builds: 'build-web', deps: true, wasm: optimised }
+          - { lane: e2e-timed-1, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'timed:1/2', builds: 'build-web', deps: true, wasm: optimised }
+          - { lane: e2e-timed-2, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'timed:2/2', builds: 'build-web', deps: true, wasm: optimised }
           # The core journeys (web/e2e/journeys.test.ts) on the build a deploy ships.
-          - { lane: journeys, steps: 'web-inputs,build-web,e2e', part: 'journeys', builds: 'build-web', deps: true, wasm: optimised }
+          - { lane: journeys, steps: 'web-inputs,build-web,e2e', verdict: 'e2e', part: 'journeys', builds: 'build-web', deps: true, wasm: optimised }
     steps: *lane
