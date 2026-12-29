@@ -108,6 +108,22 @@ export namespace inboxthread {
     }
   }
 
+  // Sends out what a page held for Undo and left, once its time is over: called after each word that changed what is
+  // held.
+  const lapsing = (program: InboxThread, kept: device.T): (() => void) => {
+    let timer = 0
+    const lapse = (): void => {
+      clearTimeout(timer)
+      const now = Date.now()
+      const replaces: readonly device.Replace[] = JSON.parse(program.lapsed(now))
+      void kept.replace(replaces)
+      const next = program.next_lapse(now)
+      if (next !== undefined) timer = self.setTimeout(lapse, next)
+    }
+    lapse()
+    return lapse
+  }
+
   export const of = (core: Core, moved: () => void): T => {
     const hearers = new Set<() => void>()
     let said = 0
@@ -132,7 +148,8 @@ export namespace inboxthread {
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
       const box = letters(actor, words)
-      return { program: watched(program, moved), holds: holder => (holder === "Device" ? device_ : box) }
+      const lapse = lapsing(program, kept)
+      return { program: watched(program, () => (lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }
     return {
       serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : meets(asked.inbox)),

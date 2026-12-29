@@ -2,12 +2,14 @@
 //! of what it holds.
 
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
-use prosopon::kept::Device;
+use prosopon::kept::{Device, Given};
 use prosopon_store::keeper::Keeper;
-use prosopon_store::server::SERVER;
+use prosopon_store::proof::Signed;
+use prosopon_store::server::{Gives, SERVER, Server};
+use prosopon_store::shelf::Shelf;
 use serde::Serialize;
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_taps::Taps;
@@ -15,8 +17,8 @@ use suzatary_taps::opening;
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::host::Host;
-use viewtree::replica::Store;
-use viewtree::state::{ObjectKey, Said, Standing};
+use viewtree::replica::{End, Store};
+use viewtree::state::{Holder, ObjectKey, Said, Standing};
 use wasm_bindgen::prelude::*;
 
 use crate::{json, refused};
@@ -102,7 +104,7 @@ impl InboxThread {
     /// another.
     pub fn taps(&self) -> Result<String, JsError> {
         let fold = self.fold()?;
-        let store = self.host.model().store().map_err(refused)?;
+        let store = self.store()?;
         let mut taps = Vec::new();
         for own in store.own().map_err(refused)? {
             let Some(card) = fold.get(&own.event.proposal) else {
@@ -133,14 +135,74 @@ impl InboxThread {
         }
         json(&taps)
     }
+
+    /// In how many milliseconds the next tap's time for Undo is over, at `now` in milliseconds of the epoch. One
+    /// that is over already is for [`Self::lapsed`].
+    pub fn next_lapse(&self, now: f64) -> Result<Option<u32>, JsError> {
+        let left = left(self.store()?, instant(now)).map_err(refused)?;
+        Ok(left.into_values().filter(|left| *left > 0).min())
+    }
+
+    /// What the device does about the taps whose time for Undo is over at `now`, as the library's `Replace`s. A page
+    /// that is left takes its timers with it, so what it held goes out from here.
+    pub fn lapsed(&self, now: f64) -> Result<String, JsError> {
+        json(&lapsed(self.store()?, instant(now)).map_err(refused)?)
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a clock's milliseconds since 1970, below 2^53"
+)]
+fn instant(now: f64) -> u64 {
+    now.round() as u64
+}
+
+type Held = Shelf<Taps, Signed, Server>;
+
+/// How long each write that waits still does. A clock that was set back makes no wait longer than it was.
+fn left(store: &Held, now: u64) -> Result<BTreeMap<ObjectKey, u32>, String> {
+    let own = store.own()?;
+    let left = store.waits().into_iter().filter_map(|(mark, wait)| {
+        let held = own.iter().filter(|own| own.wait.as_ref() == Some(&mark));
+        let since = held.map(|own| own.at).max()?;
+        let left = (since + u64::from(wait.ms)).saturating_sub(now);
+        Some((mark, u32::try_from(left).unwrap_or(wait.ms).min(wait.ms)))
+    });
+    Ok(left.collect())
+}
+
+fn lapsed(store: &Held, now: u64) -> Result<Vec<Given>, String> {
+    let mut over = left(store, now)?;
+    over.retain(|_, left| *left == 0);
+    if over.is_empty() {
+        return Ok(Vec::new());
+    }
+    // The device's word of what is replaced ends the wait here and on each page, so this store stays as it is.
+    let mut ended = store.clone();
+    for mark in over.keys() {
+        ended.end(mark, End::Out)?;
+    }
+    Ok(match ended.letters()?.remove(&Holder::Device) {
+        Some(Gives::Device(given)) => given
+            .into_iter()
+            .filter(|given| matches!(given, Given::Replace { .. }))
+            .collect(),
+        Some(Gives::Server(_)) | None => Vec::new(),
+    })
 }
 
 impl InboxThread {
+    fn store(&self) -> Result<&Held, JsError> {
+        self.host.model().store().map_err(refused)
+    }
+
     pub(crate) fn fold(&self) -> Result<&Fold, JsError> {
         if let Some(fold) = self.folded.get() {
             return Ok(fold);
         }
-        let store = self.host.model().store().map_err(refused)?;
+        let store = self.store()?;
         let nodes = store
             .read()
             .dag()
@@ -152,7 +214,7 @@ impl InboxThread {
     /// An answer of the box that brings nothing leaves the fold as it is. One that only says where a tap stands moves
     /// the version alone.
     fn moved(&mut self) -> Result<(), JsError> {
-        let store = self.host.model().store().map_err(refused)?;
+        let store = self.store()?;
         let tips = store.read().dag().tips();
         let own = store.own().map_err(refused)?.into_iter();
         let stood = own.map(|own| (own.key, own.standing)).collect();

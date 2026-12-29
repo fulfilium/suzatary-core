@@ -260,6 +260,10 @@ export interface InboxThread extends thread.Threaded {
   inbox: (at: string, memory?: string) => string;
   /** `[OwnTap]`: each tap of this device that is not over. */
   taps: () => string;
+  /** In how many milliseconds the next tap's time for Undo is over. */
+  next_lapse: (now: number) => number | undefined;
+  /** `[device.Replace]`: what the device does about the taps whose time for Undo is over. */
+  lapsed: (now: number) => string;
   free: () => void;
 }
 
