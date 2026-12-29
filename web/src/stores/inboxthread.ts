@@ -39,6 +39,8 @@ export namespace inboxthread {
   type Door = "Knows" | "AwaitsTrust"
   // How soon a tap that waits for trust goes again. The box says no word when it trusts a device.
   const TRUST_MS = 15_000
+  // How long an exchange of letters may take, its answer included. The first answer holds the whole Inbox.
+  const EXCHANGE_MS = 60_000
 
   // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
   // was on its way may tell of what its answer does not hold.
@@ -60,7 +62,7 @@ export namespace inboxthread {
       }
       answered = null
       const at = words.said()
-      const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, signal)
+      const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, AbortSignal.any([signal, AbortSignal.timeout(EXCHANGE_MS)]))
       if (response.ok) {
         const door = response.status === 202 ? "AwaitsTrust" : "Knows"
         answered = { body, at, door }
@@ -73,7 +75,7 @@ export namespace inboxthread {
   // A new device opens with what the box tells, however long that takes.
   const told = async (): Promise<string> => {
     for (;;) {
-      const response = await http.answered(LETTERS, { type: "Reads" }, AbortSignal.timeout(60_000)).catch(() => null)
+      const response = await http.answered(LETTERS, { type: "Reads" }, AbortSignal.timeout(EXCHANGE_MS)).catch(() => null)
       if (response?.ok === true) return response.text()
       await new Promise<void>(go => void sources.online(0, () => go()))
     }
@@ -162,7 +164,7 @@ export namespace inboxthread {
         door = now
         moved()
       }
-      const box = letters(actor, words, says, moves.level)
+      const box = inboxstore.apart(letters(actor, words, says, moves.level))
       const lapse = lapsing(program, kept)
       return { program: watched(program, () => (moves.moved(), lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }
