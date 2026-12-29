@@ -45,7 +45,7 @@ landing.
 | Part | Where |
 |---|---|
 | The journal, and its rules in the core | `web/src/prodrome/journal.ts`, `app/store/src/replica/journal.rs` |
-| Card answers, vouches, questions, acts on todos, changes of topics and lines as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
+| Questions, acts on todos, changes of topics and lines as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
 | The card and the mark drawn from the standing | `app/pages/src/card.rs`, `app/pages/src/outbox.rs` |
 | The device tells the box of an `Unmade` decision, by its class and never its words | `POST /api/devices/report`, `SourceKey::Device`, `app/health/src/health/failure.rs` |
 | The deploy's journeys over a copy of the served stores | `app/tooling/src/deploy/journeys.rs` |
@@ -58,14 +58,14 @@ lines. This section is the design of both.
 ### The sum
 
 A decision is the write a person chose, with its instant and its actor. `Decision` in
-`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of six:
+`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of four. A tap on a card of the Inbox is not one of them:
+it is an event of a shared part ([inboxshared.md](inboxshared.md)).
 
 | Constructor | What the person chose | What its event needs beside the decision |
 |---|---|---|
-| `Answer`, `Ask` | a tap on a card; an ask of the box | nothing |
+| `Ask` | an ask of the box | nothing |
 | `Write` | a write of one todo: add, update, edit, level, a lifecycle event ("Did it", `Tended`, included), confirm, undo or redo | the chain's reading: an added todo's id is one no todo has, and an undo inverts the last event |
 | `Topic` | add, remove or rename a topic | the topics' reading: no event where it already holds the write |
-| `Vouch` | a device card answered by vouching for its key | the first chain's reading, whose registration of the key is what the device signs |
 | `Line` | a rename, a question, a stop, an erasure or `Again` | the lines' reading, and random bytes for the seal |
 
 So the sentence "the event depends on the decision alone" holds for two of the six, and nothing
@@ -187,7 +187,7 @@ The first pull request took these away:
 | "this device holds no copy of this chain yet", for a write, an undo and a vouch | law 1: the row waits for the first copy |
 | `appendAct`, `reviseAct`, `writeAct` and the vouch's own path | one `decide` in `web/src/stores/storesync.ts` |
 
-`tap` stays beside `decide`: it seals the value a tap types, and keeps one answer for each card. `decision_event` stays for the two constructors whose event needs no reading.
+`decision_event` stays for the constructor whose event needs no reading.
 
 The second took these away:
 
@@ -205,8 +205,7 @@ person dismissed stay too (`acted`), because a dismissal also lets go every line
   yet". The mark, opened, says what the act waits for.
 - A person opens a todo on a new device and taps Done before the first copy is there. The tap is kept, and the todo is done once the copy has landed. A browser scene
   holds the first pull back, taps once, lets the pull go, and reads the todo as done.
-- A vouch for a new device is kept in the same way. Its signature is made when the row settles, over
-  the registration that the first copy holds.
+- A vouch for a new device is a tap on a card, so it goes with the Inbox's shared part. Its signature is made at the tap.
 - A change that could not be written is said in one place, the mark, with the reason and the words
   that were typed. A hand-over to the box that fails keeps its notice.
 - "Did it" is held for five seconds, with an Undo in the notice of the act on every page, and on
