@@ -611,7 +611,7 @@ fn spot(state: ProposalState, stance: Stance<'_>) -> Spot {
     }
     let stands = match stance {
         Stance::Held { since } => Stands::Held {
-            until: card::held_until(since),
+            at: since.cast_signed(),
         },
         Stance::Going => Stands::Unsettled(held::Standing::Sending),
         Stance::Undecided | Stance::Waits | Stance::Unkept(_) | Stance::Refused(_) => {

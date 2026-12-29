@@ -7,7 +7,7 @@ use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, parse_enve
 use prodrome_data::genesis::{Genesis, mk_genesis};
 use prodrome_data::literal::Datetime;
 use prodrome_data::sign::PublicKey;
-use prosopon::kept::{Device, Thing};
+use prosopon::kept::{Device, Name, Thing};
 use prosopon_store::office::{Office, Record};
 use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
 use prosopon_store::run::Run;
@@ -188,6 +188,26 @@ impl Asked {
     /// The box does not take the tap of this name.
     pub fn refuses(&mut self, tap: String, words: &str) {
         self.refused.insert(tap, words.to_owned());
+    }
+
+    /// The box's Inbox has or refused the tap of this name.
+    #[must_use]
+    pub fn has(&self, tap: &Name) -> bool {
+        self.refused.contains_key(&tap.to_hex())
+            || self
+                .written
+                .iter()
+                .any(|object| seal_hash(object).to_hex() == tap.to_hex())
+    }
+
+    /// The box, which began again from an older copy, has back what it once told in `heard`.
+    pub fn returned(&mut self, heard: &Self) {
+        for object in &heard.written {
+            if !self.written.contains(object) {
+                self.written.push(object.clone());
+            }
+        }
+        self.refused.extend(heard.refused.clone());
     }
 
     /// The box answers what it has on `card`.

@@ -1,6 +1,6 @@
-//! What a card asks once it was tapped, however the device, the box and the readings go on.
+//! What a card asks once it was tapped, however the devices, the box and the network go on.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prosopon::kept::{Line, Name, Root, Thing};
 use prosopon_store::server::Says;
@@ -17,69 +17,129 @@ use crate::inbox::{answered, chains_read, drawn_with, host, rows_of, secret_card
 
 const CARDS: [&str; 2] = ["p0", "p1"];
 
-/// One thing that happens to the page, its device or the box. A number is a card.
+/// Where the page is open: the phone and the laptop of one person.
+const DEVICES: usize = 2;
+
+/// One thing that happens to the pages, their devices or the box. `on` is a device, and `card` a card.
 #[derive(Debug, Clone, Copy)]
 enum Step {
     /// The person taps the card, if it asks.
-    Taps(usize),
+    Taps { on: usize, card: usize },
     /// The device keeps what the page gave it.
-    Keeps,
+    Keeps { on: usize },
     /// The time to undo is over.
-    Lapses,
-    /// The box takes the taps that went out to it.
-    Sends,
-    /// The box does not take them.
-    Refuses,
+    Lapses { on: usize },
+    /// The box takes the taps that went out to it. The page does not hear so: that is [`Step::Hears`].
+    Sends { on: usize },
+    /// The box does not take them, as from a device that it does not trust.
+    Refuses { on: usize },
     /// The box tried the card, and nothing was sent.
-    Fails(usize),
+    Fails { card: usize },
     /// The box did what the card says.
-    Acts(usize),
-    /// The page hears what the box has.
-    Hears,
+    Acts { card: usize },
+    /// The page and the box tell each other what they have.
+    Hears { on: usize },
     /// The page reads the cards' rows as they are now.
-    Reads,
+    Reads { on: usize },
     /// The page is closed, and opened again.
-    Reloads,
+    Reloads { on: usize },
+    /// The box makes a copy of what it has.
+    Saves,
+    /// The box lost what it has, and begins again with the last copy.
+    Restores,
 }
 
 fn step() -> impl Strategy<Value = Step> {
+    let on = 0..DEVICES;
     let card = 0..CARDS.len();
     prop_oneof![
-        3 => card.clone().prop_map(Step::Taps),
-        3 => Just(Step::Keeps),
-        3 => Just(Step::Lapses),
-        3 => Just(Step::Sends),
-        1 => Just(Step::Refuses),
-        2 => card.clone().prop_map(Step::Fails),
-        1 => card.prop_map(Step::Acts),
-        3 => Just(Step::Hears),
-        3 => Just(Step::Reads),
-        1 => Just(Step::Reloads),
+        3 => (on.clone(), card.clone()).prop_map(|(on, card)| Step::Taps { on, card }),
+        3 => on.clone().prop_map(|on| Step::Keeps { on }),
+        3 => on.clone().prop_map(|on| Step::Lapses { on }),
+        3 => on.clone().prop_map(|on| Step::Sends { on }),
+        1 => on.clone().prop_map(|on| Step::Refuses { on }),
+        2 => card.clone().prop_map(|card| Step::Fails { card }),
+        1 => card.prop_map(|card| Step::Acts { card }),
+        3 => on.clone().prop_map(|on| Step::Hears { on }),
+        3 => on.clone().prop_map(|on| Step::Reads { on }),
+        1 => on.prop_map(|on| Step::Reloads { on }),
+        1 => Just(Step::Saves),
+        1 => Just(Step::Restores),
     ]
 }
 
-/// The person's last tap on a card.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Last {
-    None,
-    /// The box has not said no to it.
-    Tapped(Name),
-    No,
+/// A card as its row says, by how far it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Row {
+    Standing,
+    Failed,
+    Acted,
+}
+
+impl Row {
+    const fn name(self) -> &'static str {
+        match self {
+            Row::Standing => "standing",
+            Row::Failed => "failed",
+            Row::Acted => "acted",
+        }
+    }
+}
+
+/// What the box has, and what a page heard of it.
+#[derive(Clone)]
+struct Known {
+    inbox: Asked,
+    rows: [Row; 2],
+    /// The taps on each card.
+    taps: [BTreeSet<Name>; 2],
+    /// The taps that the box said no to.
+    no: BTreeSet<Name>,
+}
+
+impl Known {
+    /// Whether the card waits for a tap.
+    fn asks(&self, card: usize) -> bool {
+        self.rows[card] < Row::Acted && self.taps[card].is_subset(&self.no)
+    }
+
+    fn returned(&mut self, heard: &Self) {
+        self.inbox.returned(&heard.inbox);
+        self.no.extend(&heard.no);
+        for card in 0..CARDS.len() {
+            self.rows[card] = self.rows[card].max(heard.rows[card]);
+            self.taps[card].extend(&heard.taps[card]);
+        }
+    }
+
+    /// The box answers the taps that it has on `card`, if it did not close the card.
+    fn answers(&mut self, card: usize, row: Row, answer: Responded) {
+        if self.asks(card) || self.rows[card] == Row::Acted {
+            return;
+        }
+        self.inbox.answers(CARDS[card], answer);
+        self.rows[card] = row;
+        if row == Row::Failed {
+            self.no.extend(&self.taps[card]);
+        }
+    }
+}
+
+struct Place {
+    page: Runtime<Sharing<inbox::Inbox>>,
+    /// What the device keeps.
+    kept: BTreeMap<Name, Root>,
+    /// What the box told last.
+    heard: Known,
+    /// The person's last tap on each card, here.
+    last: [Option<Name>; 2],
 }
 
 struct World {
     now: u64,
-    page: Runtime<Sharing<inbox::Inbox>>,
-    /// What the device keeps.
-    kept: BTreeMap<Name, Root>,
-    /// The taps that the box took or refused.
-    sent: Vec<Name>,
-    inbox: Asked,
-    /// What the box told last.
-    told: Value,
-    last: [Last; 2],
-    /// Each card as its row says.
-    rows: [&'static str; 2],
+    places: [Place; DEVICES],
+    host: Known,
+    saved: Known,
 }
 
 fn key(card: usize) -> card::Key {
@@ -104,22 +164,16 @@ fn page(opening: &Value) -> Runtime<Sharing<inbox::Inbox>> {
     page
 }
 
-impl World {
-    fn new() -> Self {
-        let inbox = Asked::of(&CARDS);
-        let told = inbox.told();
-        let mut world = Self {
-            now: 1_790_000_000_000,
-            page: page(&drawn::opened(&told, Vec::new())),
+impl Place {
+    fn new(heard: &Known) -> Self {
+        let mut place = Self {
+            page: page(&drawn::opened(&heard.inbox.told(), Vec::new())),
             kept: BTreeMap::new(),
-            sent: Vec::new(),
-            inbox,
-            told,
-            last: [Last::None, Last::None],
-            rows: ["standing"; 2],
+            heard: heard.clone(),
+            last: [None, None],
         };
-        world.takes(Step::Reads);
-        world
+        place.reads(heard);
+        place
     }
 
     /// Whether the card takes a tap: its field is there, and it waits for nothing.
@@ -136,20 +190,10 @@ impl World {
     }
 
     /// The taps whose time to undo is over and that the box did not see.
-    fn out(&self) -> Vec<Thing> {
+    fn out(&self, host: &Known) -> Vec<Thing> {
         let taps = self.kept.values().filter(|root| root.rests.is_empty());
         let taps = taps.map(|root| root.thing.clone());
-        taps.filter(|tap| !self.sent.contains(&tap.name()))
-            .collect()
-    }
-
-    /// The box says no to these taps.
-    fn no(&mut self, taps: &[Name]) {
-        for last in &mut self.last {
-            if matches!(last, Last::Tapped(tap) if taps.contains(tap)) {
-                *last = Last::No;
-            }
-        }
+        taps.filter(|tap| !host.inbox.has(&tap.name())).collect()
     }
 
     fn device(&mut self, line: Line) {
@@ -157,14 +201,13 @@ impl World {
         self.page.step(Msg::Heard(Box::new(Spoken::Device(heard))));
     }
 
-    fn taps(&mut self, card: usize) {
-        self.now += 1_000;
+    fn taps(&mut self, card: usize, now: u64) {
         let filled = card::Ev::Entered(card::Entry::Filled);
         for msg in [
             inbox::Msg::Card(key(card), filled),
             inbox::Msg::Card(key(card), card::Ev::Yes(0)),
             host(sealing(key(card), CARDS[card]), &a_sealed_value()),
-            host(moment(key(card), CARDS[card]), &json!(self.now)),
+            host(moment(key(card), CARDS[card]), &json!(now)),
         ] {
             self.page.step(Msg::Page(msg));
         }
@@ -172,109 +215,134 @@ impl World {
 
     /// The tap on the card that the page gives its device to hold.
     fn held(&self, card: usize) -> Option<Name> {
-        let on = format!("proposal='{}'", CARDS[card]);
+        let on = on(card);
         let mut taps = holds(&self.page).into_iter().flat_map(|hold| hold.rests);
         let tap = taps.find(|tap| tap.text().is_ok_and(|tap| tap.contains(&on)))?;
         Some(tap.name())
     }
 
-    fn takes(&mut self, step: Step) {
-        match step {
-            Step::Taps(card) if self.asks(card) => {
-                self.taps(card);
-                let tap = self.held(card).expect("the tap waits for its Undo");
-                self.last[card] = Last::Tapped(tap);
-            }
-            Step::Taps(_) => {}
-            Step::Keeps => {
-                for root in holds(&self.page) {
-                    let things = [vec![root.thing.clone()], root.rests.clone()].concat();
-                    self.kept.insert(root.thing.name(), root);
-                    self.device(Line::Took { things });
-                }
-            }
-            Step::Lapses => {
-                let kept = std::mem::take(&mut self.kept);
-                let (taps, holds): (Vec<Root>, Vec<Root>) =
-                    kept.into_values().partition(|root| root.rests.is_empty());
-                let names = holds.iter().map(|hold| hold.thing.name()).collect();
-                let out = holds.into_iter().flat_map(|hold| {
-                    let whose = hold.whose;
-                    let out = hold.rests.into_iter();
-                    out.map(move |tap| Root::of(whose, tap))
-                });
-                let taps = taps.into_iter().chain(out);
-                self.kept = taps.map(|root| (root.thing.name(), root)).collect();
-                self.device(Line::Gone { names });
-            }
-            Step::Sends => {
-                for tap in self.out() {
-                    self.inbox.takes(tap.text().expect("a print"));
-                    self.sent.push(tap.name());
-                }
-            }
-            Step::Refuses => {
-                let taps: Vec<Name> = self.out().iter().map(Thing::name).collect();
-                for tap in &taps {
-                    self.inbox
-                        .refuses(tap.to_hex(), "This device may not answer.");
-                }
-                self.no(&taps);
-                self.sent.extend(taps);
-            }
-            Step::Fails(card) => self.answers(card, "failed", drawn::not_sent()),
-            Step::Acts(card) => {
-                let what = "It is stored.".to_owned();
-                self.answers(card, "acted", Responded::Done(Done::Acted { what }));
-            }
-            Step::Hears => {
-                self.told = self.inbox.told();
-                self.page.step(letter(&self.told));
-            }
-            Step::Reads => {
-                let rows = [0, 1].map(|card| {
-                    let mut row = secret_card(self.rows[card]);
-                    row["index"] = json!(card);
-                    row["proposal"] = json!(CARDS[card]);
-                    row["over"] = json!(self.inbox.over(CARDS[card]));
-                    (row, None)
-                });
-                let cards = inbox::Hold::Rows(Watched::Cards("s".to_owned()));
-                let read = answered(cards, &drawn_cards("s", &rows));
-                self.page.step(Msg::Page(read));
-            }
-            Step::Reloads => {
-                let roots = self.kept.values();
-                let things: Vec<Thing> = roots
-                    .flat_map(|root| std::iter::once(&root.thing).chain(&root.rests))
-                    .cloned()
-                    .collect();
-                for last in &mut self.last {
-                    // A tap that nobody kept went with the page.
-                    if let Last::Tapped(tap) = last
-                        && !self.sent.contains(tap)
-                        && !things.iter().any(|thing| thing.name() == *tap)
-                    {
-                        *last = Last::None;
-                    }
-                }
-                self.page = page(&drawn::opened(&self.told, things));
-            }
+    fn keeps(&mut self) {
+        for root in holds(&self.page) {
+            let things = [vec![root.thing.clone()], root.rests.clone()].concat();
+            self.kept.insert(root.thing.name(), root);
+            self.device(Line::Took { things });
         }
     }
 
-    /// The box answers the taps that it has on `card`, if it did not close the card.
-    fn answers(&mut self, card: usize, row: &'static str, answer: Responded) {
-        let Last::Tapped(tap) = self.last[card].clone() else {
-            return;
-        };
-        if !self.sent.contains(&tap) || self.rows[card] == "acted" {
-            return;
+    fn lapses(&mut self) {
+        let kept = std::mem::take(&mut self.kept);
+        let (taps, holds): (Vec<Root>, Vec<Root>) =
+            kept.into_values().partition(|root| root.rests.is_empty());
+        let names = holds.iter().map(|hold| hold.thing.name()).collect();
+        let out = holds.into_iter().flat_map(|hold| {
+            let whose = hold.whose;
+            let out = hold.rests.into_iter();
+            out.map(move |tap| Root::of(whose, tap))
+        });
+        let taps = taps.into_iter().chain(out);
+        self.kept = taps.map(|root| (root.thing.name(), root)).collect();
+        self.device(Line::Gone { names });
+    }
+
+    fn hears(&mut self, host: &Known) {
+        self.heard = host.clone();
+        self.page.step(letter(&host.inbox.told()));
+    }
+
+    fn reads(&mut self, host: &Known) {
+        let rows = [0, 1].map(|card| {
+            let mut row = secret_card(host.rows[card].name());
+            row["index"] = json!(card);
+            row["proposal"] = json!(CARDS[card]);
+            row["over"] = json!(host.inbox.over(CARDS[card]));
+            (row, None)
+        });
+        let cards = inbox::Hold::Rows(Watched::Cards("s".to_owned()));
+        let read = answered(cards, &drawn_cards("s", &rows));
+        self.page.step(Msg::Page(read));
+    }
+
+    fn reloads(&mut self) {
+        let roots = self.kept.values();
+        let things: Vec<Thing> = roots
+            .flat_map(|root| std::iter::once(&root.thing).chain(&root.rests))
+            .cloned()
+            .collect();
+        for last in &mut self.last {
+            // A tap that nobody kept went with the page.
+            *last = last.filter(|tap| {
+                self.heard.inbox.has(tap) || things.iter().any(|thing| thing.name() == *tap)
+            });
         }
-        self.inbox.answers(CARDS[card], answer);
-        self.rows[card] = row;
-        if row == "failed" {
-            self.no(&[tap]);
+        self.page = page(&drawn::opened(&self.heard.inbox.told(), things));
+    }
+}
+
+/// How a tap on the card is printed.
+fn on(card: usize) -> String {
+    format!("proposal='{}'", CARDS[card])
+}
+
+impl World {
+    fn new() -> Self {
+        let host = Known {
+            inbox: Asked::of(&CARDS),
+            rows: [Row::Standing; 2],
+            taps: [BTreeSet::new(), BTreeSet::new()],
+            no: BTreeSet::new(),
+        };
+        Self {
+            now: 1_790_000_000_000,
+            places: std::array::from_fn(|_| Place::new(&host)),
+            saved: host.clone(),
+            host,
+        }
+    }
+
+    fn takes(&mut self, step: Step) {
+        match step {
+            Step::Taps { on, card } => {
+                let place = &mut self.places[on];
+                if !place.asks(card) {
+                    return;
+                }
+                self.now += 1_000;
+                place.taps(card, self.now);
+                let tap = place.held(card).expect("the tap waits for its Undo");
+                place.last[card] = Some(tap);
+            }
+            Step::Keeps { on } => self.places[on].keeps(),
+            Step::Lapses { on } => self.places[on].lapses(),
+            Step::Sends { on: from } => {
+                self.host.returned(&self.places[from].heard);
+                for tap in self.places[from].out(&self.host) {
+                    let print = tap.text().expect("a print");
+                    self.host.inbox.takes(print);
+                    let card = [0, 1].into_iter().find(|card| print.contains(&on(*card)));
+                    self.host.taps[card.expect("a tap on a card")].insert(tap.name());
+                }
+            }
+            Step::Refuses { on } => {
+                for tap in self.places[on].out(&self.host) {
+                    let words = "This device may not answer.";
+                    self.host.inbox.refuses(tap.name().to_hex(), words);
+                    self.host.no.insert(tap.name());
+                }
+            }
+            Step::Fails { card } => self.host.answers(card, Row::Failed, drawn::not_sent()),
+            Step::Acts { card } => {
+                let what = "It is stored.".to_owned();
+                let done = Responded::Done(Done::Acted { what });
+                self.host.answers(card, Row::Acted, done);
+            }
+            Step::Hears { on } => {
+                self.host.returned(&self.places[on].heard);
+                self.places[on].hears(&self.host);
+            }
+            Step::Reads { on } => self.places[on].reads(&self.host),
+            Step::Reloads { on } => self.places[on].reloads(),
+            Step::Saves => self.saved = self.host.clone(),
+            Step::Restores => self.host = self.saved.clone(),
         }
     }
 }
@@ -293,25 +361,36 @@ fn inside<'a>(seen: &'a [Seen], name: &str, value: &str) -> Option<&'a [Seen]> {
 }
 
 proptest! {
-    /// Law: a card that was tapped asks again only once the box said no to the tap, and then it does ask again.
+    /// Law: a card that was tapped on a device asks there again only once the box said no to the tap. When every device
+    /// was heard, each asks what the box asks.
     #[test]
     fn a_tapped_card_never_waits_for_a_tap_again_unless_the_box_said_no(
         steps in proptest::collection::vec(step(), 0..40),
     ) {
         let mut world = World::new();
+        let mut no: BTreeSet<Name> = BTreeSet::new();
         for step in steps {
             world.takes(step);
-            for card in 0..CARDS.len() {
-                let tapped = matches!(world.last[card], Last::Tapped(_));
-                prop_assert!(!(tapped && world.asks(card)), "{step:?} made {} ask again", CARDS[card]);
+            no.extend(&world.host.no);
+            for (on, place) in world.places.iter().enumerate() {
+                for card in 0..CARDS.len() {
+                    let tapped = place.last[card].is_some_and(|tap| !no.contains(&tap));
+                    prop_assert!(!(tapped && place.asks(card)), "{step:?} made {} ask again on {on}", CARDS[card]);
+                }
             }
         }
-        for step in [Step::Keeps, Step::Lapses, Step::Sends, Step::Hears, Step::Reads] {
-            world.takes(step);
+        for on in 0..DEVICES {
+            for step in [Step::Keeps { on }, Step::Lapses { on }, Step::Sends { on }] {
+                world.takes(step);
+            }
         }
-        for card in 0..CARDS.len() {
-            let asks = !matches!(world.last[card], Last::Tapped(_));
-            prop_assert_eq!(world.asks(card), asks, "{} at the end, {:?}", CARDS[card], world.last[card]);
+        for on in 0..DEVICES {
+            world.takes(Step::Hears { on });
+            world.takes(Step::Reads { on });
+            for card in 0..CARDS.len() {
+                let asks = world.host.asks(card);
+                prop_assert_eq!(world.places[on].asks(card), asks, "{} at the end on {}", CARDS[card], on);
+            }
         }
     }
 }
@@ -321,18 +400,19 @@ proptest! {
 #[test]
 fn a_tap_on_a_card_drawn_ahead_of_the_inbox_waits_for_the_inbox() {
     let mut world = World::new();
-    world.inbox.answers("p0", drawn::not_sent());
-    world.rows[0] = "failed";
-    world.takes(Step::Reads);
-    assert!(world.asks(0));
+    world.host.inbox.answers("p0", drawn::not_sent());
+    world.host.rows[0] = Row::Failed;
+    let [place, _] = &mut world.places;
+    place.reads(&world.host);
+    assert!(place.asks(0));
 
-    world.taps(0);
-    assert!(!world.asks(0));
-    assert_eq!(world.held(0), None);
-    world.takes(Step::Taps(1));
-    assert!(world.held(1).is_some());
+    place.taps(0, world.now + 1_000);
+    assert!(!place.asks(0));
+    assert_eq!(place.held(0), None);
+    place.taps(1, world.now + 2_000);
+    assert!(place.held(1).is_some());
 
-    world.takes(Step::Hears);
-    assert!(!world.asks(0));
-    assert!(world.held(0).is_some());
+    place.hears(&world.host);
+    assert!(!place.asks(0));
+    assert!(place.held(0).is_some());
 }

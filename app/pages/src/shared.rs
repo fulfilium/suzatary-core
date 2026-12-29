@@ -17,7 +17,7 @@ use viewtree::gap::pinned;
 use viewtree::host::Hosted;
 use viewtree::live::{self, Live, Spoken};
 use viewtree::page::{Input, Offer, Pressed, Reply, Slot};
-use viewtree::replica::{Computes, End, Heads};
+use viewtree::replica::{Computes, End, Heads, Network};
 use viewtree::state::{KnownPart, ObjectKey, Said, Update};
 use viewtree::{Handle, Node, Parts, Program, Source, Subs, view};
 
@@ -348,12 +348,25 @@ impl Shared {
             .count()
     }
 
+    /// Whether a tap waits for the store to hold what its card was drawn from: this page alone has it.
+    fn unwritten(&self) -> bool {
+        self.making
+            .values()
+            .any(|making| matches!(making, Making::Waiting(..)))
+    }
+
     /// What the person has to know of the taps that wait, at the foot of the page.
     pub(crate) fn foot<M>(&self) -> Node<M> {
         let words = match &self.inbox {
             Inbox::Away => None,
             Inbox::Unread(words) => Some(words.as_str()),
-            Inbox::Open(live) => live.known().map_or_else(Some, |_| live.waits()),
+            Inbox::Open(live) => match live.known() {
+                Err(words) => Some(words),
+                Ok(known) if known.taps.network == Network::Offline && self.unwritten() => {
+                    Some(viewtree::gap::OFFLINE_UNKEPT)
+                }
+                Ok(_) => live.waits(),
+            },
         };
         pinned(words.map(|words| view! { P "offline" [words] }))
     }

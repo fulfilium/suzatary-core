@@ -752,11 +752,6 @@ const HOLD: u32 = 5_000;
 /// How long a mail to someone waits: nobody can take it back.
 const HOLD_MAIL: u32 = 10_000;
 
-/// When a one-press answer given at `since` leaves the device.
-pub(crate) fn held_until(since: u64) -> i64 {
-    since.saturating_add(HOLD.into()).cast_signed()
-}
-
 /// How long the device keeps an answer to a card before it goes out, and what the notice says meanwhile.
 fn goes(row: &ProposalRow, giving: &Giving) -> Goes {
     let held = |said: &str, ms| Goes::Held {
