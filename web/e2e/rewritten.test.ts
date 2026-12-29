@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { atTheTerminal, converse, ELSEWHERE, OPEN_PILE, openPanel, PHONE, PILE_STATE, shutPanel, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
+import { atTheTerminal, converse, NEWS_QUIET, OPEN_PILE, PHONE, PILE_STATE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("rewritten");
 
@@ -27,14 +27,6 @@ async function ask(id: string, said: string): Promise<void> {
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
 }
-
-/** What the strip's panel says stands elsewhere, one entry to a row. */
-const elsewhere = async (): Promise<string[]> => {
-  await openPanel(app.page);
-  const rows = await app.page.evaluate<string[]>(`[...document.querySelectorAll("${ELSEWHERE}")].map((r) => r.textContent)`);
-  await shutPanel(app.page);
-  return rows;
-};
 
 /** What the pile says of the lease card: "on its way" until the box has taken the dismissal, and then "Cancelled" with a time. */
 const DISMISSED = `(${OPEN_PILE}, [...document.querySelectorAll("[data-pile]")].find((item) => item.textContent.includes("add renewlease"))?.querySelector("${PILE_STATE}")?.textContent)`;
@@ -94,7 +86,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposals[data-box='Answered']") !== null`, { timeout: 15000 });
   await app.page.waitFor(`${DISMISSED}?.startsWith("Cancelled")`, { timeout: 90000 });
-  assert.deepEqual(await elsewhere(), [], "nothing waits");
+  await app.page.waitFor(NEWS_QUIET, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${LEASE} .act-dismiss').length`), 0, "the lease card asks for no tap");
   await picture("4-dismissed");
 
@@ -105,7 +97,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   // A new question and a new tap are performed, as they were before the rewrite.
   await ask("lease", "a new question after the rewrite");
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 3`, { timeout: 30000 });
-  assert.deepEqual(await elsewhere(), [], "nothing is held back");
+  await app.page.waitFor(NEWS_QUIET, { timeout: 15000 });
   await converse(app.page, WRITE_BASE, "propose an inbox tap test changeset");
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
   await tapped(app.page, `${card} .act-confirm`);
