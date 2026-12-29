@@ -234,12 +234,10 @@ impl StoreName {
     }
 }
 
-/// A store a tab writes, as its row says (`Kind::writer`), which the tab's hand-over names; a test
-/// holds it to the rows whose writer is `Tab`.
+/// A store a tab writes by handing over its objects, which the hand-over names; a test holds it to
+/// the rows whose writer is `Tab`, but the inbox, whose taps go in letters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, TS)]
 pub enum WrittenName {
-    #[serde(rename = "inbox")]
-    Inbox,
     #[serde(rename = "lines")]
     Lines,
     #[serde(rename = "topics")]
@@ -251,8 +249,7 @@ pub enum WrittenName {
 }
 
 impl WrittenName {
-    pub const ALL: [WrittenName; 5] = [
-        WrittenName::Inbox,
+    pub const ALL: [WrittenName; 4] = [
         WrittenName::Lines,
         WrittenName::Topics,
         WrittenName::TopicAliases,
@@ -270,7 +267,6 @@ impl WrittenName {
     #[must_use]
     pub const fn store(self) -> StoreName {
         match self {
-            WrittenName::Inbox => StoreName::Inbox,
             WrittenName::Lines => StoreName::Lines,
             WrittenName::Topics => StoreName::Topics,
             WrittenName::TopicAliases => StoreName::TopicAliases,
@@ -1309,7 +1305,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();
     visit.visit::<SkeletonPayload>();
-    visit.visit::<suzatary_inbox::wire::skeleton::InboxSkeleton>();
     visit.visit::<suzatary_signatures::chain_skeleton::ChainSkeleton>();
     visit.visit::<WaitingPayload>();
     visit.visit::<ReceiptPayload>();
@@ -1337,7 +1332,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<TopicsPayload>();
     visit.visit::<Overview>();
     visit.visit::<ErrorPayload>();
-    visit.visit::<suzatary_inbox::secretary::phase::Phase>();
 }
 
 /// What a tab sends, decoded by the box or by the core in the tab.
@@ -1441,11 +1435,11 @@ mod tests {
     }
 
     #[test]
-    fn the_written_names_are_the_rows_a_tab_writes() {
+    fn the_written_names_are_the_rows_a_tab_writes_but_the_inbox() {
         use suzatary_stores::stores::Writer;
         let rows: Vec<StoreName> = StoreName::ALL
             .into_iter()
-            .filter(|store| store.kind().writer() == Writer::Tab)
+            .filter(|store| store.kind().writer() == Writer::Tab && *store != StoreName::Inbox)
             .collect();
         let named: Vec<StoreName> = WrittenName::ALL
             .into_iter()

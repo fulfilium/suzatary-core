@@ -98,8 +98,13 @@ pub(crate) fn hold(names: &[Hash], caps: &Server<'_>, asks: &dyn Prodrome<AskEve
     held
 }
 
-/// A store a replica pulls whole, by its objects: every one but the lines and the inbox, pulled by
-/// skeleton.
+/// The inbox goes by none of the routes of a store's objects.
+fn in_letters() -> Refusal {
+    Refusal::not_found("the inbox is read and written in letters: /api/stores/inbox/letters")
+}
+
+/// A store a replica pulls whole, by its objects: every one but the lines, pulled by skeleton, and
+/// the inbox, read in letters.
 enum Pulled {
     Topics,
     TopicAliases,
@@ -117,9 +122,10 @@ impl Params for Since {
             StoreName::Topics => Pulled::Topics,
             StoreName::TopicAliases => Pulled::TopicAliases,
             StoreName::Asks => Pulled::Asks,
-            StoreName::Inbox | StoreName::Lines => {
+            StoreName::Inbox => return Err(in_letters()),
+            StoreName::Lines => {
                 return Err(Refusal::not_found(
-                    "the inbox and the lines are pulled by their skeleton: GET /api/stores/<store>/skeleton",
+                    "the lines are pulled by their skeleton: GET /api/stores/lines/skeleton",
                 ));
             }
         };
@@ -148,7 +154,7 @@ pub(crate) fn objects(call: &Call<Reader, Since, ()>) -> Result<Json<wire::Store
     .map(Json)
 }
 
-/// A store a tab writes, as its row says (`Kind::writer`).
+/// A store a tab hands its objects over to.
 pub(crate) struct Written(WrittenName);
 
 impl Params for Written {
@@ -167,12 +173,7 @@ impl Params for Written {
         })?;
         WrittenName::named(store.kind().name())
             .map(Self)
-            .ok_or_else(|| {
-                Refusal::method_not_allowed(format!(
-                    "the box alone writes the {}",
-                    store.kind().name()
-                ))
-            })
+            .ok_or_else(in_letters)
     }
 }
 
@@ -233,10 +234,6 @@ pub(crate) fn take(
     let keyless = || beside::<()>(&call.body);
     let nothing = |_: &[Hash]| Ok(());
     match call.params.0 {
-        WrittenName::Inbox => {
-            keyless()?;
-            take_taps(&call.state, writer, posted)
-        }
         WrittenName::Lines => take_lines(call, books, writer, recording),
         WrittenName::Topics => {
             let shared = routes::Beside {
@@ -494,21 +491,6 @@ pub(crate) fn skeleton(
     .map(Json)
 }
 
-/// `GET /api/stores/inbox/skeleton?since=<frontier>`: what the replica lacks, without literals.
-pub(crate) fn inbox_skeleton(
-    call: &Call<Reader, SkeletonSince, ()>,
-) -> Result<Json<suzatary_inbox::wire::skeleton::InboxSkeleton>, Refusal> {
-    let caps = call.state.first.caps;
-    routes::inbox_skeleton(
-        caps.secretary.inbox,
-        &call.params.0,
-        call.state.books(),
-        caps.secretary.clock.now(),
-        routes::Cut::piece(),
-    )
-    .map(Json)
-}
-
 pub(crate) struct Wanted {
     store: StoreName,
     hashes: query::Hashes,
@@ -530,7 +512,7 @@ pub(crate) fn content(call: &Call<Reader, Wanted, ()>) -> Result<Response, Refus
     let Wanted { store, hashes } = &call.params;
     let kept = |answer: wire::ContentPayload| Immutable(Json(answer)).into_response();
     match store {
-        StoreName::Inbox => routes::content(caps.secretary.inbox, hashes).map(kept),
+        StoreName::Inbox => Err(in_letters()),
         StoreName::Lines => routes::lines_content(caps.secretary.conversations, hashes)
             .map(|answer| Json(answer).into_response()),
         StoreName::Topics => routes::content(caps.secretary.topics.memberships, hashes).map(kept),

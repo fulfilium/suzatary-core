@@ -277,7 +277,7 @@ scripts = []
 name = "inbox"
 path = "app/inbox"
 shape = "crate"
-depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "services", "signatures", "skeleton", "store", "todo", "triage"]
+depends = ["base", "connect", "google", "health", "held", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]

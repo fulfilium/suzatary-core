@@ -225,10 +225,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         &self.replica
     }
 
-    pub(crate) fn texts(&self) -> &Prints {
-        &self.prints
-    }
-
     pub fn land(&mut self) -> Result<Step, JsError> {
         self.step(Objects::<N>::land)
     }

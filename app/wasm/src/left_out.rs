@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
-use suzatary_api::wire::WrittenName;
+use suzatary_api::wire::StoreName;
 use suzatary_base::chains::spoken;
 use suzatary_base::spelling::plural;
 use suzatary_signatures::wire::signatures::FailedChain;
@@ -134,10 +134,10 @@ fn copy_of(copy: &str) -> String {
     let name = copy.strip_prefix("store/").unwrap_or(copy);
     match name.strip_prefix("chain/") {
         Some(chain) => spoken(chain).to_owned(),
-        None => WrittenName::named(name).map_or_else(
-            || format!("“{name}”"),
-            |written| label(written.store()).to_owned(),
-        ),
+        None => StoreName::ALL
+            .into_iter()
+            .find(|store| store.kind().name() == name)
+            .map_or_else(|| format!("“{name}”"), |store| label(store).to_owned()),
     }
 }
 

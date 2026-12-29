@@ -10,11 +10,10 @@
 
 use prodrome_data::fold::{Inflationary, Order};
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
-/// One point of the machine; on the wire, the state register's value as the browser's module
-/// answers it, tagged on `phase`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+/// One point of the machine; its JSON is how a device kept it beside an answer it vouched for,
+/// which the mover (`app/wasm/src/inbox_moves.rs`) reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "camelCase")]
 pub enum Phase {
     /// Tried and not settled: the `attempt`-th try, a flow `running` or nothing sent.

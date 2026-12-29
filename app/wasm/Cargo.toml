@@ -38,7 +38,7 @@ suzatary-memory.workspace = true
 suzatary-conversations.workspace = true
 suzatary-lines = { workspace = true, features = ["wasm"] }
 suzatary-topics.workspace = true
-suzatary-inbox = { workspace = true, features = ["wasm"] }
+suzatary-inbox.workspace = true
 suzatary-stores.workspace = true
 suzatary-taps.workspace = true
 prosopon.workspace = true

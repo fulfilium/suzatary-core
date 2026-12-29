@@ -6,7 +6,7 @@ import type { StoreName, WrittenName } from "../wire/generated/wire"
 export namespace stores {
   export type Name = Exclude<StoreName, "inbox">
   export const NAMES: readonly Name[] = ["lines", "topics", "topic-aliases", "asks"]
-  // The stores this tab writes: the box's rows that take a tab's post (`stores!`, its writer column).
-  export type Written = Exclude<WrittenName, "inbox">
+  // The stores this tab writes by handing over their objects.
+  export type Written = WrittenName
 }
 export default stores

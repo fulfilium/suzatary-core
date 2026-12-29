@@ -41,7 +41,6 @@ GET /api/skeleton read -
 GET /api/stores/events read -
 GET /api/stores/inbox/letters read -
 POST /api/stores/inbox/letters act -
-GET /api/stores/inbox/skeleton read -
 GET /api/stores/lines/skeleton read -
 GET /api/stores/{store}/content read -
 GET /api/stores/{store}/objects read -

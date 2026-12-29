@@ -23,11 +23,8 @@ pub mod secretary {
     pub mod fix;
     pub mod inbox;
     pub mod inbox_event;
-    #[cfg(feature = "wasm")]
-    mod inbox_json;
     pub mod inbox_reading;
     pub mod inbox_registers;
-    pub mod inbox_replica;
     pub mod inbox_rule;
     pub mod need;
     pub mod own_round;
@@ -56,7 +53,6 @@ pub mod verb {
 }
 pub mod wire {
     pub mod inbox;
-    pub mod skeleton;
 }
 
 // A proposal and every response to one, drawn for the schema's laws: test support.

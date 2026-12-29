@@ -43,7 +43,6 @@ use suzatary_held::redact::Rules;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-use suzatary_inbox::secretary::phase::Phase;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
@@ -1406,8 +1405,6 @@ struct Replicas {
     /// What the box tells a page that has nothing yet of `inbox`, and the key it signs with.
     inbox_opening: prosopon_store::server::Stored,
     root: String,
-    /// The inbox as the box serves it by skeleton: the nodes of `inbox`, each with its header.
-    inbox_skeleton: suzatary_inbox::wire::skeleton::InboxSkeleton,
     /// The chain as the box serves it by skeleton: the nodes of `chains[0].objects`, each with its header.
     chain_skeleton: suzatary_signatures::chain_skeleton::ChainSkeleton,
     keys: BTreeMap<String, String>,
@@ -1602,7 +1599,6 @@ fn the_replicas_vector_is_what_the_box_answers() {
         skeleton: skeleton_of(&bundle),
         inbox_opening: inbox_opening_of(&bundle),
         root: suzatary_connect::cast::keys::root().as_str().to_owned(),
-        inbox_skeleton: inbox_skeleton_of(&bundle),
         chain_skeleton: chain_skeleton_of(&bundle),
         keys: keys_of(&bundle.conversations),
         erased: forgotten(&bundle.conversations, &stale),
@@ -1659,22 +1655,6 @@ fn inbox_opening_of(bundle: &Bundle) -> prosopon_store::server::Stored {
         panic!("the inbox began once");
     };
     suzatary_taps::drawn::told(begun, written)
-}
-
-fn inbox_skeleton_of(bundle: &Bundle) -> suzatary_inbox::wire::skeleton::InboxSkeleton {
-    suzatary_api::routes::inbox_skeleton(
-        &bundle.inbox,
-        &prodrome_store::store::frontier::Since::Nothing,
-        suzatary_api::routes::Books {
-            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
-            frontiers: &prodrome_store::store::frontier::Frontiers::remembered(
-                prodrome_store::store::frontier::KEPT,
-            ),
-        },
-        bundle.at,
-        suzatary_api::routes::Cut::Whole,
-    )
-    .expect("the inbox skeleton reads")
 }
 
 fn memory_of(bundle: &Bundle, trains: &ConversationId) -> wire::MemoryPayload {
@@ -1924,7 +1904,6 @@ fn the_answers_vector_holds_every_answer() {
         suzatary_api::query::Hashes::parse(Some(&names.join(","))).expect("the lines' names");
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
-    samples.add([inbox_skeleton_of(&bundle)]);
     samples.add([chain_skeleton_of(&bundle)]);
     samples.add([api::WaitingPayload {
         count: 2,
@@ -2608,20 +2587,6 @@ fn the_answers_vector_holds_every_answer() {
                 }],
             },
         }]);
-    }
-    {
-        samples.add([
-            Phase::Trying {
-                attempt: 1,
-                running: false,
-            },
-            Phase::Sent,
-            Phase::Applied,
-            Phase::Acted,
-            Phase::MayHaveGone,
-            Phase::Checked,
-            Phase::Dismissed,
-        ]);
     }
     {
         samples.add([
