@@ -129,7 +129,7 @@ pub type Input = runtime::Input<Hold, Never>;
 pub struct Model {
     waiting: Readings,
     route: Route,
-    /// The cards that waited already when the app opened: `None` until they are read.
+    /// Every card a whole reading has named: `None` until the first.
     waited: Option<BTreeSet<String>>,
     /// The cards that began to wait since, less those the person put off.
     asks: BTreeSet<String>,
@@ -242,28 +242,28 @@ impl Model {
         })
     }
 
-    /// The cards that began to wait after the first reading and that no page shows.
+    /// The cards that began to wait after the first whole reading and that no page shows. A reading
+    /// that is not whole names no card as new and none as answered.
     fn wait(&mut self) {
-        if !self.waiting.read() {
-            self.waited = None;
-            return;
-        }
         let all = self.waiting.all();
         let talk = self.talk();
-        let hidden: Vec<Waiting<'_>> = open(&all)
-            .filter(|w| !on_screen(*w, self.route.page, talk.as_deref()))
+        let shown: BTreeSet<&str> = open(&all)
+            .filter(|w| on_screen(*w, self.route.page, talk.as_deref()))
+            .map(|w| w.key())
             .collect();
-        self.asks.retain(|k| hidden.iter().any(|w| w.key() == k));
-        if let Some(waited) = &self.waited {
-            self.asks.extend(
-                hidden
-                    .iter()
-                    .map(|w| w.key())
-                    .filter(|k| !waited.contains(*k))
-                    .map(str::to_owned),
-            );
+        self.asks.retain(|k| !shown.contains(k.as_str()));
+        if !self.waiting.whole() {
+            return;
         }
-        self.waited = Some(open(&all).map(|w| w.key().to_owned()).collect());
+        let waits: BTreeSet<&str> = open(&all).map(|w| w.key()).collect();
+        self.asks.retain(|k| waits.contains(k.as_str()));
+        let first = self.waited.is_none();
+        let waited = self.waited.get_or_insert_default();
+        for key in waits {
+            if waited.insert(key.to_owned()) && !first && !shown.contains(key) {
+                self.asks.insert(key.to_owned());
+            }
+        }
     }
 
     fn read(&self, facts: &Facts) -> Elsewhere {
@@ -689,6 +689,7 @@ mod tests {
     use crate::link::Link;
     use crate::runtime::Keys;
     use proptest::prelude::*;
+    use serde_json::json;
 
     #[derive(Debug, Clone)]
     enum Moment {
@@ -720,6 +721,42 @@ mod tests {
             left: Vec::new(),
             unsigning: None,
             build: Build::None,
+        }
+    }
+
+    /// How one source of what waits answered: the proposals with these cards, a chain with none.
+    #[derive(Debug, Clone)]
+    enum Came {
+        Out,
+        Failed,
+        Whole(BTreeSet<String>),
+    }
+
+    fn came() -> impl Strategy<Value = Came> {
+        prop_oneof![
+            1 => Just(Came::Out),
+            1 => Just(Came::Failed),
+            4 => proptest::collection::btree_set("[a-f]", 0..6).prop_map(Came::Whole),
+        ]
+    }
+
+    fn reading(source: usize, came: &Came) -> Reading<viewtree::Answer> {
+        let body = match came {
+            Came::Out => return Reading::Loading,
+            Came::Failed => return Reading::Error { e: String::new() },
+            Came::Whole(_) if source < CHAINS.len() => {
+                json!({"at": "2026-10-05T04:00:00", "read": {}, "entries": [], "failed": [], "next": null})
+            }
+            Came::Whole(cards) => json!({"at": "", "proposals": cards.iter().map(|id| json!({
+                "id": id, "asked": format!("proposal:{id}/0"), "serves": null, "headline": "",
+                "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"},
+                "at": "2026-09-01T00:00:00Z",
+            })).collect::<Vec<_>>()}),
+        };
+        Reading::Val {
+            v: viewtree::Answer::Done {
+                body: viewtree::Text::printed(&body),
+            },
         }
     }
 
@@ -827,6 +864,44 @@ mod tests {
             m.heard = None;
             prop_assert!(live(&mut m, &Moment::Told(e)).is_empty());
             prop_assert!(m.elsewhere.words().is_none());
+        }
+
+        /// A card is new only against a whole reading: none of the first is ever among the asks, and
+        /// one that joins a later one is.
+        #[test]
+        fn a_card_asks_only_where_it_joins_a_later_whole_reading(
+            readings in proptest::collection::vec((0..=CHAINS.len(), came()), 0..24),
+        ) {
+            let mut m = opened(Heard::default());
+            let mut sources = vec![Came::Out; CHAINS.len() + 1];
+            let mut first: Option<BTreeSet<String>> = None;
+            let mut named = BTreeSet::new();
+            for (source, came) in readings {
+                m.waiting.held(
+                    CHAINS.get(source).map_or(Watched::Proposals, |c| Watched::Decisions((*c).to_owned())),
+                    reading(source, &came),
+                );
+                m.wait();
+                sources[source] = came;
+                let whole: Option<Vec<&BTreeSet<String>>> = sources
+                    .iter()
+                    .map(|s| match s {
+                        Came::Whole(cards) => Some(cards),
+                        Came::Out | Came::Failed => None,
+                    })
+                    .collect();
+                if whole.is_some()
+                    && let Came::Whole(cards) = &sources[CHAINS.len()]
+                {
+                    if first.is_some() {
+                        prop_assert!(cards.difference(&named).all(|k| m.asks.contains(k)));
+                    }
+                    first.get_or_insert_with(|| cards.clone());
+                    named.extend(cards.iter().cloned());
+                }
+                prop_assert!(first.iter().flatten().all(|k| !m.asks.contains(k)));
+                prop_assert!(m.asks.is_subset(&named));
+            }
         }
     }
 }
