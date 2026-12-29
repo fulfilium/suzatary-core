@@ -1487,6 +1487,10 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         ("web/test/b.test.ts", None),
         ("docs/plan.md", Some(names(&["guards", "nix-module"]))),
         ("android/app.java", Some(names(&["guards", "nix-module"]))),
+        (
+            ".claude/settings.json",
+            Some(names(&["guards", "nix-module", "public-tree"])),
+        ),
         ("unknown/new.txt", Some(tree_names())),
         ("scripts/new.sh", Some(all_scripts.clone())),
     ] {

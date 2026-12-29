@@ -16,7 +16,7 @@ pub(crate) const USAGE: &str = "usage: train nightly [--instance <file>]
        train data-push [--repo <dir>] [--instance <file>] dry [--with <program>] | commit <message>
        train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]
        train release
-       train merge-gate [--full|--nightly] [--no-live|--only-live] [--steps <a,b>] | --list | --affected <rev> [...]
+       train merge-gate [--full|--nightly] [--no-live|--only-live] [--steps <a,b>] | --list | --affected <rev> [...] | --unread [...]
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
 
 /// One verb of the tool, its arguments parsed.

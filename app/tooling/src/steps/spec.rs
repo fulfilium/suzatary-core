@@ -14,7 +14,8 @@ pub enum Spec {
 }
 
 /// Whether `path` is `dir` or under it.
-pub(crate) fn under(path: &str, dir: &str) -> bool {
+#[must_use]
+pub fn under(path: &str, dir: &str) -> bool {
     path.strip_prefix(dir)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }

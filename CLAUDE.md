@@ -401,9 +401,10 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   half is green on the box (→ `mergegate`). `--no-live` is the tree half,
   `--only-live` the live half that reads the owner's stores; `--list` names each
   step's half, what it reads beside the tree, and its reads (→ `gatehalves`). A
-  step's pass is kept by what it reads; `memory/` and `docs/` are among the
-  paths the cargo and web steps never read (→ `gatekeptpasses`, `gatebuildonce`,
-  `codespacewarm`).
+  step's pass is kept by what it reads. Every tracked path has a place in
+  `app/tooling/src/steps/places.rs`, which says whose steps read it; a guard
+  names a path that has none, and every step reads it until then (→
+  `gatekeptpasses`, `gatebuildonce`, `codespacewarm`).
 - **A change lands as a pull request to this repository**, opened as a draft,
   which runs only the quick lanes. The maintainer marks it ready once
   accepted, which runs the whole tree half (`.github/workflows/gate.yml`), and

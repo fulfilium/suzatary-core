@@ -10,6 +10,7 @@ use super::run::{
 use super::table::{self, STEPS};
 use super::{
     Checkout, Choice, Env, Halves, Moved, Reads, Selection, Step, Units, WebOutput, affected,
+    tracked, unread,
 };
 use crate::data_tree::DataTree;
 use crate::instant::Instant;
@@ -42,6 +43,9 @@ pub(crate) struct Asked {
     /// HEAD changes from `<rev>`, or that it reads beside the tree.
     #[arg(long, conflicts_with_all = ["full", "nightly"])]
     affected: Option<String>,
+    /// The tracked paths outside `app/` that no chosen step declares it reads.
+    #[arg(long, conflicts_with_all = ["full", "nightly", "affected"])]
+    unread: bool,
 }
 
 #[derive(Args, Clone, PartialEq, Eq, Debug)]
@@ -78,6 +82,7 @@ enum Depth {
 enum Act {
     List,
     Affected(String),
+    Unread,
     Gate(Depth),
 }
 
@@ -90,15 +95,17 @@ impl Asked {
     fn act(&self) -> Act {
         match (
             self.list,
+            self.unread,
             &self.affected,
             self.depth.full,
             self.depth.nightly,
         ) {
-            (true, _, _, _) => Act::List,
-            (false, Some(rev), _, _) => Act::Affected(rev.clone()),
-            (false, None, _, true) => Act::Gate(Depth::Nightly),
-            (false, None, true, false) => Act::Gate(Depth::Full),
-            (false, None, false, false) => Act::Gate(Depth::Selective),
+            (true, _, _, _, _) => Act::List,
+            (false, true, _, _, _) => Act::Unread,
+            (false, false, Some(rev), _, _) => Act::Affected(rev.clone()),
+            (false, false, None, _, true) => Act::Gate(Depth::Nightly),
+            (false, false, None, true, false) => Act::Gate(Depth::Full),
+            (false, false, None, false, false) => Act::Gate(Depth::Selective),
         }
     }
 
@@ -135,6 +142,13 @@ pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
                 })
                 .collect()
         }
+        Act::Unread => {
+            let root = Path::new(".");
+            unread(&selection, &Checkout::read(root)?, tracked(root)?)
+                .into_iter()
+                .map(|path| path + "\n")
+                .collect()
+        }
         Act::Gate(depth) => return gate(depth, &selection),
     };
     std::io::stdout()
@@ -166,7 +180,7 @@ fn kind(units: Units) -> String {
 }
 
 fn list(checkout: &Checkout) -> String {
-    let mut out = format!("cli_only {}\n", table::CLI_ONLY.join(","));
+    let mut out = String::new();
     for step in STEPS {
         let whole = step
             .kept_by(checkout)

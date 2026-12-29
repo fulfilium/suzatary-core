@@ -15,8 +15,9 @@ run-name: "${{ github.event.pull_request.draft && format('draft lanes: {0}', git
 #
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
-# affected path", since master's verdict on what those steps read stands. The nightly runs the
-# lanes that run off a pull request, full (`--nightly`);
+# affected path", since master's verdict on what those steps read stands. A lane that builds no
+# web runs without the files outside `app/` that its steps declare they do not read.
+# The nightly runs the lanes that run off a pull request, full (`--nightly`);
 # the `pr-` lanes stay with the pull request.
 #
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
@@ -195,6 +196,18 @@ jobs:
           until [[ -e "$RUNNER_TEMP/shell.code" ]]; do sleep 1; done
           cat "$RUNNER_TEMP/shell.log"
           exit "$(cat "$RUNNER_TEMP/shell.code")"
+
+      # A step that opens a file outside `app/` that every step of its lane declares unread is red,
+      # on a pull request and at night. A lane that builds the web runs over the whole tree: Nix
+      # hands each of its builds only the files that build names.
+      - name: only what the steps read
+        if: steps.affected.outputs.run == 'true' && !matrix.builds
+        env:
+          STEPS: ${{ matrix.steps }}
+        run: |
+          scripts/merge-gate.sh --unread --no-live --steps "$STEPS" >"$RUNNER_TEMP/unread.txt"
+          xargs --no-run-if-empty --delimiter='\n' rm -- <"$RUNNER_TEMP/unread.txt"
+          echo "removed $(wc -l <"$RUNNER_TEMP/unread.txt") files the steps declare they do not read"
 
       - id: gate
         name: gate

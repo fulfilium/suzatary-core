@@ -1,21 +1,12 @@
 //! The merge gate's steps and the lists they name. A step runs in its half's lane, after the steps
 //! before it in that lane; the lanes of a half run side by side, and `quiet` runs last, alone.
 
+use super::places::Place;
 use super::{
     Beside, Command, Half, Lane, Part, Paths, Reads, Scripts, Shared, Step, TestDir, Units,
     WebOutput,
 };
 
-/// Files every Rust and web unit skips unless `CRATE_READS` declares one for it.
-pub const CLI_ONLY: &[&str] = &[
-    "CHANGELOG.md",
-    "changelog.d",
-    "CLAUDE.md",
-    "app/release.toml",
-];
-#[rustfmt::skip]
-pub(crate) const RUST_BASE: &[&str] = &["web/src", "web/test", "web/e2e", "web/typst", "android", "docs", "memory"];
-const UNREAD: &[&str] = &["android", "docs", "memory"];
 #[rustfmt::skip]
 const WEB_APP_SKIPS: &[&str] = &[
     "app/cli/src", "app/cli/tests", "app/io-access/src", "app/io-local/src", "app/io-typeset/src",
@@ -25,18 +16,18 @@ const WEB_APP_SKIPS: &[&str] = &[
     "app/tooling/tests", "app/wit/plugin.wit", "app/wit/actor.wit",
 ];
 
-pub(crate) const RUST: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY)]);
+const RUST: Paths = Paths::AllBut(&[Part::At(Place::Web), Part::At(Place::Unbuilt)]);
 #[rustfmt::skip]
-pub(crate) const WEB: Paths = Paths::AllBut(&[Part::Listed(UNREAD), Part::Listed(CLI_ONLY), Part::Listed(WEB_APP_SKIPS)]);
+pub(crate) const WEB: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt), Part::Listed(WEB_APP_SKIPS)]);
 /// build-web and nix-web read `web/`, the scripts they run and the flake; the Rust of `app` reaches
 /// them only as web-inputs' outputs, by content. `suzatary-web`'s fileset holds nothing else.
 const WEB_BUNDLE: Paths = Paths::Only(&[Part::Listed(&["web"])]);
 /// The members the script guards build: their own, the testkit and the train's tool.
 pub(crate) const SCRIPT_GUARDS_MEMBERS: &[&str] = &["script-guards", "testkit", "tooling"];
 #[rustfmt::skip]
-const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY), Part::OtherMembers]);
+const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::At(Place::Web), Part::At(Place::Unbuilt), Part::OtherMembers]);
 const PUBLIC: Paths = Paths::AllBut(&[Part::Listed(&["docs", "memory", "android"])]);
-const WEB_LIVE: Paths = Paths::AllBut(&[Part::Listed(UNREAD), Part::Listed(CLI_ONLY)]);
+const WEB_LIVE: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt)]);
 
 /// The `all` modules that find the owner's data tree through `instance::ENV`.
 pub const LIVE_MODULES: &[&str] = &[
