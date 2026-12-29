@@ -104,7 +104,10 @@ export namespace remote {
     const { worker: w } = worker()
     w.addEventListener("error", e => runs.onerror?.(e))
     w.postMessage({ inbox: port2, signs } satisfies questions.In, [port2])
-    return thread.over(() => runs)
+    const asks = thread.over<readonly Given[]>(() => runs)
+    // Told in a turn of its own. `sources.over` sets its next asking only once the answer is told, so a page that ends the
+    // source as it hears the answer would leave that asking running, and with it the page.
+    return (syncing, ask, send) => asks(syncing, ask, input => queueMicrotask(() => send(input)))
   }
   // The box has said who it is and who the person is.
   export const met = (inbox: inboxthread.Met): void => worker().worker.postMessage({ inbox } satisfies questions.In)
