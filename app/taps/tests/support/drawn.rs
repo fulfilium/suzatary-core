@@ -7,7 +7,7 @@ use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, parse_enve
 use prodrome_data::genesis::{Genesis, mk_genesis};
 use prodrome_data::literal::Datetime;
 use prodrome_data::sign::PublicKey;
-use prosopon::kept::Device;
+use prosopon::kept::{Device, Thing};
 use prosopon_store::office::{Office, Record};
 use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
 use prosopon_store::run::Run;
@@ -148,28 +148,97 @@ pub fn over(card: &str) -> Vec<String> {
     vec![seal_hash(&asking(card)).to_hex()]
 }
 
-/// What the box tells a page once it tried the tap printed as `tap` on `card` and nothing was sent, and what the card's row is then drawn from.
+/// The box's Inbox while taps come to it.
+#[derive(Clone)]
+pub struct Asked {
+    written: Vec<Envelope<InboxEvent>>,
+    refused: BTreeMap<String, String>,
+}
+
+impl Asked {
+    /// The box asked these cards.
+    #[must_use]
+    pub fn of(cards: &[&str]) -> Self {
+        Self {
+            written: cards.iter().copied().map(asking).collect(),
+            refused: BTreeMap::new(),
+        }
+    }
+
+    fn on<'a>(&'a self, card: &'a ProposalId) -> impl Iterator<Item = Hash> + 'a {
+        let on = move |object: &&Envelope<InboxEvent>| match object {
+            Envelope::Change(change) => change.event.proposal == *card,
+            Envelope::Genesis(_)
+            | Envelope::Sealed { .. }
+            | Envelope::Woven { .. }
+            | Envelope::Snapshot { .. }
+            | Envelope::KeyAdded { .. }
+            | Envelope::KeyRevoked { .. }
+            | Envelope::Signed { .. } => false,
+        };
+        self.written.iter().filter(on).map(seal_hash)
+    }
+
+    /// The box has the tap printed as `tap`.
+    pub fn takes(&mut self, tap: &str) {
+        let tap = parse_envelope(&InboxVocabulary, tap).expect("a tap's print");
+        self.written.push(tap);
+    }
+
+    /// The box does not take the tap of this name.
+    pub fn refuses(&mut self, tap: String, words: &str) {
+        self.refused.insert(tap, words.to_owned());
+    }
+
+    /// The box answers what it has on `card`.
+    pub fn answers(&mut self, card: &str, answer: Responded) {
+        let card = ProposalId::new(card).expect("a card's id");
+        let deps = self.on(&card).collect();
+        let second = self.written.len().try_into().expect("a second");
+        let answer = Said::Responded(answer);
+        self.written
+            .push(change(deps, "assistant", &card, second, answer));
+    }
+
+    /// What the box tells a page that has nothing yet.
+    #[must_use]
+    pub fn told(&self) -> serde_json::Value {
+        let office = office(self.written.clone());
+        let mut told = office
+            .frame(&Needs::everything())
+            .expect("the box tells its Inbox");
+        told.refused.clone_from(&self.refused);
+        serde_json::to_value(told).expect("a print")
+    }
+
+    /// What a row of `card` is drawn from.
+    #[must_use]
+    pub fn over(&self, card: &str) -> Vec<String> {
+        let mut stands = office(self.written.clone()).read::<Taps>().expect("reads");
+        stands.remove(card).expect("the box asked the card").said
+    }
+}
+
+/// What the box says of a tap that it tried, where nothing was sent.
 #[must_use]
-pub fn not_sent(card: &str, tap: &str) -> (serde_json::Value, Vec<String>) {
-    let id = ProposalId::new(card).expect("a card's id");
-    let tap = parse_envelope(&InboxVocabulary, tap).expect("a tap's print");
-    let tried = Said::Responded(Responded::Tried {
+pub fn not_sent() -> Responded {
+    Responded::Tried {
         attempt: 1,
         tried: Tried::NotSent {
             reason: "The post failed.".to_owned(),
         },
-    });
-    let tried = change(vec![seal_hash(&tap)], "assistant", &id, 1, tried);
-    let over = vec![seal_hash(&tried).to_hex()];
-    let told = office(vec![asking(card), tap, tried]).frame(&Needs::everything());
-    let told = serde_json::to_value(told.expect("the box tells its Inbox")).expect("a print");
-    (told, over)
+    }
 }
 
 /// What the page of a person who writes opens with, on a device that keeps nothing yet, where the box holds `cards`.
 #[must_use]
 pub fn opening(cards: &[&str]) -> serde_json::Value {
-    let office = office(cards.iter().copied().map(asking).collect());
+    opened(&Asked::of(cards).told(), Vec::new())
+}
+
+/// What the page of a person who writes opens with, where the box told `store` and the device keeps `things`.
+#[must_use]
+pub fn opened(store: &serde_json::Value, things: Vec<Thing>) -> serde_json::Value {
     serde_json::json!({
         "run": "1".repeat(64),
         "who": {
@@ -178,7 +247,7 @@ pub fn opening(cards: &[&str]) -> serde_json::Value {
             "key": keys::secret(keys::PHONE).public().as_str(),
         },
         "root": keys::root().as_str(),
-        "store": office.frame(&Needs::everything()).expect("the box tells its Inbox"),
-        "device": Device::Lasting { things: Vec::new() },
+        "store": store,
+        "device": Device::Lasting { things },
     })
 }

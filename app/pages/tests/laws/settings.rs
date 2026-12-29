@@ -194,7 +194,7 @@ fn a_card_tap_answered_asks_the_overview_again() {
         rt.step(shared::Msg::Page(step));
     }
     let mut answer = opening(&[])["store"].clone();
-    answer["refused"][waiting(&rt).rests[0].name().to_hex().as_str()] = "The box said no.".into();
+    answer["refused"][holds(&rt)[0].rests[0].name().to_hex().as_str()] = "The box said no.".into();
     let effects = rt.step(letter(&answer)).1;
     assert!(
         effects

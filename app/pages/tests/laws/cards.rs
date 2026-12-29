@@ -67,8 +67,8 @@ pub(crate) fn letter<M>(answer: &Value) -> shared::Msg<M> {
     )))
 }
 
-/// The hold of the one tap that waits for its Undo, and that tap beneath it.
-pub(crate) fn waiting<P: shared::Shares<Msg: 'static>>(rt: &Runtime<shared::Sharing<P>>) -> Root {
+/// What the page gives its device to keep.
+fn given<P: shared::Shares<Msg: 'static>>(rt: &Runtime<shared::Sharing<P>>) -> Vec<Given> {
     let given = |source: &shared::Sub<_>| {
         let shared::Sub::Shared(source) = source else {
             return Vec::new();
@@ -85,14 +85,22 @@ pub(crate) fn waiting<P: shared::Shares<Msg: 'static>>(rt: &Runtime<shared::Shar
             live::Source::Store(_) | live::Source::Undo(_) | live::Source::Waits(_) => Vec::new(),
         }
     };
-    shared::Sharing::<P>::subscriptions(rt.model())
+    let sources = shared::Sharing::<P>::subscriptions(rt.model());
+    sources
         .iter()
         .flat_map(|(_, source)| given(source))
-        .find_map(|given| match given {
-            Given::Root(root) => (!root.rests.is_empty()).then_some(root),
-            Given::Unsigned(_) | Given::Replace { .. } => None,
-        })
-        .expect("the tap waits for its Undo")
+        .collect()
+}
+
+/// The holds of the taps that wait for their Undo, each with its tap beneath it, that the device does not keep yet.
+pub(crate) fn holds<P: shared::Shares<Msg: 'static>>(
+    rt: &Runtime<shared::Sharing<P>>,
+) -> Vec<Root> {
+    let roots = given(rt).into_iter().filter_map(|given| match given {
+        Given::Root(root) => (!root.rests.is_empty()).then_some(root),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    });
+    roots.collect()
 }
 
 fn asked(proposal: &str) -> suzatary_inbox::secretary::inbox::ProposalId {

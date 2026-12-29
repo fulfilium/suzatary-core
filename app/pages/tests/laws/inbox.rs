@@ -232,7 +232,7 @@ fn standing() -> impl Strategy<Value = Standing> {
 }
 
 /// The secret card `s/0` in `state`, which asks a value.
-fn secret_card(state: &str) -> Value {
+pub(crate) fn secret_card(state: &str) -> Value {
     use proptest::strategy::ValueTree as _;
     let mut secret = proposal(0)
         .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
@@ -370,7 +370,7 @@ proptest! {
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
                     ask: inbox::Ask::Card(sealing(key.clone(), "p0")),
                     answer: match answer {
-                        Some(true) => Answer::Done { body: Text::printed(&a_sealed_value()) },
+                        Some(true) => Answer::Done { body: Text::printed(&&a_sealed_value()) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
                         None => Answer::Unreached,
                     },
@@ -402,15 +402,25 @@ proptest! {
     }
 }
 
-fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
+pub(crate) fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
     let v = Answer::Done {
         body: Text::printed(body),
     };
     inbox::Msg::Host(Box::new(held_as(ask, Reading::Val { v })))
 }
 
+/// The host's answer to what a card asked of it.
+pub(crate) fn host(asking: card::Asking, body: &Value) -> inbox::Msg {
+    inbox::Msg::Host(Box::new(Input::Answered {
+        ask: inbox::Ask::Card(asking),
+        answer: Answer::Done {
+            body: Text::printed(body),
+        },
+    }))
+}
+
 /// The Inbox's rows: one secretary proposal per (conversation, index, state).
-fn rows_of<'a>(rows: impl IntoIterator<Item = (&'a str, usize, Value)>) -> Value {
+pub(crate) fn rows_of<'a>(rows: impl IntoIterator<Item = (&'a str, usize, Value)>) -> Value {
     let proposals: Vec<Value> = rows.into_iter().enumerate().map(|(n, (c, i, state))| json!({"id": format!("p{n}"),
         "asked": format!("proposal:{c}/{i}"), "serves": null, "headline": "", "by": {"kind": "secretary"},
         "why": "", "state": state, "at": "2026-11-10T04:00:00"})).collect();
@@ -476,22 +486,19 @@ fn nothing_is_drawn_until_every_card_is_read() {
 /// Both chains the page reads have answered with nothing open, and the page has opened its Inbox.
 pub(crate) fn read_chains(m: &mut inbox::Model) {
     use viewtree::Program;
-    for msg in chains_read() {
+    for msg in chains_read(&opening(&["p0", "p1"])) {
         inbox::Inbox::update(m, msg);
     }
 }
 
-fn chains_read() -> [inbox::Msg; 3] {
+pub(crate) fn chains_read(opening: &Value) -> [inbox::Msg; 3] {
     let [life, upkeep] = ["life", "suzatary"].map(|chain| {
         answered(
             inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
             &json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}),
         )
     });
-    let opened = answered(
-        inbox::Hold::Card(card::Held::Opening),
-        &opening(&["p0", "p1"]),
-    );
+    let opened = answered(inbox::Hold::Card(card::Held::Opening), opening);
     [life, upkeep, opened]
 }
 
@@ -545,7 +552,7 @@ fn a_fold_press_delivered_twice_leaves_the_fold_open() {
 }
 
 /// How many elements of `seen` carry `name` as `value`.
-fn drawn_with(seen: &[viewtree::dom::Seen], name: &str, value: &str) -> usize {
+pub(crate) fn drawn_with(seen: &[viewtree::dom::Seen], name: &str, value: &str) -> usize {
     seen.iter()
         .map(|s| match s {
             viewtree::dom::Seen::Element { attrs, kids, .. } => {
@@ -600,14 +607,6 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
         conversation: "s".to_owned(),
         index: 0,
     };
-    let host = |asking, body: Value| {
-        inbox::Msg::Host(Box::new(Input::Answered {
-            ask: inbox::Ask::Card(asking),
-            answer: Answer::Done {
-                body: Text::printed(&body),
-            },
-        }))
-    };
     let yes = || {
         let filled = card::Ev::Entered(card::Entry::Filled);
         [filled, card::Ev::Yes(0)].map(|ev| inbox::Msg::Card(key.clone(), ev))
@@ -616,8 +615,8 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
         match tap {
             Tap::Elsewhere => Vec::new(),
             Tap::Held => {
-                let sealed = host(sealing(key.clone(), "p0"), a_sealed_value());
-                let at = host(moment(key.clone(), "p0"), json!(1_790_000_000_000_u64));
+                let sealed = host(sealing(key.clone(), "p0"), &a_sealed_value());
+                let at = host(moment(key.clone(), "p0"), &json!(1_790_000_000_000_u64));
                 yes().into_iter().chain([sealed, at]).collect()
             }
         }
@@ -723,7 +722,7 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
                 open: String::new(),
                 now: 1_790_000_000_000,
             });
-            for msg in chains_read() {
+            for msg in chains_read(&opening(&["p0", "p1"])) {
                 rt.step(msg);
             }
             rt.step(open(1));
@@ -765,6 +764,7 @@ fn a_tap_that_was_not_sent_is_said_at_once() {
     use prosopon::kept::Line;
     use prosopon_store::server::Says;
     use suzatary_pages::shared::{Msg, Sharing};
+    use suzatary_taps::drawn;
     use viewtree::live;
     use viewtree::program::{Covered, Hearing, Program as _};
     let key = card::Key {
@@ -777,14 +777,6 @@ fn a_tap_that_was_not_sent_is_said_at_once() {
             &drawn_cards("s", &[(row, None)]),
         ))
     };
-    let host = |asking, body: Value| {
-        inbox::Msg::Host(Box::new(Input::Answered {
-            ask: inbox::Ask::Card(asking),
-            answer: Answer::Done {
-                body: Text::printed(&body),
-            },
-        }))
-    };
     for row_first in [true, false] {
         let (mut rt, _) = Runtime::<Sharing<inbox::Inbox>>::start(inbox::Flags {
             context: context(true),
@@ -796,31 +788,36 @@ fn a_tap_that_was_not_sent_is_said_at_once() {
             &rows_of([("s", 0, json!({"kind": "open"}))]),
         );
         let filled = card::Ev::Entered(card::Entry::Filled);
-        let steps = chains_read().into_iter().chain([rows]).map(Msg::Page);
+        let steps = chains_read(&opening(&["p0", "p1"]))
+            .into_iter()
+            .chain([rows])
+            .map(Msg::Page);
         let taps = [
             inbox::Msg::Card(key.clone(), filled),
             inbox::Msg::Card(key.clone(), card::Ev::Yes(0)),
-            host(sealing(key.clone(), "p0"), a_sealed_value()),
-            host(moment(key.clone(), "p0"), json!(1_790_000_000_000_u64)),
+            host(sealing(key.clone(), "p0"), &a_sealed_value()),
+            host(moment(key.clone(), "p0"), &json!(1_790_000_000_000_u64)),
         ];
         let steps = steps.chain([card(secret_card("standing"))]);
         for step in steps.chain(taps.map(Msg::Page)) {
             rt.step(step);
         }
-        let hold = waiting(&rt);
+        let hold = holds(&rt).pop().expect("the tap waits for its Undo");
         let names = vec![hold.thing.name()];
         let over = Says::Device(Line::Gone { names });
         rt.step(Msg::Heard(Box::new(live::Spoken::Device(
             live::Heard::Took(over),
         ))));
         let tap = hold.rests[0].text().expect("a print");
-        let (told, over) = suzatary_taps::drawn::not_sent("p0", tap);
+        let mut inbox = drawn::Asked::of(&["p0"]);
+        inbox.takes(tap);
+        inbox.answers("p0", drawn::not_sent());
         let mut failed = secret_card("failed");
         failed["tries"] = 1.into();
-        failed["over"] = json!(over);
+        failed["over"] = json!(inbox.over("p0"));
         // A page with no row on the screen takes every reading, so report all of them.
         rt.look(None, &(0..10_000).collect::<Vec<_>>());
-        let mut readings = [card(failed), letter(&told)];
+        let mut readings = [card(failed), letter(&inbox.told())];
         if !row_first {
             readings.reverse();
         }
