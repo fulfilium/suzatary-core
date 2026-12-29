@@ -168,7 +168,9 @@ impl Program for Inbox {
             Row::Card(_, _, card) => card.row.sources.clone(),
             Row::Unresolved(_) => Vec::new(),
         }));
-        let cards = card::listening(rows.iter().filter_map(|r| r.card()), Hold::Card);
+        let cards = m
+            .cards
+            .listening(rows.iter().filter_map(|r| r.card()), Hold::Card, Ask::Card);
         m.readings
             .listening(Hold::Rows)
             .chain(cards)
@@ -218,6 +220,13 @@ impl Program for Inbox {
                 } => {
                     m.today.heard(answer);
                     Vec::new()
+                }
+                Input::Answered {
+                    ask: Ask::Card(card::Asking::Rest),
+                    ..
+                } => {
+                    m.cards.shared_mut().more();
+                    listed(m)
                 }
                 Input::Answered {
                     ask: Ask::Card(ask),

@@ -50,12 +50,15 @@ export namespace inboxthread {
   // The database that the library keeps it in.
   export const DB = `kept ${KEPT}`
 
+  // The line to this device of a program that opened with what it holds: the line tells it only what comes after that.
   export const own = (kept: device.T, signs: Signs): sources.Holds<readonly Given[]> => {
     const sign: device.Signer["sign"] =
       signs.type === "Signs"
         ? async ({ says, before, after }) => base64.text(new TextEncoder().encode(before + (await signer.signed(signs.key, says)) + after))
         : () => Promise.reject(new Error("this browser keeps no key, so it signs nothing"))
-    return line.signed(kept, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
+    const { keep, replace, hear, held } = kept
+    const told: device.T["held"] = held.type === "Barred" ? held : { ...held, things: [] }
+    return line.signed({ keep, replace, hear, held: told }, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
   }
 
   const who = (actor: string | null, signs: Signs): Who =>

@@ -591,11 +591,13 @@ impl Program for Conversation {
         let cards = match &m.held {
             Held::Loaded { grouped, .. } => {
                 let id = grouped.payload.id.as_str();
-                card::listening(
-                    grouped.payload.proposals.iter().map(|r| (id, r)),
-                    Hold::Card,
-                )
-                .collect()
+                m.cards
+                    .listening(
+                        grouped.payload.proposals.iter().map(|r| (id, r)),
+                        Hold::Card,
+                        Ask::Card,
+                    )
+                    .collect()
             }
             Held::Loading
             | Held::Failed(_)

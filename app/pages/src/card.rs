@@ -430,6 +430,33 @@ impl Cards {
         out
     }
 
+    /// The device's copy of the Inbox, and each card's own register, read while the card is drawn and
+    /// not once it goes.
+    pub(crate) fn listening<'a, H, A, S>(
+        &'a self,
+        rows: impl IntoIterator<Item = (&'a str, &'a ProposalRow)> + 'a,
+        hold: fn(Held) -> H,
+        ask: fn(Asking) -> A,
+    ) -> impl Iterator<Item = crate::runtime::Listens<H, A, S>> + 'a
+    where
+        H: 'a,
+        A: 'a,
+        S: 'a,
+    {
+        let registers = rows.into_iter().map(move |(conversation, row)| {
+            let key = Key::of(conversation, row);
+            let register = key.register();
+            prosopon::watch(hold(Held::Register(key)), register)
+        });
+        let rest = self
+            .shared
+            .comes()
+            .then(|| prosopon::frames(ask(Asking::Rest)));
+        std::iter::once(prosopon::watch(hold(Held::Opening), Local::Inbox))
+            .chain(rest)
+            .chain(registers)
+    }
+
     pub(crate) fn held(&mut self, held: Held, reading: Reading<Answer>) {
         match held {
             Held::Register(key) => {
@@ -1419,11 +1446,19 @@ fn view(
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
-    Sealed { key: Key, proposal: ProposalId },
-    Moment { key: Key, proposal: ProposalId },
+    Sealed {
+        key: Key,
+        proposal: ProposalId,
+    },
+    Moment {
+        key: Key,
+        proposal: ProposalId,
+    },
+    /// Another step, for the rest of the device's copy of the Inbox.
+    Rest,
 }
 
-viewtree::kinded!(Asking: Sealed, Moment);
+viewtree::kinded!(Asking: Sealed, Moment, Rest);
 
 /// What a page with cards holds for them.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -1435,25 +1470,6 @@ pub enum Held {
 }
 
 viewtree::kinded!(Held: Register, Opening);
-
-/// The device's copy of the Inbox, and each card's own register, read while the card is drawn and
-/// not once it goes.
-pub(crate) fn listening<'a, H, A, S>(
-    rows: impl IntoIterator<Item = (&'a str, &'a ProposalRow)> + 'a,
-    hold: fn(Held) -> H,
-) -> impl Iterator<Item = crate::runtime::Listens<H, A, S>> + 'a
-where
-    H: 'a,
-    A: 'a,
-    S: 'a,
-{
-    let registers = rows.into_iter().map(move |(conversation, row)| {
-        let key = Key::of(conversation, row);
-        let register = key.register();
-        prosopon::watch(hold(Held::Register(key)), register)
-    });
-    std::iter::once(prosopon::watch(hold(Held::Opening), Local::Inbox)).chain(registers)
-}
 
 pub(crate) fn effects<A>(
     outs: Vec<Out>,
@@ -1515,6 +1531,10 @@ impl Cards {
                     }
                 }
                 self.settled(row)
+            }
+            Asking::Rest => {
+                self.shared.more();
+                Vec::new()
             }
         }
     }

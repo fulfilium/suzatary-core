@@ -24,7 +24,7 @@ export namespace inboxpage {
   export const open = once.of(async (): Promise<Here> => {
     const held = await signer.held()
     const signs: inboxthread.Signs = held.type === "Held" ? { type: "Signs", key: held.key } : { type: "Reads" }
-    const box = remote.inbox(signs)
+    const box = apart(remote.inbox(signs))
     const kept = await device.open(inboxthread.KEPT)
     const opened = { signs, kept, box }
     here = () => opened
@@ -39,10 +39,16 @@ export namespace inboxpage {
     return inboxthread.flags(actor, signs, opening, kept.held)
   }
 
+  // Each word of a line in a task of its own, so that no two readings of the store are one long task. It is also later than
+  // the turn that tells it: `sources.over` sets its next asking only once the answer is told, so a page that ends the
+  // source as it hears the answer would leave that asking running, and with it the page.
+  const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) =>
+    line(syncing, ask, input => void setTimeout(() => send(input)))
+
   // The lines of one page. The one to the device says what one page holds, so each has its own.
   export const lines = (): Lines => {
     let own: sources.Holds<readonly Given[]> | null = null
-    return holder => (holder === "Device" ? (own ??= inboxthread.own(here().kept, here().signs)) : here().box)
+    return holder => (holder === "Device" ? (own ??= apart(inboxthread.own(here().kept, here().signs))) : here().box)
   }
 }
 export default inboxpage

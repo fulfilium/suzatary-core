@@ -396,7 +396,9 @@ impl Program for Settings {
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
-        let cards = card::listening(rows.iter().filter_map(|r| r.card()), Hold::Card);
+        let cards = m
+            .cards
+            .listening(rows.iter().filter_map(|r| r.card()), Hold::Card, Ask::Card);
         [
             hold(Hold::Overview, Question::Overview.path()),
             watch(Hold::Device, Local::Device),

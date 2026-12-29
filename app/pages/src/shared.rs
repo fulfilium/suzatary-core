@@ -10,7 +10,7 @@ use serde::Serialize;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_taps::opening::{Held, Opening};
+use suzatary_taps::opening::{Begun, Held, Read};
 use suzatary_taps::{Asks, Stand, Tap, Taps};
 use suzatary_topics::wire::topics::ProposalRow;
 use viewtree::gap::pinned;
@@ -133,6 +133,8 @@ enum Inbox {
 #[derive(Clone, Default)]
 pub struct Shared {
     inbox: Inbox,
+    /// The device's copy while it is read. What `inbox` is stands until that is done.
+    coming: Option<Begun>,
     making: BTreeMap<ProposalId, Making>,
 }
 
@@ -157,9 +159,31 @@ impl Shared {
     }
 
     /// Takes the device's copy, at the page's opening and again when the device's key or the box's changes.
-    pub(crate) fn opened(&mut self, opening: Opening) {
+    pub(crate) fn opened(&mut self, begun: Begun) {
+        self.coming = None;
+        match begun.more() {
+            Ok(Read::Part(begun)) => self.coming = Some(begun),
+            Ok(Read::Whole(store)) => self.whole(store),
+            Err(words) => self.unread(words),
+        }
+    }
+
+    /// Whether the device's copy is read in part, so the page asks for another step.
+    #[must_use]
+    pub(crate) const fn comes(&self) -> bool {
+        self.coming.is_some()
+    }
+
+    /// Reads more of the device's copy.
+    pub(crate) fn more(&mut self) {
+        if let Some(begun) = self.coming.take() {
+            self.opened(begun);
+        }
+    }
+
+    fn whole(&mut self, store: Held) {
         let live = Live::start(StateReplica {
-            store: opening.into(),
+            store,
             taps: Computes::tab(),
         });
         self.inbox = Inbox::Open(Box::new(match self.live() {

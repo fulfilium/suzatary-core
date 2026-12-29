@@ -5,14 +5,16 @@ use std::collections::BTreeSet;
 use prodrome_data::event::{Actor, Envelope, parse_envelope};
 use prodrome_data::sign::PublicKey;
 use prodrome_json::FromJson;
-use prosopon::kept::Device;
+use prosopon::kept::{Device, Line, Thing};
 use prosopon_store::keeper::Threaded;
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Server, Stored, opening};
+use prosopon_store::server::{Says, Server, Stored, opening};
 use prosopon_store::shelf::Shelf;
 use prosopon_store::tells::Readings;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+use viewtree::replica::Store;
+use viewtree::state::Holder;
 
 use crate::Taps;
 
@@ -42,23 +44,21 @@ struct Seed {
     device: Device,
 }
 
-#[derive(FromJson)]
-#[serde(try_from = "Seed")]
-pub struct Opening(Held);
-
-impl TryFrom<Seed> for Opening {
-    type Error = String;
-
-    fn try_from(seed: Seed) -> Result<Self, String> {
-        let root = PublicKey::new(&seed.root).map_err(|e| e.to_string())?;
+impl Seed {
+    /// The Inbox as `store` begins it, with what `device` kept.
+    fn open(&self, store: &Stored, device: &Device) -> Result<Held, String> {
+        let root = PublicKey::new(&self.root).map_err(|e| e.to_string())?;
         // A store has a writer even where nothing is written.
-        let (actor, key) = match seed.who {
-            Who::Writes { actor, key } => (actor, PublicKey::new(&key).map_err(|e| e.to_string())?),
-            Who::Reads => ("reader".to_owned(), root.clone()),
+        let (actor, key) = match &self.who {
+            Who::Writes { actor, key } => (
+                actor.as_str(),
+                PublicKey::new(key).map_err(|e| e.to_string())?,
+            ),
+            Who::Reads => ("reader", root.clone()),
         };
         let writer = Writer {
-            run: seed.run,
-            actor: Actor::new(&actor).map_err(|e| e.to_string())?,
+            run: self.run.clone(),
+            actor: Actor::new(actor).map_err(|e| e.to_string())?,
             // The device is its own root, so that its answers stand on its screen before the box knows its key.
             key: Keys {
                 root: key.clone(),
@@ -68,7 +68,83 @@ impl TryFrom<Seed> for Opening {
             // A page says when a tap was made by the wall clock.
             epoch: 0,
         };
-        Shelf::open(&InboxVocabulary, writer, &seed.store, &seed.device).map(Self)
+        Shelf::open(&InboxVocabulary, writer, store, device)
+    }
+}
+
+/// The most things that a page reads in one step. Each signature among them is checked then, and with some hundreds of
+/// cards the whole takes a browser a third of a second.
+const SLICE: usize = 64;
+
+/// The Inbox while a page reads what its device kept and the box told, a slice at a time. It draws no card's tap from a
+/// part: the objects that say a card is answered can be in the slices to come.
+///
+/// To the page the device keeps what the box told too: the worker told the page of it, and is the one that keeps it.
+#[derive(Clone, FromJson)]
+#[serde(try_from = "Seed")]
+pub struct Begun {
+    held: Held,
+    /// The signatures are last, and so read first: a write of this person without its signature is one that this device is
+    /// to sign, and another device of theirs can have signed it.
+    left: Vec<Thing>,
+}
+
+pub enum Read {
+    Part(Begun),
+    Whole(Held),
+}
+
+impl Begun {
+    /// Reads one slice more. The short one comes first: a small Inbox is whole at once, and in a large one no full slice
+    /// is read in the step in which the page opens on the whole.
+    ///
+    /// # Errors
+    /// The store with these objects has no honest reading.
+    pub fn more(mut self) -> Result<Read, String> {
+        let things = match self.left.len() % SLICE {
+            0 if self.left.is_empty() => return Ok(Read::Whole(self.held)),
+            0 => self.left.split_off(self.left.len() - SLICE),
+            short => self.left.split_off(self.left.len() - short),
+        };
+        let small = self.left.is_empty() && things.len() < SLICE;
+        let line = Says::Device(Line::Heard { things });
+        self.held.join(&Holder::Device, &line)?;
+        Ok(if small {
+            Read::Whole(self.held)
+        } else {
+            Read::Part(self)
+        })
+    }
+}
+
+impl TryFrom<Seed> for Begun {
+    type Error = String;
+
+    fn try_from(seed: Seed) -> Result<Self, String> {
+        let told = &seed.store.letter.0.prints;
+        let store = begins(told.iter().map(String::as_str))
+            .ok_or("what the box told does not begin the Inbox")?;
+        let told = told.iter().cloned().map(Thing::from);
+        let things = seed.device.things().iter().cloned().chain(told);
+        let (signatures, others): (Vec<_>, Vec<_>) =
+            things.partition(|thing| thing.bytes().starts_with(b"Signed("));
+        Ok(Self {
+            held: seed.open(&store, &Device::Barred)?,
+            left: [others, signatures].concat(),
+        })
+    }
+}
+
+/// The Inbox with all that its device kept, for the program that keeps it.
+#[derive(FromJson)]
+#[serde(try_from = "Seed")]
+pub struct Opening(Held);
+
+impl TryFrom<Seed> for Opening {
+    type Error = String;
+
+    fn try_from(seed: Seed) -> Result<Self, String> {
+        seed.open(&seed.store, &seed.device).map(Self)
     }
 }
 
@@ -92,9 +168,13 @@ impl Threaded for Taps {
 /// Nothing while the device has not heard which Inbox the box holds.
 #[must_use]
 pub fn kept(device: &Device) -> Option<Stored> {
-    device.things().iter().find_map(|thing| {
-        let Ok(Envelope::Genesis(genesis)) =
-            parse_envelope::<InboxEvent>(&InboxVocabulary, thing.text().ok()?)
+    begins(device.things().iter().filter_map(|thing| thing.text().ok()))
+}
+
+/// The Inbox as the one genesis among `prints` begins it.
+fn begins<'a>(mut prints: impl Iterator<Item = &'a str>) -> Option<Stored> {
+    prints.find_map(|print| {
+        let Ok(Envelope::Genesis(genesis)) = parse_envelope::<InboxEvent>(&InboxVocabulary, print)
         else {
             return None;
         };

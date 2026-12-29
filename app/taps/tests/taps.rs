@@ -3,25 +3,33 @@
 use prodrome_data::event::{Envelope, Hash, seal_hash};
 use proptest::prelude::*;
 use proptest::sample::subsequence;
+use prosopon::kept::{Device, Given, Thing};
+use prosopon_store::server::Gives;
+use prosopon_store::shelf::Folded;
 use suzatary_inbox::drawn::{a_response, asked};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox::{Asked, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_taps::drawn::{at, change, office};
+use suzatary_taps::drawn::{at, change, office, opened};
+use suzatary_taps::opening::{self, Begun, Held, Opening, Read};
 use suzatary_taps::{Tap, Taps};
-use viewtree::state::Part;
+use viewtree::replica::{Heads, Needs, Over, Store};
+use viewtree::state::{Holder, Part, Wait};
 
-/// An email, and the restoring of a withdrawn card, which sends nothing.
-fn cards() -> [(ProposalId, Asked); 2] {
-    let restores = Asked {
-        proposal: Proposal::Act(Act::Restore {
-            card: "proposal:default/1".parse().expect("a ref"),
-        }),
+/// The restoring of a withdrawn card, which sends nothing.
+fn restores(card: usize) -> Asked {
+    let card = format!("proposal:default/{card}").parse().expect("a ref");
+    Asked {
+        proposal: Proposal::Act(Act::Restore { card }),
         ..asked()
-    };
-    [asked(), restores].map(|asked| (ProposalId::of(&asked, at(0)), asked))
+    }
+}
+
+/// An email, and an act that sends nothing.
+fn cards() -> [(ProposalId, Asked); 2] {
+    [asked(), restores(1)].map(|asked| (ProposalId::of(&asked, at(0)), asked))
 }
 
 fn asking() -> [(ProposalId, Envelope<InboxEvent>); 2] {
@@ -88,6 +96,115 @@ fn resting(
         second,
         said,
     )
+}
+
+/// What the device of a person keeps where the box tells [`many`] cards, and the person dismissed the first card and still
+/// can undo the dismissal of the second one.
+fn kept() -> Vec<Thing> {
+    let mut page = opens(&told(), Vec::new());
+    let many = many();
+    let on = |asking: &Envelope<InboxEvent>| {
+        let over = Heads::from([("inbox".to_owned(), vec![seal_hash(asking).to_string()])]);
+        let proposal = asking.event().expect("an event").proposal.clone();
+        let answer = dismiss();
+        let tap = Tap { proposal, answer };
+        (tap, over)
+    };
+    let wait = Wait {
+        words: "Dismissed".to_owned(),
+        ms: 5000,
+    };
+    let (first, over) = on(&many[0]);
+    page.seal(&first, 1, Over::Named(&over)).expect("seals");
+    let (second, over) = on(&many[1]);
+    page.hold(&[second], 2, Over::Named(&over), &wait)
+        .expect("holds");
+    let roots = given(&page).into_iter().filter_map(|given| match given {
+        Given::Root(root) => Some(root),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    });
+    roots
+        .flat_map(|root| std::iter::once(root.thing).chain(root.rests))
+        .collect()
+}
+
+/// What `page` has for its device to keep and to sign.
+fn given(page: &Held) -> Vec<Given> {
+    match page.letters().expect("letters").remove(&Holder::Device) {
+        Some(Gives::Device(given)) => given,
+        Some(Gives::Server(_)) | None => panic!("the device is given nothing"),
+    }
+}
+
+fn opens(store: &serde_json::Value, things: Vec<Thing>) -> Held {
+    let opening = opened(store, things).to_string();
+    prodrome_json::from_str::<Opening>(&opening)
+        .expect("opens")
+        .into()
+}
+
+/// As [`opens`], a slice at a time.
+fn reads(store: &serde_json::Value, things: Vec<Thing>) -> Held {
+    let opening = opened(store, things).to_string();
+    let mut begun = prodrome_json::from_str::<Begun>(&opening).expect("begins");
+    loop {
+        match begun.more().expect("reads") {
+            Read::Part(rest) => begun = rest,
+            Read::Whole(held) => return held,
+        }
+    }
+}
+
+fn told() -> serde_json::Value {
+    let told = office(many())
+        .frame(&Needs::everything())
+        .expect("the box tells its Inbox");
+    serde_json::to_value(told).expect("a print")
+}
+
+/// Fifty cards, and what the same person answered to all but the first two on another device, which signed it.
+fn many() -> Vec<Envelope<InboxEvent>> {
+    let cards = (1..=50).map(restores);
+    let cards: Vec<_> = cards
+        .map(|asked| (ProposalId::of(&asked, at(0)), asked))
+        .collect();
+    let asking = cards.iter().map(|(card, asked)| {
+        let said = Said::Asked(Box::new(asked.clone()));
+        change(Vec::new(), "assistant", card, 0, said)
+    });
+    let asking: Vec<_> = asking.collect();
+    let answers = cards.iter().zip(&asking).skip(2).map(|((card, _), asked)| {
+        let said = Said::Tapped(dismiss());
+        change(vec![seal_hash(asked)], "device0", card, 1, said)
+    });
+    let answers: Vec<_> = answers.collect();
+    [asking, answers].concat()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(12))]
+
+    /// A page reads what the device kept and the box told a slice at a time, and it opens on the Inbox that is opened
+    /// whole, whichever object comes first.
+    #[test]
+    fn a_page_reads_in_slices_what_opens_whole(
+        (things, shuffled) in Just(kept()).prop_flat_map(|things| {
+            (Just(things.clone()), Just(things).prop_shuffle())
+        }),
+        tells in any::<bool>(),
+    ) {
+        let store = opening::kept(&Device::Lasting { things: things.clone() }).expect("the genesis is kept");
+        let store = serde_json::to_value(store).expect("a print");
+        let whole = opens(&store, things);
+        let slices = reads(&if tells { told() } else { store }, shuffled);
+        prop_assert_eq!(whole.waits().len(), 1);
+        prop_assert_eq!(whole.waits(), slices.waits());
+        prop_assert_eq!(whole.own(), slices.own());
+        prop_assert_eq!(given(&whole), given(&slices));
+        let [whole, slices] = [whole, slices].map(|held| Taps::read(&held.read()).expect("reads"));
+        prop_assert_eq!(whole.len(), 50);
+        prop_assert_eq!(whole, slices);
+    }
 }
 
 proptest! {
