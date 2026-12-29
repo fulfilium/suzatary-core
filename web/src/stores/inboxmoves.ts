@@ -45,7 +45,7 @@ export namespace inboxmoves {
   // Whether `value`, a frame or a snapshot of the old log, was read into `old`.
   const taken = (core: Core, old: InstanceType<Core["InboxBefore"]>, value: unknown): boolean => {
     const frame = value instanceof Uint8Array
-    const bytes = frame ? value : (value as { readonly bytes?: unknown } | null)?.bytes
+    const bytes = frame ? value : typeof value === "object" && value !== null && "bytes" in value ? value.bytes : null
     if (!(bytes instanceof Uint8Array)) return false
     // The box tells again what a build earlier than that one kept.
     if (replicalog.formOf(core.inbox_form(bytes)) === "Other") return true
