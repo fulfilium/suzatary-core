@@ -90,23 +90,20 @@ pub(crate) fn refused(refusal: &Refusal) -> Response {
     response
         .extensions_mut()
         .insert(Said(refusal.message().to_owned()));
-    match refusal.status() {
-        // A 410 is cacheable by default, and a cached wipe would answer the new device the tab
-        // comes back as. Clear only `cache` (the tab cannot reach it): not `storage`, which the
-        // tab deletes itself, since a later 410 of the old page's would clear the new device's
-        // key. `no-store` here too, since the gate sits outside the API's layer.
-        Status::Wipe => {
-            let headers = response.headers_mut();
-            headers.insert(
-                header::CACHE_CONTROL,
-                header::HeaderValue::from_static("no-store"),
-            );
-            headers.insert(
-                header::HeaderName::from_static("clear-site-data"),
-                header::HeaderValue::from_static("\"cache\""),
-            );
-        }
-        _ => {}
+    // A 410 is cacheable by default, and a cached wipe would answer the new device the tab
+    // comes back as. Clear only `cache` (the tab cannot reach it): not `storage`, which the
+    // tab deletes itself, since a later 410 of the old page's would clear the new device's
+    // key. `no-store` here too, since the gate sits outside the API's layer.
+    if refusal.status() == Status::Wipe {
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("no-store"),
+        );
+        headers.insert(
+            header::HeaderName::from_static("clear-site-data"),
+            header::HeaderValue::from_static("\"cache\""),
+        );
     }
     response
 }
