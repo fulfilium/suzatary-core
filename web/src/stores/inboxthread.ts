@@ -164,7 +164,7 @@ export namespace inboxthread {
         door = now
         moved()
       }
-      const box = inboxstore.apart(letters(actor, words, says, moves.level))
+      const box = inboxstore.asked(letters(actor, words, says, moves.level))
       const lapse = lapsing(program, kept)
       return { program: watched(program, () => (moves.moved(), lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }

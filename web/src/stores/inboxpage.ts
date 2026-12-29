@@ -24,7 +24,7 @@ export namespace inboxpage {
   export const open = once.of(async (): Promise<Here> => {
     const held = await signer.held()
     const signs: inboxstore.Signs = held.type === "Held" ? { type: "Signs", key: held.key } : { type: "Reads" }
-    const box = inboxstore.apart(remote.inbox(signs))
+    const box = inboxstore.asked(remote.inbox(signs))
     const kept = await device.open(inboxstore.KEPT)
     const opened = { signs, kept, box }
     here = () => opened

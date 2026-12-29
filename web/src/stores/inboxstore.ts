@@ -36,11 +36,21 @@ export namespace inboxstore {
     return line.signed({ keep, replace, hear, held: told }, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
   }
 
-  // Each word of a line in a task of its own, so that no two readings of the store are one long task. It is also later than
-  // the turn that tells it: `sources.over` sets its next asking only once the answer is told, so a program that ends the
-  // source as it hears the answer would leave that asking running: the page would stay, or an ended letter go again.
+  // Each word of a line in a task of its own, so that no two readings of the store are one long task.
   export const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) =>
     line(syncing, ask, input => void setTimeout(() => send(input)))
+
+  // A line that asks (`sources.over`), whose words are `apart` and which asks nothing after its source ends. It sets its
+  // next asking only once it told an answer, also when the source ended while that answer was read. So a word that comes
+  // after the end ends the line again: else it would ask for as long as the page lives, and hold its program.
+  export const asked = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
+    let ended = false
+    const stop = apart(line)(syncing, ask, input => (ended ? stop() : send(input)))
+    return () => {
+      ended = true
+      stop()
+    }
+  }
 
   // What a store of `actor` is opened as.
   export const who = (actor: string | null, signs: Signs): Who =>
