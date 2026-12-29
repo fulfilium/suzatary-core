@@ -57,7 +57,7 @@ impl Seed {
             Who::Reads => ("reader", root.clone()),
         };
         let writer = Writer {
-            run: self.run.clone(),
+            run: self.run,
             actor: Actor::new(actor).map_err(|e| e.to_string())?,
             // The device is its own root, so that its answers stand on its screen before the box knows its key.
             key: Keys {
