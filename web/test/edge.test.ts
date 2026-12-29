@@ -14,13 +14,21 @@ import tokens from "../src/view/tokens";
 const css = readFileSync("web/static/style.css", "utf8");
 const m = tokens.measure;
 
+/** The strip's line has two widths of its own, until the library's bar takes its columns from its app: where the
+ *  library's own two lines end, and where the tabs leave room for the way back's word. */
+const OF_THE_STRIP = ["min 20rem", "max 66.25rem"];
+
 test("every width rule of the window's chrome is at the edge", () => {
-  const rules = [...css.matchAll(/@media[^{]*?\((min|max)-width:\s*([\d.]+)(rem|px)\)/g)].map(([, side, n, unit]) => `${side} ${n}${unit}`);
-  assert.ok(rules.length > 0);
+  const queries = [...css.matchAll(/@media([^{]*)\{/g)].map(([, query]) => query ?? "");
+  const rules = queries.flatMap((query) => [
+    ...[...query.matchAll(/\((min|max)-width:\s*([\d.]+)(rem|px)\)/g)].map(([, side, n, unit]) => `${side} ${n}${unit}`),
+    ...[...query.matchAll(/\(width\s*([<>])=?\s*([\d.]+)(rem|px)\)/g)].map(([, sign, n, unit]) => `${sign === "<" ? "max" : "min"} ${n}${unit}`),
+  ]);
   const edge = m.wide / 16;
+  assert.ok(rules.includes(`min ${edge}rem`));
   assert.deepEqual(
-    rules.filter((r) => r !== `min ${edge}rem` && r !== `max ${edge - 0.01}rem`),
-    [],
+    [...new Set(rules.filter((r) => r !== `min ${edge}rem` && r !== `max ${edge - 0.01}rem`))],
+    OF_THE_STRIP,
     "a width rule not at the edge is a second breakpoint",
   );
 });
