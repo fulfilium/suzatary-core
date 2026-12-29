@@ -4,6 +4,8 @@
 
 mod annotations;
 mod kept;
+mod own_tests;
+pub mod places;
 mod run;
 pub mod spec;
 pub mod table;
@@ -11,8 +13,9 @@ pub mod units;
 mod verb;
 
 use crate::{Error, Half, git, process};
+use places::Place;
 use spec::{Spec, under};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
 pub(crate) use verb::{Asked, run};
@@ -83,6 +86,10 @@ impl Beside {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Part {
     Listed(&'static [&'static str]),
+    /// The paths that stand at a place.
+    At(Place),
+    /// The test files no other file names, so no step reads them but the one that runs them.
+    OwnTests,
     /// Each `app/<member>/<entry>` but the script guards', the testkit's and the manifests.
     OtherMembers,
     /// The files of the `all` target's live modules.
@@ -278,10 +285,14 @@ impl Step {
     pub(crate) fn whole(&self, checkout: &Checkout) -> Option<Spec> {
         match self.reads {
             Reads::Paths(paths) | Reads::Loads(paths) => Some(checkout.spec(paths)),
-            Reads::Units(Units::Crates) => {
-                Some(checkout.spec(Paths::AllBut(&[Part::Listed(table::RUST_BASE)])))
-            }
-            Reads::Units(Units::Files(TestDir::Test)) => Some(checkout.spec(table::WEB)),
+            Reads::Units(Units::Crates) => Some(Spec::AllBut {
+                skips: units_base(Units::Crates)
+                    .into_iter()
+                    .filter(|p| !table::CRATE_READS.iter().any(|(_, d)| under(p, d)))
+                    .collect(),
+                but: Vec::new(),
+            }),
+            Reads::Units(Units::Files(TestDir::Test)) => Some(checkout.spec(table::WEB_LIVE)),
             Reads::Units(Units::Files(TestDir::E2e)) => Some(Spec::All),
             Reads::Unkept => None,
         }
@@ -298,15 +309,12 @@ impl Step {
     /// served crates, so `--affected` runs no cargo. None for an unkept step.
     pub(crate) fn as_one(&self, checkout: &Checkout) -> Option<Spec> {
         let spec = match self.reads {
-            Reads::Units(Units::Crates) => Spec::AllBut {
-                skips: units_base(Units::Crates)
-                    .into_iter()
-                    .filter(|p| !table::CRATE_READS.iter().any(|(_, d)| under(p, d)))
-                    .collect(),
-                but: Vec::new(),
-            },
             Reads::Units(units @ Units::Files(dir)) => {
-                let skips = units_base(units);
+                let own_tests = match dir {
+                    TestDir::Test => &[][..],
+                    TestDir::E2e => &checkout.own_tests,
+                };
+                let skips = [&units_base(units)[..], own_tests].concat();
                 let but = table::shared(dir)
                     .iter()
                     .filter_map(|s| match s {
@@ -318,7 +326,9 @@ impl Step {
                     .collect();
                 Spec::AllBut { skips, but }
             }
-            Reads::Paths(_) | Reads::Loads(_) | Reads::Unkept => self.whole(checkout)?,
+            Reads::Units(Units::Crates) | Reads::Paths(_) | Reads::Loads(_) | Reads::Unkept => {
+                self.whole(checkout)?
+            }
         };
         Some(self.own(spec))
     }
@@ -327,35 +337,42 @@ impl Step {
 /// What every unit of a kind skips unless it declares the path.
 #[must_use]
 pub fn units_base(units: Units) -> Vec<String> {
-    let parts: &[&[&str]] = match units {
-        Units::Crates => &[table::RUST_BASE, table::CLI_ONLY],
-        Units::Files(TestDir::Test) => &[&["android", "docs", "memory"], table::CLI_ONLY, &["app"]],
+    let unbuilt = places::at(Place::Unbuilt);
+    let of_kind: Vec<&str> = match units {
+        Units::Crates => places::at(Place::Web).collect(),
+        Units::Files(TestDir::Test) => vec!["app"],
         // A scene runs the server: `units::of` adds what of `app` the server is not built from.
-        Units::Files(TestDir::E2e) => &[&["android", "docs", "memory"], table::CLI_ONLY],
+        Units::Files(TestDir::E2e) => Vec::new(),
     };
-    parts
-        .iter()
-        .copied()
-        .flatten()
-        .map(|p| (*p).to_owned())
-        .collect()
+    unbuilt.chain(of_kind).map(str::to_owned).collect()
+}
+
+/// The checkout's tracked paths.
+pub fn tracked(root: &Path) -> Result<Vec<String>, Error> {
+    let listed = process::out(&mut git::at(
+        root,
+        &["-c", "core.quotePath=false", "ls-files"],
+    ))?;
+    Ok(listed.lines().map(str::to_owned).collect())
 }
 
 /// What the parts that read the checkout name in it, read once.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Checkout {
     other_members: Vec<String>,
+    own_tests: Vec<String>,
 }
 
 impl Checkout {
     /// The checkout at `root`.
     pub fn read(root: &Path) -> Result<Checkout, Error> {
-        let listed = process::out(&mut git::at(root, &["ls-files", "--", "app"]))?;
-        let other_members: std::collections::BTreeSet<String> = listed
-            .lines()
+        let tracked = tracked(root)?;
+        let other_members: BTreeSet<String> = tracked
+            .iter()
             .filter_map(|path| {
                 let parts: Vec<&str> = path.split('/').collect();
                 (parts.len() > 2
+                    && parts[0] == "app"
                     && !table::SCRIPT_GUARDS_MEMBERS.contains(&parts[1])
                     && parts[2] != "Cargo.toml")
                     .then(|| parts[..3].join("/"))
@@ -363,12 +380,15 @@ impl Checkout {
             .collect();
         Ok(Checkout {
             other_members: other_members.into_iter().collect(),
+            own_tests: own_tests::of(root, &tracked)?,
         })
     }
 
     fn part(&self, part: Part) -> Vec<String> {
         match part {
             Part::Listed(paths) => paths.iter().map(|p| (*p).to_owned()).collect(),
+            Part::At(place) => places::at(place).map(str::to_owned).collect(),
+            Part::OwnTests => self.own_tests.clone(),
             Part::OtherMembers => self.other_members.clone(),
             Part::LiveModules => table::LIVE_MODULES
                 .iter()

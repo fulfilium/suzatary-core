@@ -7,6 +7,7 @@ use super::{Checkout, Halves, Moved, Selection, affected};
 fn named(changed: &[&str]) -> Vec<&'static str> {
     let checkout = Checkout {
         other_members: Vec::new(),
+        own_tests: vec!["app/api/tests/inbox_rule.rs".to_owned()],
     };
     let changed: Vec<String> = changed.iter().map(|p| (*p).to_owned()).collect();
     let all = Selection::of(Halves::Both, Vec::new()).expect("every step");
@@ -37,4 +38,18 @@ fn a_step_kept_by_the_outputs_moves_with_what_builds_them() {
     for step in ["web-inputs", "web-test", "build-web", "e2e", "nix-web"] {
         assert!(moved.contains(&step), "{step}: {moved:?}");
     }
+}
+
+/// A crate's test file is in no program a scene opens, and its code is.
+#[test]
+fn a_crates_own_test_moves_no_step_of_the_web() {
+    let web = ["web-inputs", "web-test", "build-web", "e2e", "nix-web"];
+    let of_web = |path: &str| -> Vec<&str> {
+        named(&[path])
+            .into_iter()
+            .filter(|s| web.contains(s))
+            .collect()
+    };
+    assert_eq!(of_web("app/api/tests/inbox_rule.rs"), [""; 0]);
+    assert_eq!(of_web("app/api/src/inbox.rs"), web);
 }

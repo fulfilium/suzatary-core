@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use suzatary_release::release::{Changelog, Fragment, Kind};
 use suzatary_tooling::Half;
-use suzatary_tooling::steps::spec::Spec;
+use suzatary_tooling::steps::places::{self, Place};
+use suzatary_tooling::steps::spec::{Spec, under};
 use suzatary_tooling::steps::table::{
-    BOX_GUARDS, CLI_ONLY, CRATE_READS, HEAVY, LIVE_MODULES, LIVE_WEB_UNITS, STEPS, TOGETHER, shared,
+    BOX_GUARDS, CRATE_READS, HEAVY, LIVE_MODULES, LIVE_WEB_UNITS, STEPS, TOGETHER, shared,
 };
 use suzatary_tooling::steps::{
-    Beside, Checkout, Lane, Reads, Shared, Step, TestDir, Units, units_base,
+    Beside, Checkout, Lane, Reads, Shared, Step, TestDir, Units, tracked, units_base,
 };
 
 fn checkout() -> Checkout {
@@ -317,6 +318,10 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
         "app/wasm/src",
     ),
     ("app/tooling/src/deploy/cache.rs", "docs"),
+    ("app/cli/tests/follows.rs", "README.md"),
+    // The README of a unit or of the data tree, never the repository's.
+    ("app/tooling/src/context/measure.rs", "README.md"),
+    ("app/tooling/tests/laws.rs", "README.md"),
     // `memory` is also the data tree's store of the secretary's memory and its route's segment.
     ("app/cli/tests/support/fixture.rs", "memory"),
     ("app/server/src/serve/table.rs", "memory"),
@@ -460,7 +465,7 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
             let climbs = climbs_to(&source, path);
             if !climbs
                 && (NAMED_AS_DATA.contains(&(relative.as_ref(), path.as_str()))
-                    || (CLI_ONLY.contains(&path.as_str())
+                    || (places::at(Place::Unbuilt).any(|p| p == path)
                         && member.is_some_and(|m| declares(m, path))))
             {
                 continue;
@@ -670,6 +675,32 @@ fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
         missing.is_empty(),
         "the merge gate's read lists name paths the tree does not hold: {missing:?}"
     );
+}
+
+/// A path at no place is read by every step, and a place inside another says nothing unless the
+/// outer one is built. So each tracked path has one place, named in `steps/places.rs`.
+#[test]
+fn merge_gate_every_tracked_path_has_a_place() {
+    let named: Vec<(Place, &str)> = [Place::Built, Place::Web, Place::Unbuilt]
+        .into_iter()
+        .flat_map(|place| places::at(place).map(move |path| (place, path)))
+        .collect();
+    let nowhere: Vec<String> = tracked(&repo())
+        .expect("git lists the checkout")
+        .into_iter()
+        .filter(|path| !named.iter().any(|(_, at)| under(path, at)))
+        .collect();
+    assert!(
+        nowhere.is_empty(),
+        "app/tooling/src/steps/places.rs gives these paths no place, so every step of the merge \
+         gate reruns when one changes: {nowhere:?}"
+    );
+    let inside: Vec<(&str, &str)> = (named.iter())
+        .flat_map(|(outer, at)| named.iter().map(move |(_, path)| (*outer, *at, *path)))
+        .filter(|(outer, at, path)| *outer != Place::Built && at != path && under(path, at))
+        .map(|(_, at, path)| (path, at))
+        .collect();
+    assert!(inside.is_empty(), "inside a place not built: {inside:?}");
 }
 
 /// The workspace members' units as the gate computes them: each member with the paths it does
@@ -887,9 +918,9 @@ fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
         let text =
             std::fs::read_to_string(repo().join("app/cli/tests").join(&target)).unwrap_or_default();
         need(format!("app/cli/tests/{target}"));
-        for path in CLI_ONLY {
-            if text.contains(&format!("\"{path}\"")) {
-                need((*path).to_owned());
+        for path in places::at(Place::Unbuilt) {
+            if names_path(&text, path) {
+                need(path.to_owned());
             }
         }
         for line in text.lines() {

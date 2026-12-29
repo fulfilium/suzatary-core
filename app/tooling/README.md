@@ -21,7 +21,8 @@ the release, the deploy, the merge gate's steps and the lock.
   and started again however it ends.
 - `train context`: the context budget (`context.toml`, `scripts/context.sh`).
 - `train merge-gate` (the flags of `scripts/merge-gate.sh`, which builds the tool from its own
-  checkout and runs it): the merge gate's step table (`steps::table`), which steps a run or a
+  checkout and runs it): the merge gate's step table (`steps::table`), where each tracked path
+  stands (`steps::places`: built, the web's alone, or in no program), which steps a run or a
   change runs, the units a unit step re-runs (`steps::units`), the passes it keeps
   (`steps::kept`) and the run of the steps, lanes and heavy turns (`steps::run`). The commands
   are shell functions in the script.

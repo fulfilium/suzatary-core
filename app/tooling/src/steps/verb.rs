@@ -166,7 +166,7 @@ fn kind(units: Units) -> String {
 }
 
 fn list(checkout: &Checkout) -> String {
-    let mut out = format!("cli_only {}\n", table::CLI_ONLY.join(","));
+    let mut out = String::new();
     for step in STEPS {
         let whole = step
             .kept_by(checkout)
