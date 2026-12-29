@@ -174,13 +174,13 @@ jobs:
         uses: ./.github/actions/cargo-target
         with: { mode: save }
 
-      # Past 2.5 GB the step fails, which keeps two of the entry beside two stores inside the 10 GB.
+      # Past 3 GB the step fails: two of this entry and two of today's 1.6 GB store fit in the 10 GB.
       - name: Purge the older builds, and the entry's size
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ steps.target.outputs.key }}
-          LIMIT: 2500000000
+          LIMIT: 3000000000
         run: |
           set -euo pipefail
           [[ -n "$KEY" ]] || { echo "::error::the build's key is unknown, so nothing is purged"; exit 1; }
