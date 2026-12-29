@@ -830,8 +830,8 @@ fn a_read_holds_the_writes_of_every_store() {
     let stands = page.stands().expect("reads");
     let card = stands.values().next().expect("the box filed a card");
     let lines = literals(&live, LINES);
-    let line = lines.keys().next().expect("a line");
-    let held = format!("{},{line}", card.said[0]);
+    let said = lines.keys().next().expect("a line");
+    let held = format!("{},{said}", card.said[0]);
     let read = common::agent()
         .get(&format!("{}/api/tip", live.base))
         .header("x-suzatary-wrote", &format!("{held},{}", "0".repeat(64)))

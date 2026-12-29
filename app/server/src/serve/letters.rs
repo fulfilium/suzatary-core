@@ -227,18 +227,18 @@ fn returned(state: &State, sent: &Sent, root: &PublicKey) -> Result<(), Refusal>
             beneath.extend(parents_of(object));
         }
     }
-    let back: Vec<(Hash, String)> = vouched
+    // The box's key objects and snapshots are vouched for too, and no disk holds those.
+    let writes: BTreeMap<Hash, String> = vouched
         .iter()
         .filter_map(|name| {
             let (object, print) = &read[name];
             object.event().map(|_| (*name, (*print).clone()))
         })
-        .chain(
-            signed(false)
-                .filter(|(_, proof, _)| vouched.contains(&proof.object) && proof.verifies())
-                .map(|(name, _, print)| (*name, print.clone())),
-        )
         .collect();
+    let signatures = signed(false)
+        .filter(|(_, proof, _)| writes.contains_key(&proof.object) && proof.verifies())
+        .map(|(name, _, print)| (*name, print.clone()));
+    let back: Vec<(Hash, String)> = signatures.chain(writes.clone()).collect();
     if !back.is_empty() {
         let _held = inbox.locked()?;
         inbox.accept(&back)?;
