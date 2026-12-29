@@ -344,8 +344,7 @@ export class Page {
   private paused: { fragments: readonly string[]; stage: Stage } | null = null;
   private captures: Capture[] = [];
   private listening = false;
-  private held: string[] = [];
-  private heldAt: string[] = [];
+  private held: { readonly id: string; readonly url: string; readonly answer: () => void }[] = [];
   private failedAt: string[] = [];
   private attaching = false;
   /** What runs in every dedicated worker as it starts, before its own script (`beforeEveryWorker`). */
@@ -817,8 +816,7 @@ export class Page {
     const ours = this.paused !== null && this.paused.stage === stage && this.paused.fragments.some((f) => url.includes(f));
     const verdict = ours ? (this.answer ?? "continue") : "continue";
     if (verdict === "hold") {
-      this.held.push(id);
-      this.heldAt.push(url);
+      this.held.push({ id, url, answer: () => this.decide(id, params, stage, url) });
       return;
     }
     const sent = params["request"];
@@ -941,10 +939,14 @@ export class Page {
     await this.intercept(fragments, "refuse");
   }
 
-  /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`. */
+  /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`: one
+   * that `holdRequests` holds already among them. */
   async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
     this.refusal = said;
     await this.intercept(fragments, "refuseObjects");
+    const waiting = this.held;
+    this.held = [];
+    for (const { answer } of waiting) answer();
   }
 
   /** Answer every letter whose URL contains one of these as the box answers a device it does not trust yet. */
@@ -996,7 +998,7 @@ export class Page {
   /** The URLs of the requests `holdRequests` is holding, in the order they came: a worker's among them, which the
    * page's own entries do not list. */
   heldUrls(): readonly string[] {
-    return [...this.heldAt];
+    return this.held.map((h) => h.url);
   }
 
   /** Pause every request whose URL contains one of these; the returned function lets them through and stops, or goes on
@@ -1007,8 +1009,7 @@ export class Page {
       await (next.length > 0 ? this.intercept(next, "hold") : this.narrow());
       const waiting = this.held;
       this.held = [];
-      this.heldAt = [];
-      for (const id of waiting) {
+      for (const { id } of waiting) {
         await this.command("Fetch.continueRequest", { requestId: id }).catch(() => {
           // Already gone; nothing to release.
         });

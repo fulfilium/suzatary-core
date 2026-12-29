@@ -45,10 +45,6 @@ impl View for Briefing {
         Question::Briefing(&a.date).path()
     }
 
-    fn back(_: &At) -> Option<(&'static str, Place<'_>)> {
-        Some(("Briefings", Place::Briefings))
-    }
-
     // The box decides the kind: a brief wins over a saved file.
     fn read(a: Answer) -> Result<Day, String> {
         match a {

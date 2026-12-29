@@ -39,7 +39,6 @@ use crate::forms::Forms;
 use crate::held::{Folded, Prices, Unsents};
 use crate::layers::{Sheeted, raised};
 use crate::level::{LevelMsg, Levelling};
-use crate::needsyou::Route;
 use crate::part::Mark;
 use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
@@ -49,6 +48,7 @@ use crate::runtime::{
     Local, Register, TodoWrite, When, Written, alert,
 };
 use crate::settings::Section;
+use crate::strip::Route;
 use crate::todoparts::{
     self as parts, Acting, Back, Goes, Verb, applicable, finish, headline, is_open, press,
 };
@@ -1468,7 +1468,6 @@ impl Model {
             width: Width::Column,
             title: String::new(),
             masthead: Masthead::Page,
-            back: None,
             legend: None,
             now: Vec::new(),
             shape: Shape::Rows,

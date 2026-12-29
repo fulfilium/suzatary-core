@@ -16,7 +16,7 @@ pub(crate) use suzatary_pages::waiting::Watched;
 pub(crate) use suzatary_pages::zone::Offset;
 pub(crate) use suzatary_pages::{
     briefing, briefings, calendar, card, chats, composer, conversation, conversations, inbox, mail,
-    memory, message, needsyou, reading as one, secretary, settings, thread, todo, todos, typstlist,
+    memory, message, reading as one, secretary, settings, strip, thread, todo, todos, typstlist,
 };
 pub(crate) use suzatary_topics::wire::topics::{
     BlockDrawing, BlockRow, FactRow, FactSaid, MemoryPayload, SaidOn,
@@ -403,7 +403,6 @@ pub(crate) fn one_msgs(
             held::<one::Hold, one::Ask, _>(one::Hold::Page, answer)
                 .prop_map(|i| one::Msg::Host(Box::new(i))),
             any::<bool>().prop_map(|w| one::Msg::Host(Box::new(Input::Context(context(w))))),
-            Just(one::Msg::Back),
             Just(one::Msg::Retry),
         ],
         0..8,

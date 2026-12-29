@@ -290,7 +290,6 @@ impl Program for Inbox {
             title: "Inbox".to_owned(),
             masthead: Masthead::Destination,
             width: crate::chrome::Width::Column,
-            back: None,
             legend: Some(legend),
             now: Vec::new(),
             shape: Shape::Cards,

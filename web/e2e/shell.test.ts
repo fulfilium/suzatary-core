@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 
-import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
+import { newsSays, openPanel, panelRow, rowAct, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
 import shell from "../src/app/shell"
 import site from "../src/app/site"
 
@@ -52,7 +52,7 @@ scene("a stamped build keeps its whole shell in the cache named by it, and never
   for (const f of ["views.js", "views_bg.wasm", "pagework.js"]) assert.ok(paths.includes(`/b/e2e-1/${f}`), `${f} is kept: ${paths.join(", ")}`)
   assert.deepEqual(paths.filter(p => !p.startsWith("/b/e2e-1/") && p !== "/index.html" && p !== "/boot.js"), [], "every build file under its build's name")
   assert.deepEqual(paths.filter(p => p.startsWith("/api/") || p === "/events"), [], "the API is never the worker's")
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("updated").hidden`), true, "a device's first build is not news")
+  assert.equal(await app.page.evaluate<boolean>(offered), false, "a device's first build is not news")
 })
 
 // Chromium's static routes (`site.manifest.network`) send the API to the network without waking the worker, so the page's calls
@@ -150,8 +150,12 @@ scene("a page whose code will not load says so in words and offers to load it ag
 // A page that has not reloaded still holds this mark; a reload, of any kind, drops it.
 const MARK = `(window.e2eMark = true)`
 const marked = `window.e2eMark === true`
-const line = `document.getElementById("updated")`
-const lineSays = () => app.page.evaluate<string>(`${line}.hidden ? "" : ${line}.textContent`)
+const offered = newsSays("New version")
+// What the strip's panel says of the build, its acts after its words.
+const buildSays = async (): Promise<string> => {
+  await openPanel(app.page)
+  return app.page.evaluate<string>(`${panelRow("Suzatary")}?.textContent ?? ""`)
+}
 // The page to the background and back, as a phone's app switcher does; the browser's own is never hidden headless.
 const shown = (state: "hidden" | "visible") =>
   `(Object.defineProperty(document, "visibilityState", { value: ${JSON.stringify(state)}, configurable: true }), document.dispatchEvent(new Event("visibilitychange")), true)`
@@ -192,7 +196,6 @@ const resume = async (): Promise<void> => {
   await app.page.evaluate(shown("hidden"))
   await app.page.evaluate(shown("visible"))
 }
-const ready = `!${line}.hidden && ${line}.textContent.includes("is ready")`
 const settle = `new Promise((ok) => setTimeout(() => ok(true), 1500))`
 
 scene("a running page hears a new build on a reconnect and as it comes back, and is offered it, never reloaded; Reload moves it and says so once", async () => {
@@ -203,39 +206,40 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
   await app.page.evaluate(MARK)
   deploy("e2e-2")
   await reconnect()
-  await app.page.waitFor(ready, { timeout: 30000 })
-  assert.match(await lineSays(), /^Suzatary \S+ is readyReloadDismiss$/)
-  await app.page.click(".updateddismiss")
+  await app.page.waitFor(offered, { timeout: 30000 })
+  assert.match(await buildSays(), /^Suzatary \S+ is readyReloadDismiss$/)
+  await rowAct(app.page, "Suzatary", "Dismiss")
   await resume()
   await app.page.waitFor(settle)
-  assert.equal(await lineSays(), "", "a dismissed build is not offered again")
+  assert.equal(await app.page.evaluate<boolean>(offered), false, "a dismissed build is not offered again")
   assert.equal(await app.page.evaluate<boolean>(`${marked} && ${controlledBy("e2e-1")}`), true, "nothing moved under the reader")
   deploy("e2e-2b")
   await resume()
-  await app.page.waitFor(ready, { timeout: 30000 })
+  await app.page.waitFor(offered, { timeout: 30000 })
   await app.page.waitFor(settle)
   assert.equal(await app.page.evaluate<boolean>(marked), true, "coming back offers a newer build, and reloads nothing")
   await updatesPicture(app.page, "new version", "1-ready")
   // The box moves past the build it offered: Reload goes to the one it serves at the press. The page's question is held
-  // while the pressed line is drawn, and its 2 s limit never fires in this document, so a slow runner is not a race.
+  // while the pressed row is drawn, and its 2 s limit never fires in this document, so a slow runner is not a race.
   deploy("e2e-3")
   const answer = await app.page.holdRequests(["/api/about"])
   await app.page.evaluate(`(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 2000 ? 0 : real(f, ms, ...a)); return true })()`)
-  await app.page.click(".updatedreload")
+  await rowAct(app.page, "is ready", "Reload")
   await app.page.untilHeld()
-  assert.match(await lineSays(), /^Suzatary \S+ is readyOpening…Dismiss$/)
+  await app.page.waitFor(`${panelRow("Opening Suzatary")} !== undefined`, { timeout: 4000 })
+  assert.match(await buildSays(), /^Opening Suzatary \S+…$/)
   await updatesPicture(app.page, "new version", "2-opening")
   await answer()
   await land("e2e-3")
   await app.page.waitFor(`caches.keys().then((ns) => ns.filter((n) => n.startsWith(${JSON.stringify(site.cacheOf(""))})).join() === "suzatary-shell-e2e-3")`, { timeout: 20000 })
-  await app.page.waitFor(`!${line}.hidden`, { timeout: 20000 })
-  assert.match(await lineSays(), /^Updated to Suzatary \S+ \(e2e-3\)Dismiss$/)
-  await app.page.click(".updateddismiss")
-  assert.equal(await app.page.evaluate<boolean>(`${line}.hidden`), true)
+  await app.page.waitFor(offered, { timeout: 20000 })
+  assert.match(await buildSays(), /^Updated to Suzatary \S+ \(e2e-3\)Dismiss$/)
+  await rowAct(app.page, "Suzatary", "Dismiss")
+  await app.page.waitFor(`!${offered}`, { timeout: 4000 })
   await app.page.reload()
   await app.page.waitFor(`${controlledBy("e2e-3")} && document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   await app.page.waitFor(`fetch("/api/about").then(() => ${settle})`)
-  assert.equal(await lineSays(), "", "said once: a plain reload says nothing")
+  assert.equal(await app.page.evaluate<boolean>(offered), false, "said once: a plain reload says nothing")
 })
 
 const apps = () => app.page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js"))`)
@@ -247,12 +251,12 @@ scene("a start runs the build last heard with nothing asked of the box first, of
   await app.page.reload()
   await app.page.waitFor(`document.documentElement.dataset["started"] === "app" && document.readyState === "complete"`, { timeout: 30000 })
   assert.deepEqual(await apps(), ["/b/e2e-3/app.js"], "the build heard before the deploy")
-  await app.page.waitFor(ready, { timeout: 30000 })
+  await app.page.waitFor(offered, { timeout: 30000 })
   await app.page.reload()
   await land("e2e-4")
   assert.deepEqual(await apps(), ["/b/e2e-4/app.js"])
-  await app.page.waitFor(`!${line}.hidden`, { timeout: 20000 })
-  assert.match(await lineSays(), /^Updated to Suzatary \S+ \(e2e-4\)/)
+  await app.page.waitFor(offered, { timeout: 20000 })
+  assert.match(await buildSays(), /^Updated to Suzatary \S+ \(e2e-4\)/)
 })
 
 // Long enough to wrap past the box's most lines, so the last of them is only in view if the box follows the caret.
@@ -285,33 +289,11 @@ scene("Reload keeps the composer's draft", async () => {
   await app.page.evaluate(MARK)
   deploy("e2e-5")
   await resume()
-  await app.page.waitFor(ready, { timeout: 30000 })
+  await app.page.waitFor(offered, { timeout: 30000 })
   assert.equal(await app.page.evaluate<boolean>(marked), true, "nothing reloaded by itself")
-  await app.page.click(".updatedreload")
+  await rowAct(app.page, "is ready", "Reload")
   await land("e2e-5")
   await app.page.waitFor(`${composer}?.value === ${JSON.stringify(DRAFT)}`, { timeout: 20000 })
-})
-
-scene("the line sits across the top at phone and desktop width", async () => {
-  for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
-    await app.page.viewport(size[0], size[1])
-    await app.page.navigate(`${SHELL}/#/`)
-    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
-    const box = await app.page.evaluate<{ left: number; right: number; top: number; view: number; header: number }>(`(() => {
-      const bar = ${line}
-      bar.hidden = false
-      bar.replaceChildren(Object.assign(document.createElement("span"), { className: "updatedwhat", textContent: "Updated to Suzatary 0.0.0 (e2e)" }), Object.assign(document.createElement("button"), { className: "updateddismiss", textContent: "Dismiss" }))
-      const r = bar.getBoundingClientRect()
-      return { left: r.left, right: r.right, top: r.top, view: document.documentElement.clientWidth, header: document.querySelector("header").getBoundingClientRect().bottom }
-    })()`)
-    assert.ok(box.left >= 0 && box.right <= box.view, `${name}: inside the page: ${JSON.stringify(box)}`)
-    assert.ok(box.top >= box.header - 1, `${name}: under the header: ${JSON.stringify(box)}`)
-    assert.equal(await app.page.evaluate<number>(`document.documentElement.scrollWidth - document.documentElement.clientWidth`), 0, `${name}: no sideways scroll`)
-    const shots = process.env["SUZATARY_E2E_SHOTS"]
-    if (shots !== undefined && shots !== "") await app.page.screenshot(`${shots}/updated-${name}.png`)
-    await app.page.viewport(PHONE[0], PHONE[1])
-    await app.page.reload()
-  }
 })
 
 scene("a tab on an old build loads only that build's files, though the box moved and its worker was stopped before its first Typst view", async () => {
@@ -487,7 +469,7 @@ scene("a cold start runs a new build that draws a host the old page lacks, under
     await app.page.navigate(`${SHELL}/#/`)
     await app.page.waitFor(`document.documentElement.dataset["started"] === "app"`, { timeout: 30000 })
     assert.deepEqual(await apps(), ["/b/e2e-6/app.js"])
-    await app.page.waitFor(ready, { timeout: 30000 })
+    await app.page.waitFor(offered, { timeout: 30000 })
     await app.page.navigate("about:blank")
     await app.page.navigate(`${SHELL}/#/`)
     await app.page.waitFor(`document.getElementById("e2enewhost") !== null && document.documentElement.dataset["started"] === "app"`, { timeout: 30000 })

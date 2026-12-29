@@ -42,7 +42,6 @@ impl Frame for Framed {
             title: head.title,
             masthead: Masthead::Page,
             width: Width::Column,
-            back: None,
             legend: None,
             now: head.text,
             shape: Shape::Lines,

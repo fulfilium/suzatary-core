@@ -12,7 +12,6 @@ use viewtree::{Node, Program};
 
 use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::named::{Known, Names};
-use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Input, Listening, Opened};
 use crate::zone::Offset;
 use prosopon::{Behind, Slot, hold};
@@ -25,11 +24,6 @@ pub trait View {
     const SHAPE: Shape = Shape::Rows;
     const MASTHEAD: Masthead = Masthead::Page;
     fn path(f: &Self::At) -> String;
-    /// Back's label, and where it goes when the tab has nothing to go back to.
-    #[must_use]
-    fn back(_: &Self::At) -> Option<(&'static str, Place<'_>)> {
-        None
-    }
     /// A refusal is a failure unless the page says otherwise.
     fn read(a: Answer) -> Result<Self::Of, String>;
     fn title(f: &Self::At, v: Option<&Self::Of>) -> String;
@@ -112,7 +106,6 @@ pub(crate) const FOLDS: usize = 64;
 #[derive(Debug, Clone)]
 pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
-    Back,
     Retry,
     Copy(String),
     Fold(Folded, Fold),
@@ -201,14 +194,6 @@ impl<V: View> Program for One<V> {
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},
             },
-            Msg::Back => {
-                return V::back(&m.at)
-                    .map(|(_, to)| Effect::Back {
-                        fallback: to.href(),
-                    })
-                    .into_iter()
-                    .collect();
-            }
             Msg::Retry => {
                 return vec![Effect::Again {
                     ask: Ask::Reread,
@@ -235,7 +220,6 @@ impl<V: View> Program for One<V> {
             title: V::title(f, held),
             masthead: V::MASTHEAD,
             width: crate::chrome::Width::Column,
-            back: V::back(f).map(|(label, _)| (label, Msg::Back)),
             legend: V::legend(f, offsets, held),
             now: Vec::new(),
             shape: V::SHAPE,

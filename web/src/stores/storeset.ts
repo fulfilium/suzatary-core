@@ -86,6 +86,8 @@ export namespace storeset {
     readonly decide: (chosen: decisions.Chosen, at: string, actor: string, holdMs: number) => Promise<Decided>
     // The decisions the device keeps: what the report counts of them.
     readonly decisions: decisions.T
+    // One row of the outbox given up by the person: a decision not spelled yet, or a write the box refused.
+    readonly letGoRow: (id: string) => Promise<void>
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
     readonly asked: () => Promise<string>
     // The names of this device's writes the box has still to answer: an ask, a question. None is done with
@@ -372,6 +374,34 @@ export namespace storeset {
       return strandedIn(store).filter(n => unsent.has(n))
     }
 
+    // Lets go of the writes `chosen` names in a store, and of what rests on them; `chosen` reads the store as this holds it.
+    const letGoIn = async (name: stores.Written, chosen: () => Promise<readonly string[]>): Promise<void> => {
+      if (name === "lines")
+        return ownlines.device(ownlines.LOCK, async () => {
+          await lines.ownNow()
+          const names = await chosen()
+          if (names.length > 0) await lines.ownTaken(held.let_go(JSON.stringify(names)))
+        })
+      const { store, sync } = own[name]
+      return sync.exclusive(async () => {
+        const names = await chosen()
+        if (names.length > 0) await sync.kept(store.let_go(JSON.stringify(names)))
+      })
+    }
+
+    // A row is a decision the journal still holds, or an object the box refused. The decision goes before its object, or
+    // the next settling would spell it again.
+    const letGoRow = async (id: string): Promise<void> => {
+      await decided.letGoRow(id)
+      const refused = (name: stores.Written): readonly string[] =>
+        replicasync.held(entries[name].store).filter(h => h.name === id && h.standing.type === "Refused").map(h => h.name)
+      for (const name of EVERY.filter(n => refused(n).length > 0)) {
+        await decided.forgo(PLACE[name], [id])
+        await letGoIn(name, () => Promise.resolve(refused(name)))
+        say({ type: "Moved", conversations: "All" })
+      }
+    }
+
     // What a person decided is kept in the journal, which spells each into its store. Once the store's new
     // epoch is whole, the stranded objects are let go, and the journal spells their decisions again over the new reading; a
     // decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
@@ -380,18 +410,13 @@ export namespace storeset {
     const restart = async (name: stores.Written): Promise<void> => {
       await readies.All.get()
       if (name === "lines")
-        await ownlines.device(ownlines.LOCK, async () => {
-          await lines.ownNow()
+        await letGoIn(name, async () => {
           const named = await decided.names(PLACE.lines)
-          const stranded = strandedIn(held).filter(n => named.has(n))
-          if (stranded.length > 0) await lines.ownTaken(held.let_go(JSON.stringify(stranded)))
+          return strandedIn(held).filter(n => named.has(n))
         })
       else {
-        const { store, sync } = own[name]
-        await sync.exclusive(async () => {
-          const stranded = strandedUnsent(store)
-          if (stranded.length > 0) await sync.kept(store.let_go(JSON.stringify(stranded)))
-        })
+        const { store } = own[name]
+        await letGoIn(name, () => Promise.resolve(strandedUnsent(store)))
       }
       // A hand-over settles the kept decisions first, so what was let go is spelled again and posted with the rest.
       await writes.handOver(name)
@@ -495,6 +520,7 @@ export namespace storeset {
       vouch,
       decide,
       decisions: decided,
+      letGoRow,
       asked,
       unanswered: () => unansweredOf(core, asks.store, held),
       acted,

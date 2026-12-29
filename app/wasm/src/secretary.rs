@@ -332,6 +332,17 @@ impl Lines {
         json(&Listing { list, need, words })
     }
 
+    /// The ids of the conversations whose answer is being written; no words are read for it.
+    pub fn answering(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .0
+                .answering()
+                .map(ConversationId::as_str)
+                .collect::<Vec<_>>(),
+        )
+    }
+
     /// Whether a round of conversation `id` touches the reference `about`: one boolean, whatever
     /// the conversation holds. False where the device does not hold it whole.
     pub fn talks(&mut self, id: &str, about: &str) -> Result<bool, JsError> {

@@ -20,19 +20,22 @@ use crate::object_rows::Standing;
 use crate::{json, parsed};
 
 /// What a reader knows of its own objects that its reading does not: the names the box refused, each
-/// with the box's words, and the names of signatures, which rest on what they sign and are no act of their own.
+/// with the box's words, and each signature with the name it signs, which it rests on: it is no act of its own.
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
     pub(crate) refused: BTreeMap<String, String>,
-    pub(crate) signatures: BTreeSet<String>,
+    pub(crate) signatures: BTreeMap<String, String>,
 }
 
 impl Marks {
     pub(crate) fn of<'s>(rows: impl IntoIterator<Item = Standing<'s>>) -> Marks {
         let mut marks = Marks::default();
         for (name, text, refused) in rows {
-            if text.starts_with("Signed(") {
-                marks.signatures.insert(name.to_hex());
+            if let Some((signed, _)) = text
+                .strip_prefix("Signed(object='")
+                .and_then(|rest| rest.split_once('\''))
+            {
+                marks.signatures.insert(name.to_hex(), signed.to_owned());
             }
             if let Some(why) = refused {
                 marks.refused.insert(name.to_hex(), why.to_owned());
@@ -89,11 +92,19 @@ fn unread(name: &Hash, why: &Unread) -> String {
 }
 
 /// A reading's `tips` with the box's words and the cure `Reset` on each name it leaves out that the
-/// box refused, which a reset lets go of, and no signature counted among what rests on a name.
+/// box refused, which a reset lets go of, and no signature told beside the object it signs: neither among
+/// what rests on a name, nor by itself where the box refused both.
 pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<Tips, String> {
     let mut read: Tips = serde_json::from_str(tips).map_err(|e| e.to_string())?;
+    read.excluded.retain(|out| {
+        marks
+            .signatures
+            .get(&out.name)
+            .is_none_or(|signed| !marks.refused.contains_key(signed))
+    });
     for out in &mut read.excluded {
-        out.resting.retain(|name| !marks.signatures.contains(name));
+        out.resting
+            .retain(|name| !marks.signatures.contains_key(name));
         if let Some(why) = marks.refused.get(&out.name) {
             out.why.clone_from(why);
             out.cure = Some(ObjectCure::Reset);
@@ -148,6 +159,7 @@ impl Cause {
             Cause::Behind { chain } => {
                 let of = copy_of(chain);
                 Some(Notice::Told {
+                    key: format!("behind/{chain}"),
                     short: format!("the box has an older copy of {of} than this device"),
                     words: format!(
                         "The box went back to an older copy of {of}. This device keeps showing the newer one until the box has caught up."
@@ -178,6 +190,7 @@ impl Cause {
                 let changes = plural(*acts, "change", "changes");
                 let of = spoken(chain);
                 Some(Notice::Told {
+                    key: format!("stranded/{chain}"),
                     short: format!("{acts} {changes} to {of} cannot be sent"),
                     words: format!(
                         "{acts} {changes} made here to {of} cannot be sent: the box has replaced what {} made on. Open the todo and make {} again if you still want {}; the reset there drops {}.",
@@ -227,7 +240,9 @@ pub(crate) enum Notice {
         copy: String,
         of: String,
     },
+    /// `key` stays while its words count otherwise.
     Told {
+        key: String,
         #[serde(skip)]
         short: String,
         words: String,
@@ -239,6 +254,17 @@ pub(crate) enum Notice {
         of: String,
         words: String,
     },
+}
+
+impl Notice {
+    /// What it is about: two readers that say it otherwise tell one thing.
+    fn key(&self) -> &str {
+        match self {
+            Notice::Refused { name, .. } => name,
+            Notice::Told { key, .. } => key,
+            Notice::Reset { copy, .. } => copy,
+        }
+    }
 }
 
 /// One thing left out or said of a copy, by its name, for whoever looks into it in Settings.
@@ -332,13 +358,17 @@ impl Left {
         let chains = self.chains.keys().map(|chain| {
             let of = spoken(chain);
             Notice::Told {
+                key: format!("unpriced/{chain}"),
                 short: format!("{of} cannot be read here"),
                 words: format!("This device cannot read {of} yet, so a todo that waits on one of them shows no price until it can."),
             }
         });
+        // One reset mends all of a copy, and a copy that does not read at all sorts before its parts.
+        let mut told = BTreeSet::new();
         refused
             .chain(chains)
             .chain(self.rows.iter().filter_map(Cause::notice))
+            .filter(|n| told.insert(n.key().to_owned()))
             .collect()
     }
 }
@@ -549,6 +579,28 @@ mod tests {
         Printed::from(Left::of("r", left)).said
     }
 
+    /// The box refuses a change and then the signature that rests on it: that is one refusal to tell,
+    /// and a signature refused by itself is one too.
+    #[test]
+    fn a_refused_signature_is_told_only_without_the_object_it_signs() {
+        let tips = r#"{"excluded":[
+            {"name":"a1","why":"refused","resting":["b2"]},
+            {"name":"b2","why":"rests on a1","resting":[]},
+            {"name":"d4","why":"forged","resting":[]}]}"#;
+        let marks = Marks {
+            refused: ["a1", "b2", "d4"]
+                .map(|n| (n.to_owned(), "no".to_owned()))
+                .into(),
+            signatures: [("b2", "a1"), ("d4", "c3")]
+                .map(|(s, o)| (s.to_owned(), o.to_owned()))
+                .into(),
+        };
+        let told = cured(tips, &marks).expect("the tips read").excluded;
+        let names: Vec<&str> = told.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, ["a1", "d4"]);
+        assert!(told.iter().all(|o| o.resting.is_empty()));
+    }
+
     proptest! {
         /// Two readers telling in either order, or one telling twice, leave the page one set.
         #[test]
@@ -557,6 +609,14 @@ mod tests {
             prop_assert_eq!(joined(&a, &a), a.clone());
             prop_assert_eq!(joined(&a, &b), joined(&b, &a));
             prop_assert_eq!(joined(&joined(&a, &b), &c), joined(&a, &joined(&b, &c)));
+        }
+
+        /// A thing is told once, whatever its readers say of it.
+        #[test]
+        fn no_two_notices_are_about_one_thing(a in left(), b in left()) {
+            let notices = joined(&a, &b).notices();
+            let keys: BTreeSet<&str> = notices.iter().map(Notice::key).collect();
+            prop_assert_eq!(keys.len(), notices.len());
         }
 
         /// Whatever order readers tell in, the register answers the join of each reader's last

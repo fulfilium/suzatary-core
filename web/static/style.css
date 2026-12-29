@@ -31,14 +31,10 @@
      `scripts/web-static.sh` fails on a time in a transition or an animation that is no token. */
   --motion-spin: 2.4s;
 
+  /* The strip's height before it is drawn, so its coming moves nothing. */
+  --strip: calc(var(--tap) + 2 * var(--s-near));
   /* The phone's tab bar, above the home indicator. */
   --tabbar: max(var(--tap), 3.5rem);
-  /* The secretary's toggle at the header's end, one width for both its words. */
-  --secretary-door: 7rem;
-
-  /* Where a bar pinned under the header sits: a hair under the header's own
-     height, so the pinned row tucks beneath it. */
-  --sticky-top: calc(2.4rem + env(safe-area-inset-top));
 }
 
 .pie {
@@ -272,32 +268,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-header,
 main,
 footer {
   max-width: 74rem;
   margin: 0 auto;
-}
-
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  padding: calc(var(--s-2h) + env(safe-area-inset-top)) 0 var(--s-with);
-  position: sticky;
-  top: 0;
-  z-index: 20;
-}
-
-/* The header's ground runs to both screen edges. The header is centred in the
-   window at every width, so the ground reaches each edge from its middle. */
-header::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(50% - 50vw);
-  z-index: -1;
-  background: var(--raised);
 }
 
 /* A card: opaque, no border, no shadow. */
@@ -317,11 +291,9 @@ header::before {
   margin-top: 0;
 }
 
-/* A link or a quiet control a finger presses is 44 px tall however small its
-   words: an answer's Copy and Reply. The brand and
-   a hash link stand in a line, the header's or a sentence's, so they reach
-   the height with padding their negative margin gives back, and the line
-   keeps its own height. */
+/* A link or a quiet control a finger presses is 44 px tall however small its words: an answer's Copy and Reply. A
+   hash link stands in a sentence's line, so it reaches the height with padding its negative margin gives back, and
+   the line keeps its own height. */
 .copyanswer,
 .turnreply {
   display: inline-flex;
@@ -329,39 +301,73 @@ header::before {
   min-height: var(--tap);
 }
 
-.brand,
 .hashlink {
   display: inline-block;
   padding-block: calc((var(--tap) - 1lh) / 2);
   margin-block: calc((1lh - var(--tap)) / 2);
 }
 
-.brand {
-  font: var(--t-heading);
-  line-height: 1;
-  min-height: var(--tap);
-  letter-spacing: var(--t-heading-tracking);
-  text-transform: var(--t-heading-case);
+/* THE STRIP over every page (`app/pages/src/strip.rs`): the library's bar, and in its panel one row for each thing.
+   The ends are as wide as their longest words, so the window's width alone places everything. A phone's tabs stand at
+   its foot, so their row takes no room here. */
+#strip {
+  --topline-way: 8.25rem;
+  --topline-act: 4.75rem;
+  --topline-news: minmax(0, 1fr);
+  --topline-tabs-room: 0px;
+  min-height: var(--strip);
+  margin-inline: calc(-1 * var(--gutter));
+  margin-bottom: var(--head-room, 0px); /* what stands first under the strip begins below a sentence that hangs from it */
+  background: var(--ground);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+/* The middle is a box at the right of the room the tabs leave, so a count on a tab does not move it, and the panel opens
+   under it, so it covers no more of the page than its words need. */
+@media (min-width: 62rem) {
+  #strip {
+    --topline-wide: 100%;
+    --topline-tabs: minmax(max-content, 1fr);
+    --topline-news: minmax(0, 15rem);
+    --panel-wide: 30rem;
+    --panel-sides: auto var(--gutter);
+  }
+}
+
+/* The way back keeps its glyph alone where the tabs would leave the middle no room. Its name is still read aloud. */
+@media (min-width: 62rem) and (width < 66.25rem) {
+  #strip {
+    --topline-way: var(--tap);
+  }
+
+  #strip .prosopon-topline-way > .prosopon-button {
+    text-overflow: clip;
+  }
+}
+
+/* The panel's things, most urgent first; a line between two, and none under the last. */
+.elsewhere {
+  padding-block: var(--s-3);
+}
+
+.elsewhere + .elsewhere {
+  border-top: 1px solid var(--rule);
+}
+
+.elsewhere.failed > .elsewherewords {
   color: var(--act);
-  text-decoration: none;
+  font-weight: 600;
 }
 
-/* A live connection is worth a glance, not a word. What it means is its title. */
-.live {
-  margin-left: auto;
-  width: 0.6rem;
-  height: 0.6rem;
-  flex: none;
-  border-radius: var(--r-round);
-  background: var(--note);
+.elsewhere.settled,
+.elsewheretyped {
+  color: var(--note);
 }
 
-.live.on {
-  background: var(--act);
-}
-
-.live.off {
-  background: var(--rule);
+.elsewhereline {
+  white-space: pre-wrap;
 }
 
 /* THE BAR at a phone's foot (web/src/shell/nav.ts). */
@@ -431,26 +437,19 @@ header::before {
   }
 
   .tab:hover .tablabel,
-  .morelink:hover,
-  .brand:hover,
-  .back:hover {
+  .morelink:hover {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
   }
 }
 
-/* ONE GRID FOR EVERY PAGE AT 62rem AND UP. The header spans the window; everything
-   under it starts at the brand's edge and runs to the window's. The widths are at
+/* ONE GRID FOR EVERY PAGE AT 62rem AND UP. Everything under the strip
+   starts at the window's gutter and runs to the window's edge. The widths are at
    the end of this file, after every base rule they override. */
 @media (min-width: 62rem) {
   body {
     padding-bottom: var(--s-section);
-  }
-
-  header {
-    gap: var(--s-section);
-    padding-top: calc(var(--s-3h) + env(safe-area-inset-top));
   }
 
   /* The same words across the top, the sheet dropping from "More". */
@@ -537,7 +536,6 @@ pre,
 .mailid,
 .linkurl,
 .briefingsource,
-.excludedbar,
 .turntext,
 .answerblock.assource,
 .answertail,
@@ -556,7 +554,8 @@ pre,
 .whytree,
 .diffline,
 .rowtitle,
-.needsyoutext,
+.elsewherewords,
+.elsewhereline,
 .settingsline,
 .release,
 .settingsatbox > code,
@@ -611,7 +610,6 @@ a {
 }
 
 /* Navigation is never underlined: rows, crumbs and anything shaped as a button. */
-.needsyouopen,
 .turnphoto {
   text-decoration: none;
 }
@@ -913,14 +911,14 @@ a {
   flex: none;
 }
 
-/* PINNED: the four verbs ride just under the header (`--sticky-top`), and inside a
+/* PINNED: the four verbs ride just under the strip (`--head`), and inside a
    detail pane at the pane's own top. */
 .actrow {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-with);
   position: sticky;
-  top: var(--sticky-top);
+  top: var(--head, 0px);
   z-index: 6;
   margin: var(--s-3) 0 var(--s-2h);
   padding: var(--s-with) 0;
@@ -1027,28 +1025,6 @@ button {
 }
 
 /* --- the todo page -------------------------------------------------------- */
-
-.back {
-  font: var(--t-control);
-  font-style: italic;
-  /* A crumb further back is a link, drawn as the Back beside it. */
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-near);
-  min-height: var(--tap);
-  margin: var(--s-with) 0 var(--s-near);
-  padding: 0 var(--s-3) 0 var(--s-1h);
-  border: 0;
-  background: none;
-  color: var(--act);
-}
-
-.back svg {
-  width: 1.1rem;
-  height: 1.1rem;
-  transform: scaleX(-1);
-}
 
 .todohead {
   margin: var(--s-near) 0 var(--s-2h);
@@ -1621,11 +1597,6 @@ footer {
 /* --- tiles ------------------------------------------------------------------
    The library's style places the tiles and draws their dividers; what follows is this application's own. */
 
-/* Beside tiles the body is a column, where the header's auto margins would shrink it to its words. */
-body:has(#view.prosopon-tiled) > header {
-  width: 100%;
-}
-
 /* The library's handle is as wide as its bar; a finger needs a tap target, so a clear border stands around the bar. */
 .prosopon-tileline::after {
   box-sizing: content-box;
@@ -1652,22 +1623,6 @@ body:has(#view.prosopon-tiled) > header {
 
 .prosopon-tiled .pagetitle {
   margin-top: var(--s-near);
-}
-
-/* A crumb row over a tile drawn alone stands where a page's own Back stood: at the top of its column. */
-.prosopon-tilelines > .prosopon-crumbs {
-  max-width: var(--m-reading);
-  margin: 0 auto;
-  padding-inline: 0;
-}
-
-.crumbafter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-near);
-  min-height: var(--tap);
-  margin-left: auto;
-  color: var(--act);
 }
 
 /* ---------------------------------------------------------------- rendered
@@ -2186,12 +2141,6 @@ h1[tabindex="-1"]:focus {
   color: var(--act);
 }
 
-.sincelist {
-  list-style: none;
-  margin: 0 0 var(--s-1h);
-  padding: 0;
-}
-
 .sincedismiss {
   border: 2px solid var(--edge);
   border-radius: var(--r-round);
@@ -2349,10 +2298,9 @@ h1[tabindex="-1"]:focus {
 /* --- the stale banner ----------------------------------------------------- */
 
 /* ⚠️ THE SENTENCES ARE `web/src/shell/stale.ts`'S AND ARE TESTED; only the look may
-   change. A notice on the warning tint, the last row of the header and never
+   change. A notice on the warning tint under the strip, never
    dismissible: a number on screen always says where it came from. */
 .stalebar {
-  flex: 1 0 100%;
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -2383,78 +2331,9 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-.staleretry[disabled],
-.updatedreload[disabled],
-.updateddismiss[disabled] {
+.staleretry[disabled] {
   opacity: 0.6;
   cursor: default;
-}
-
-/* What syncs, in bytes (web/src/shell/syncing.ts): a quiet line in the
-   header's free room, its neutral pie before its words, gone once all is done.
-   It has no height of its own, so the header never grows and the page under it
-   stays where it is. */
-.syncbar {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--s-near);
-  height: 0;
-  color: var(--note);
-  font: var(--t-note);
-  line-height: 1.15;
-}
-
-.syncbar[hidden] {
-  display: none;
-}
-
-.syncline {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--s-near);
-}
-
-.syncline > span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
-.syncrest {
-  flex: none;
-}
-
-/* The tabs and the door leave no room beside them here, so the line stands at
-   the tabs' foot, above the stale notice, and a click goes through it. */
-@media (min-width: 62rem) {
-  .syncbar {
-    position: absolute;
-    top: calc(var(--s-3h) + env(safe-area-inset-top) + var(--tap));
-    right: 0;
-    pointer-events: none;
-  }
-}
-
-/* What this device's readings left out (web/src/shell/leftout.ts): the stale
-   bar's weight, not sticky, since the page under it drew what could be read. */
-.excludedbar {
-  margin: var(--s-near) auto;
-  padding: var(--s-with) var(--s-3);
-  border: 1px solid var(--act);
-  border-left: 3px solid var(--act);
-  border-radius: var(--r-control);
-  background: var(--mark);
-  color: var(--ink);
-  font: var(--t-note);
-}
-
-.excludedbar summary {
-  cursor: pointer;
 }
 
 /* The answers to a question asked in place, apart enough that a tap meets one of them. */
@@ -2463,42 +2342,6 @@ h1[tabindex="-1"]:focus {
   flex-wrap: wrap;
   gap: var(--s-with);
   margin-top: var(--s-with);
-}
-
-/* The build this device moved to, or a newer one to load (web/src/app/newbuild.ts):
-   the excluded bar's weight, its presses the stale bar's Retry. */
-.updatedbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-with) var(--s-3);
-}
-
-.updatedbar[hidden] {
-  display: none;
-}
-
-.updatedwhat {
-  flex: 1 1 12rem;
-}
-
-.updatedreload,
-.updateddismiss {
-  flex: 0 0 auto;
-  min-height: var(--tap);
-  border: 2px solid var(--act);
-  border-radius: var(--r-round);
-  background: transparent;
-  color: var(--act);
-  font: var(--t-note);
-  font-weight: 600;
-  padding: 0 var(--s-3);
-  cursor: pointer;
-}
-
-.updateddismiss {
-  border-color: var(--edge);
-  color: var(--ink);
 }
 
 /* The count of proposals nobody has tapped, in the colour of the Inbox tab's badge. */
@@ -4494,43 +4337,9 @@ h1[tabindex="-1"]:focus {
 }
 
 /* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`): ONE CONTROL PER ACT. Show
-   is the header's door, at every width: on a page about one thing under either chrome, on a
+   is the strip's right end, at every width: on a page about one thing under either chrome, on a
    page of many things under the wide one; hide is the secretary's own, in its header. Which
    is drawn is the say's (`dock::of`), never a rule here. ---- */
-/* At the header's end, just before the live mark, which stands at the end whether the door is drawn
-   or not: the door takes the header's free room where it is drawn, and the mark where it is not.
-   Drawn only where the secretary is not, one line tall as the brand is, so the header is as tall
-   with it as without it (`tiles.test.ts`). Its width
-   gives before the header overflows, at a large text size. Its tap area is the header's whole
-   height at its width, a box of its own that draws nothing: a finger's 44 px would reach past a
-   phone's header onto the page under it. */
-.secretarytoggle {
-  position: relative;
-  margin-left: auto;
-  flex: 0 1 var(--secretary-door);
-  min-width: 0;
-  white-space: nowrap;
-  padding: var(--s-near) var(--s-3);
-  margin-block: calc(-1 * var(--s-near));
-  border: 0;
-  box-shadow: inset 0 0 0 2px var(--edge);
-  border-radius: var(--r-round);
-  background: var(--ground);
-  color: var(--act);
-  font: var(--t-note);
-  line-height: 1;
-}
-
-.secretarytoggle:not([hidden]) + .live {
-  margin-left: 0;
-}
-
-.secretarytoggle::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--s-near) - var(--s-2h) - env(safe-area-inset-top)) 0 calc(var(--s-near) - var(--s-with)) 0;
-}
-
 /* The frame header: "About <title> · " (or, on the empty-slice
    fallback, "Nothing about <title> yet · ") beside a link to the whole
    conversation — only beside a page; the conversation's own page never draws it,
@@ -4546,15 +4355,15 @@ h1[tabindex="-1"]:focus {
   text-decoration: none;
 }
 
-/* Beside other tiles it scrolls its own tile, whose top no header covers. */
+/* Pinned to the top of its own tile alone, so its Hide stays in reach. A talk that is the whole page has the strip
+   over it, and `--head` is measured off this row too: pinned at `--head`, it would push itself down the page. */
 .prosopon-tiled .panelheader {
+  position: sticky;
   top: 0;
+  z-index: 2;
 }
 
 .panelheader {
-  position: sticky;
-  top: var(--sticky-top);
-  z-index: 2;
   display: flex;
   align-items: flex-start;
   gap: var(--s-with);
@@ -4567,6 +4376,11 @@ h1[tabindex="-1"]:focus {
   margin-bottom: 0;
 }
 
+/* A talk alone on the screen is left by the strip's way back. */
+#view:not(.prosopon-tiled) .hidesecretary {
+  display: none;
+}
+
 .hidesecretary {
   flex: none;
   min-height: var(--tap);
@@ -4576,62 +4390,6 @@ h1[tabindex="-1"]:focus {
   background: var(--ground);
   color: var(--act);
   font: var(--t-note);
-}
-
-/* What newly waits on the owner (`needsyou.ts`), in the flow under the header, so it covers no button. */
-.needsyouhost {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-with);
-  max-width: 74rem;
-  margin: 0 auto;
-}
-
-.needsyouhost:empty {
-  display: none;
-}
-
-.needsyou {
-  padding: var(--s-3) var(--s-3);
-  border: 1px solid var(--act);
-  border-radius: var(--r-control);
-  background: var(--raised);
-}
-
-.needsyouhead {
-  font-weight: 600;
-  color: var(--act);
-}
-
-.needsyoutext {
-  margin: var(--s-near) 0 var(--s-with);
-}
-
-.needsyourow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.needsyouopen {
-  min-height: var(--tap);
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--s-apart);
-  border-radius: var(--r-round);
-  background: var(--main);
-  color: var(--on-main);
-  font-weight: 600;
-}
-
-.needsyouclose {
-  min-width: var(--tap);
-  min-height: var(--tap);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: var(--t-item);
-  cursor: pointer;
 }
 
 /* The Inbox row a push or a popup opened. */
@@ -5437,16 +5195,13 @@ h1[tabindex="-1"]:focus {
 /* Where a held batch is and who wrote it, inside its diff. */
 
 /* THE ONE GRID'S WIDTHS (above, "ONE GRID FOR EVERY PAGE"), last in the file so
-   no base rule set after them wins: everything under the header starts at the
-   brand's edge and ends at the open panel or the window. A page alone stands in
+   no base rule set after them wins: everything under the strip starts at the
+   gutter and ends at the open panel or the window. A page alone stands in
    its reading column at the middle of that room (`.column`). */
 @media (min-width: 62rem) {
-  header,
   main,
   footer,
-  .stalebar,
-  .excludedbar,
-  .needsyouhost {
+  .stalebar {
     max-width: none;
     margin-left: 0;
     margin-right: 0;

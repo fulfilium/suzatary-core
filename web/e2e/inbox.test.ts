@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -353,7 +353,7 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
     await app.page.click(`${row} .act-confirm.confirming`);
     // The tap took: the card leaves at once, and the mark says the box has not taken it once it is late.
     await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 5000 });
-    await app.page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+    await app.page.waitFor(newsSays("not sent"), { timeout: 15000 });
   } finally {
     await app.page.resumeRequests();
   }
@@ -513,6 +513,12 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
   await app.page.evaluate(`scrollTo(0, 0)`);
+  // The window's change makes the page read its edges again, and that moves no row of it.
+  for (const size of [[360, 780], PHONE] as const) await app.resize(size);
+  await app.page.waitFor(
+    `document.querySelector(".panelheader").getBoundingClientRect().bottom <= document.querySelector(".panelcard").getBoundingClientRect().top`,
+    { timeout: 3000 },
+  );
   await statePicture(app.page, "cardtalk", "none");
 
   const release = await app.page.holdRequests(["/objects"]);

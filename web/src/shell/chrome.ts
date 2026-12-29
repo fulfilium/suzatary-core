@@ -1,22 +1,13 @@
-import type { Door, LiveLine, NavView, StaleBanner } from "../wire/generated/pages"
+import type { NavView, StaleBanner } from "../wire/generated/pages"
 import data from "../algebra/data"
-import type { Left } from "../wire/generated/core"
-import type shell from "../app/shell"
 
 export namespace chrome {
-  // The header's rules are the views module's (`app/pages/src/header.rs`, `stale.rs`); the rest is what the tab holds.
-  // `beside` is none where the drawing on screen draws the secretary.
+  // What the shell itself paints round the pages: the sections' bar and the line that dates a stale list, each a rule of
+  // the views module (`app/pages/src/shell.rs`, `stale.rs`).
   export type Chrome = {
     nav: NavView
-    beside: Door
-    live: LiveLine
     stale: StaleBanner
-    excluded: Left
-    signing: Signing
-    build: shell.Line
   }
-  // What the page says of this browser's key: nothing, or why it only reads.
-  type Signing = { said: string | null }
   type Paint = { [K in keyof Chrome]: (now: Chrome[K], was: Chrome[K] | null) => void }
 
   // A part is painted only when its value moved, so a tip heard never rebuilds the nav under a finger.
@@ -28,12 +19,7 @@ export namespace chrome {
     }
     return now => {
       part("nav", now)
-      part("beside", now)
-      part("live", now)
       part("stale", now)
-      part("excluded", now)
-      part("signing", now)
-      part("build", now)
       was = now
     }
   }

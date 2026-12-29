@@ -109,7 +109,7 @@ app.scene("at 62rem all eight words sit across the top, and on a phone More hold
   await app.open(BASE);
   assert.deepEqual(await barLabels(), [...places, "More"]);
   const bar = await app.page.evaluate<{ top: number; position: string }>(
-    `(() => { const bar = document.querySelector("header .tabbar"); return { top: bar.getBoundingClientRect().top, position: getComputedStyle(bar).position }; })()`,
+    `(() => { const bar = document.querySelector("#strip .tabbar"); return { top: bar.getBoundingClientRect().top, position: getComputedStyle(bar).position }; })()`,
   );
   assert.ok(bar.top < 80, `the bar is at the top of a wide screen, not its foot (top ${bar.top})`);
   assert.notEqual(bar.position, "fixed");

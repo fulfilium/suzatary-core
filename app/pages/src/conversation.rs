@@ -441,7 +441,7 @@ fn subject<'a>(m: &Model, p: &'a ConversationPayload) -> Option<&'a ProposalRow>
 }
 
 /// The conversation that holds the talk about a thing: a card's is the one it was made in.
-fn talked_in(about: Option<&Reference>) -> String {
+pub(crate) fn talked_in(about: Option<&Reference>) -> String {
     if let Some(Reference::Proposal(card)) = about {
         card.conversation.to_string()
     } else {
@@ -796,7 +796,6 @@ impl Program for Conversation {
                     title: title(m),
                     masthead: Masthead::Page,
                     width: crate::chrome::Width::Column,
-                    back: None,
                     legend: None,
                     now: vec![told(
                         "memorylink",

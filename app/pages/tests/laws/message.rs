@@ -7,7 +7,6 @@ fn message_msg() -> impl Strategy<Value = message::Msg> {
         held::<Hold, message::Ask, prosopon::Never>(Hold::Page, page()).prop_map(host),
         held::<Hold, message::Ask, prosopon::Never>(Hold::Fold, list_fold()).prop_map(host),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
-        Just(Msg::Back),
         Just(Msg::Retry),
         (
             prop::sample::select(vec!["a", "b", "z"]),

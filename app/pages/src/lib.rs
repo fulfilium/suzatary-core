@@ -13,21 +13,22 @@ pub mod briefings;
 pub mod calendar;
 pub mod card;
 pub mod chats;
-pub mod chrome;
+mod chrome;
 pub mod composer;
 pub mod conversation;
 pub mod conversations;
 pub mod desk;
 mod destination;
-pub mod digest;
+mod digest;
 mod dock;
 mod editing;
+mod elsewhere;
 mod erasure;
+mod facts;
 pub mod form;
 mod forms;
 pub mod frame;
 mod groups;
-mod header;
 pub mod held;
 pub mod inbox;
 mod keys;
@@ -38,18 +39,17 @@ mod listname;
 mod login;
 pub mod look;
 pub mod mail;
-pub mod mailrow;
+mod mailrow;
 mod measure;
 pub mod memory;
 pub mod message;
 mod named;
 mod nav;
 mod needs;
-pub mod needsyou;
 pub mod onscreen;
 mod outbox;
 mod pairlink;
-pub mod palette;
+mod palette;
 pub mod part;
 pub mod pending;
 mod phone_push;
@@ -58,9 +58,9 @@ pub mod places;
 pub mod question;
 mod rank;
 pub mod reading;
-pub mod refused;
+mod refused;
 pub mod releases;
-pub mod restore;
+mod restore;
 pub mod route;
 pub mod runtime;
 mod samples;
@@ -70,8 +70,9 @@ pub mod settings;
 pub mod shared;
 pub mod sheet;
 pub mod shell;
-pub mod slices;
+mod slices;
 mod span;
+pub mod strip;
 pub mod thread;
 pub mod todo;
 pub mod todoparts;
@@ -128,7 +129,7 @@ hosted!(
     inbox::Inbox = "inbox.json",
     secretary::Secretary = "secretary.json",
     conversations::Conversations,
-    needsyou::NeedsYou = "needsyou.json",
+    strip::Strip = "strip.json",
     todo::Todo,
     typstlist::Typst,
     message::Message,
@@ -198,7 +199,7 @@ viewtree::export_element!(ConversationPage = shared::Sharing<conversation::Conve
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);
+viewtree::export_element!(StripPage = strip::Strip);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(UnknownPage = unknown::Unknown);
 #[cfg(target_arch = "wasm32")]
@@ -221,6 +222,7 @@ viewtree::export_machine!(Stacking = layers::Sheets);
 
 /// The boundary's types that only this crate names.
 pub fn boundary(visit: &mut impl ts_rs::TypeVisitor) {
+    visit.visit::<strip::Route>();
     visit.visit::<runtime::LocalAnswers>();
     visit.visit::<onscreen::Fold>();
     visit.visit::<onscreen::Event>();

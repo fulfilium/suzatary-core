@@ -1,5 +1,5 @@
-// The header's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
-// stale banner and the live line's words, over generated inputs, through the module the
+// The strip's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
+// stale banner's words and the bar, over generated inputs, through the module the
 // browser loads.
 
 import { test } from "node:test"
@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, StripKind, StripThing, Tab, UnsentOutbox } from "../src/wire/generated/pages"
 import { required } from "./built"
 import { authoredAs, entry, forAll, type Rng } from "./gen"
 import { minute } from "./zones"
@@ -45,15 +45,6 @@ const wasBanner = (l: StreamLink, f: OnscreenFold, zone: time.Zone): StaleBanner
   const why = wasWhy(wasLive(l), f)
   return why === null ? HIDDEN : { type: "Shown", text: wasSaid(why, zone) }
 }
-const wasLine = (l: StreamLink): { className: string; meaning: string } =>
-  l.type === "Quiet"
-    ? { className: "live", meaning: "connecting…" }
-    : l.type === "Connected"
-      ? { className: "live on", meaning: "live — connected to the chain" }
-      : l.type === "Named"
-        ? { className: "live on", meaning: `live — heads ${l.heads.length === 0 ? "nothing" : [...l.heads.slice(0, 3).map(n => `${[...n].slice(0, 12).join("")}…`), ...(l.heads.length > 3 ? [`${l.heads.length - 3} more`] : [])].join(", ")}` }
-        : { className: "live off", meaning: "no live updates" }
-
 const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; here: boolean }[]): NavView => {
   const link = (t: Tab) => ({ label: t.label, href: t.href, active: t.active, count: t.route.type === "inbox" ? waiting : 0 })
   return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.active), open, picks: picks.map(p => ({ ...p, label: p.name === "life" ? "My todos" : p.name })), places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
@@ -98,7 +89,7 @@ const EMPTY: UnsentOutbox = { since: {} }
 
 // The count the law runs at: the committed one is what the suite can afford; 20,000 was run once before this change
 // was ready, since a script of steps can pass thousands of cases and fail on an order it rarely draws.
-const CASES = Number(process.env["SUZATARY_HEADER_CASES"] ?? 300)
+const CASES = Number(process.env["SUZATARY_STRIP_CASES"] ?? 300)
 
 test("law: the stale banner, in every zone, says what the TypeScript that decided it said", () => {
   forAll(CASES, r => {
@@ -111,7 +102,7 @@ test("law: the stale banner, in every zone, says what the TypeScript that decide
   })
 })
 
-test("law: the outbox marks a write on its way once it is late and any other at once, counting exactly what it marks", () => {
+test("law: the outbox says a write on its way once it is late and any other at once, one thing for each", () => {
   forAll(CASES, r => {
     let state = EMPTY
     const first = new Map<string, number>()
@@ -123,14 +114,11 @@ test("law: the outbox marks a write on its way once it is late and any other at 
       const out = askOutbox(state, held, at)
       const marked = held.filter(h => !(h.store.type === "Chain" && h.standing.type === "Refused"))
       const shown = marked.filter(h => !going(h) || at - (first.get(h.name) ?? at) >= LATE_MS)
-      assert.equal(out.mark.type === "Clear", shown.length === 0, `mark at ${at}`)
-      if (out.mark.type === "Held") {
-        const refused = shown.filter(h => h.standing.type === "Refused").length
-        const unwritten = shown.filter(h => h.standing.type === "Unwritable").length
-        const said = [[shown.length - refused - unwritten, "not sent yet"], [unwritten, "could not be written"], [refused, "refused"]].filter(([n]) => n !== 0).map(([n, w]) => `${n} ${w}`).join(", ")
-        assert.equal(out.mark.said, said)
-        assert.equal(out.mark.entries.length, shown.length)
-      }
+      const kind = (h: Held): StripKind => h.standing.type === "Refused" ? "Refused" : h.standing.type === "Unwritable" ? "Unsaved" : "NotSent"
+      assert.deepEqual(out.things.map(t => [t.key, t.kind]), shown.map(h => [h.name, kind(h)]), `things at ${at}`)
+      const letGo = (t: StripThing) => t.ways.flatMap(w => (w.type === "LetGo" ? [w.held] : []))
+      const device = (h: Held) => h.standing.type !== "Sending" && h.standing.type !== "AwaitingTrust"
+      assert.deepEqual(out.things.flatMap(letGo), shown.filter(device).map(h => h.name), `let go at ${at}`)
       assert.deepEqual(out.late, shown.filter(going).map(h => h.name))
       state = out.outbox
     }
@@ -140,27 +128,27 @@ test("law: the outbox marks a write on its way once it is late and any other at 
 test("a write on its way is marked only once it is late, and one the box takes before then says nothing", () => {
   const sending: Held[] = [{ store: { type: "Lines" }, name: "a", standing: { type: "Sending" } }]
   const early = askOutbox(EMPTY, sending, 0)
-  assert.deepEqual(early.mark, { type: "Clear" })
+  assert.deepEqual(early.things, [])
   assert.deepEqual(early.next, { type: "At", ms: LATE_MS, exact: true })
-  assert.deepEqual(askOutbox(early.outbox, [], 1000).mark, { type: "Clear" }, "taken in time")
+  assert.deepEqual(askOutbox(early.outbox, [], 1000).things, [], "taken in time")
   const late = askOutbox(early.outbox, sending, LATE_MS)
   assert.deepEqual(late.next, { type: "Never" }, "nothing left to wait for once marked")
-  assert.equal(late.mark.type === "Held" ? late.mark.said : "", "1 not sent yet")
+  assert.deepEqual(late.things.map(t => t.kind), ["NotSent"])
 })
 
-test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to the left-out panel", () => {
+test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to its copy's own row", () => {
   const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
-  assert.deepEqual(out.mark, { type: "Held", said: "1 refused", entries: [{ words: "Your answer to a card: the box refused it: no.", href: "#/inbox", typed: [], let_go: null }] })
+  assert.deepEqual(out.things, [{ kind: "Refused", key: "a", words: "Your answer to a card: the box refused it: no.", about: "Your answer to a card", typed: [], ways: [{ type: "Open", href: "#/inbox" }, { type: "LetGo", held: "a" }] }])
   const act: Held[] = [{ store: { type: "Chain", chain: "life", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
-  assert.deepEqual(askOutbox(EMPTY, act, 0).mark, { type: "Clear" })
+  assert.deepEqual(askOutbox(EMPTY, act, 0).things, [])
 })
 
 test("a change that waits for its list's first copy says so, and only once it has waited", () => {
   const held: Held[] = [{ store: { type: "Chain", chain: "life", todo: "packbags" }, name: "a", standing: { type: "AwaitingCopy" } }]
-  assert.deepEqual(askOutbox(EMPTY, held, 0).mark, { type: "Clear" })
-  const late = askOutbox({ since: { a: 0 } }, held, 1e9).mark
-  assert.equal(late.type === "Held" ? late.entries[0]!.words : "", "A change to “packbags”: waits for the first copy from the box.")
+  assert.deepEqual(askOutbox(EMPTY, held, 0).things, [])
+  const late = askOutbox({ since: { a: 0 } }, held, 1e9).things
+  assert.equal(late[0]?.words, "A change to “packbags”: waits for the first copy from the box.")
 })
 
 test("a change is named by its todo's title where the tab shows that todo, and by the id for a todo of another chain", () => {
@@ -168,8 +156,8 @@ test("a change is named by its todo's title where the tab shows that todo, and b
     const row = entry(r)
     const titled = { ...row, authored: authoredAs({ kind: "decision" }, "Pack the bags") }
     const wordsIn = (chain: string): string => {
-      const mark = askOutbox(EMPTY, [{ store: { type: "Chain", chain, todo: row.todo }, name: "a", standing: { type: "AwaitingTrust" } }], 0, [titled]).mark
-      return mark.type === "Held" ? mark.entries[0]!.words.split(":")[0]! : ""
+      const things = askOutbox(EMPTY, [{ store: { type: "Chain", chain, todo: row.todo }, name: "a", standing: { type: "AwaitingTrust" } }], 0, [titled]).things
+      return things[0]!.words.split(":")[0]!
     }
     assert.equal(wordsIn("life"), "A change to “Pack the bags”")
     assert.equal(wordsIn("upkeep"), `A change to “${row.todo}”`)
@@ -178,19 +166,14 @@ test("a change is named by its todo's title where the tab shows that todo, and b
 
 test("a change its list does not take is marked at once with why, the words typed for it and a way to let it go", () => {
   const held: Held[] = [{ store: { type: "NewTodo", body: "Pack" }, name: "a", standing: { type: "Unwritable", why: "too long", typed: ["Pack", "The blue one"] } }]
-  assert.deepEqual(askOutbox(EMPTY, held, 0).mark, {
-    type: "Held",
-    said: "1 could not be written",
-    entries: [{ words: "A new todo “Pack”: this device could not write it: too long.", href: "#/", typed: ["Pack", "The blue one"], let_go: "a" }],
-  })
-})
-
-test("law: the live line says what it said, and the heads it names are the sentence's", () => {
-  forAll(CASES, r => {
-    const l = link(r)
-    const header = ask<{ live: unknown }>({ type: "Header", bar: { shown: [], more: [] }, standing: { waiting: 0, picks: [], open: false, theme: "auto" }, link: l })
-    assert.deepEqual(header.live, wasLine(l))
-  })
+  assert.deepEqual(askOutbox(EMPTY, held, 0).things, [{
+    kind: "Unsaved",
+    key: "a",
+    words: "A new todo “Pack”: this device could not write it: too long.",
+    about: "A new todo “Pack”",
+    typed: ["Pack", "The blue one"],
+    ways: [{ type: "Open", href: "#/" }, { type: "LetGo", held: "a" }],
+  }])
 })
 
 test("law: the bar and the More sheet are drawn from the desk's tabs as they were", () => {
@@ -202,8 +185,8 @@ test("law: the bar and the More sheet are drawn from the desk's tabs as they wer
     const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }
     const [waiting, open] = [r.int(5), r.bool()]
     const picks = r.array(r.int(3), () => ({ name: r.pick(["life", "suzatary"]), here: r.bool() }))
-    const header = ask<{ nav: NavView }>({ type: "Header", bar, standing: { waiting, picks, open, theme: "auto" }, link: { type: "Quiet" } })
-    assert.deepEqual(header.nav, wasNav(bar, waiting, open, picks))
+    const nav = ask<NavView>({ type: "Nav", bar, standing: { waiting, picks, open, theme: "auto" } })
+    assert.deepEqual(nav, wasNav(bar, waiting, open, picks))
   })
 })
 

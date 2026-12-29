@@ -1020,7 +1020,6 @@ impl Model {
             width: Width::Column,
             title: String::new(),
             masthead: Masthead::Page,
-            back: None,
             legend: None,
             now: Vec::new(),
             shape: Shape::Lines,

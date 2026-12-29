@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
+use std::iter;
 
 use serde::{Deserialize, Serialize};
 use suzatary_todo::wire::todo::Entry as Row;
 use ts_rs::TS;
 
+use crate::elsewhere::{Kind, Thing, Way};
 use crate::held::{Held, Standing, Store};
 use crate::onscreen::Wake;
 use crate::places::Place;
@@ -24,33 +26,12 @@ pub(crate) struct Outbox {
     since: BTreeMap<String, i64>,
 }
 
-/// One held write, in words, with where to open it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[ts(rename = "OutboxEntry")]
-pub(crate) struct Entry {
-    words: String,
-    href: String,
-    /// What the person typed, where the mark is the one place left that shows it.
-    typed: Vec<String>,
-    /// The decision the person may let go of, where this is one the device keeps and has not sent.
-    let_go: Option<String>,
-}
-
-/// The one standing mark of the shell: none while nothing is held.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "OutboxMark")]
-pub(crate) enum Mark {
-    Clear,
-    Held { said: String, entries: Vec<Entry> },
-}
-
-/// The new state, what the mark says, and when to step again.
+/// The new state, what the strip says of the held writes, and when to step again.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(rename = "OutboxStepped")]
 pub(crate) struct Stepped {
     outbox: Outbox,
-    mark: Mark,
+    things: Vec<Thing>,
     next: Wake,
     /// The writes on their way for `LATE_MS` or more, by name: a question's turn reads the same set.
     late: Vec<String>,
@@ -115,7 +96,7 @@ fn noun(store: &Store, titles: Titles<'_>) -> String {
 }
 
 impl Held {
-    /// A refused act of a todo chain is said, with its way out, by the left-out panel: the mark
+    /// A refused act of a todo chain is said, with its way out, by the copy's own row: this one
     /// does not say it twice.
     fn marked(&self) -> bool {
         !matches!(
@@ -124,39 +105,44 @@ impl Held {
         )
     }
 
-    fn entry(&self, titles: Titles<'_>) -> Entry {
-        let (state, place) = match &self.standing {
-            Standing::Sending | Standing::Kept {} => {
-                ("waiting for the box.".to_owned(), self.place())
-            }
+    fn thing(&self, titles: Titles<'_>) -> Thing {
+        let here = |kind, state: &str| (kind, state.to_owned(), self.place());
+        let (kind, state, place) = match &self.standing {
+            Standing::Sending | Standing::Kept {} => here(Kind::NotSent, "waiting for the box."),
             Standing::AwaitingTrust => (
+                Kind::NotSent,
                 "waits until this device is trusted, in Settings.".to_owned(),
                 Place::Settings(Section::Device),
             ),
-            Standing::Refused { why } => (
-                format!("the box refused it: {}.", why.trim_end_matches('.')),
-                self.place(),
+            Standing::Refused { why } => here(
+                Kind::Refused,
+                &format!("the box refused it: {}.", why.trim_end_matches('.')),
             ),
-            Standing::AwaitingCopy {} => (
-                "waits for the first copy from the box.".to_owned(),
-                self.place(),
-            ),
-            Standing::Unwritable { why, .. } => (
-                format!(
+            Standing::AwaitingCopy {} => {
+                here(Kind::NotSent, "waits for the first copy from the box.")
+            }
+            Standing::Unwritable { why, .. } => here(
+                Kind::Unsaved,
+                &format!(
                     "this device could not write it: {}.",
                     why.trim_end_matches('.')
                 ),
-                self.place(),
             ),
-            Standing::Unmade {} => (
-                "this phone could not write it. It is kept here and goes by itself when it can."
-                    .to_owned(),
-                self.place(),
+            Standing::Unmade {} => here(
+                Kind::NotSent,
+                "this phone could not write it. It is kept here and goes by itself when it can.",
             ),
         };
-        Entry {
-            words: format!("{}: {state}", noun(&self.store, titles)),
-            href: place.href(),
+        let open = Way::Open { href: place.href() };
+        let let_go = self.lets_go().then(|| Way::LetGo {
+            held: self.name.clone(),
+        });
+        let noun = noun(&self.store, titles);
+        Thing {
+            kind,
+            key: self.name.clone(),
+            words: format!("{noun}: {state}"),
+            about: Some(noun),
             typed: match &self.standing {
                 Standing::Unwritable { typed, .. } => typed.clone(),
                 Standing::Sending
@@ -166,19 +152,21 @@ impl Held {
                 | Standing::AwaitingCopy {}
                 | Standing::Unmade {} => Vec::new(),
             },
-            let_go: self.lets_go().then(|| self.name.clone()),
+            ways: iter::once(open).chain(let_go).collect(),
         }
     }
 
-    /// The device alone holds it, so the person may let it go.
+    /// The device alone holds it, so the person may let it go. A refused change to a todo goes with its copy, and a
+    /// refused tap stands on its card until the person taps there again.
     fn lets_go(&self) -> bool {
-        matches!(
-            self.standing,
+        match &self.standing {
             Standing::Kept {}
-                | Standing::AwaitingCopy {}
-                | Standing::Unmade {}
-                | Standing::Unwritable { .. }
-        )
+            | Standing::AwaitingCopy {}
+            | Standing::Unmade {}
+            | Standing::Unwritable { .. } => true,
+            Standing::Refused { .. } => self.marked() && self.store != Store::Inbox,
+            Standing::Sending | Standing::AwaitingTrust => false,
+        }
     }
 
     /// On its way to the box, and so marked only once it is late.
@@ -199,33 +187,6 @@ impl Held {
             Store::Lines | Store::Topics | Store::TopicAliases => Place::Conversations,
         }
     }
-}
-
-/// How many of `shown` go by themselves, how many the device could not write, and how many the box
-/// refused.
-fn said(shown: &[&Held]) -> String {
-    let (mut going, mut unwritten, mut refused) = (0, 0, 0);
-    for held in shown {
-        *match held.standing {
-            Standing::Sending
-            | Standing::AwaitingTrust
-            | Standing::Kept {}
-            | Standing::AwaitingCopy {}
-            | Standing::Unmade {} => &mut going,
-            Standing::Unwritable { .. } => &mut unwritten,
-            Standing::Refused { .. } => &mut refused,
-        } += 1;
-    }
-    [
-        (going, "not sent yet"),
-        (unwritten, "could not be written"),
-        (refused, "refused"),
-    ]
-    .into_iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(n, what)| format!("{n} {what}"))
-    .collect::<Vec<_>>()
-    .join(", ")
 }
 
 impl Outbox {
@@ -258,17 +219,9 @@ impl Outbox {
             .map(|at| at + LATE_MS)
             .min()
             .map_or(Wake::Never, |ms| Wake::At { ms, exact: true });
-        let mark = if shown.is_empty() {
-            Mark::Clear
-        } else {
-            Mark::Held {
-                said: said(&shown),
-                entries: shown.iter().map(|h| h.entry(titles)).collect(),
-            }
-        };
         Stepped {
             outbox: Outbox { since },
-            mark,
+            things: shown.iter().map(|h| h.thing(titles)).collect(),
             next,
             late,
         }

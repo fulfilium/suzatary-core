@@ -199,6 +199,8 @@ pub enum AppEffect<A> {
     Press { key: Keyed },
     /// Put the box where its page was kept.
     Restore { lands: Lands },
+    /// An act of the strip that the shell does.
+    Strip { press: crate::strip::Press },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
@@ -244,6 +246,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             },
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
+            AppEffect::Strip { press } => AppEffect::Strip { press },
         }
     }
 }
@@ -449,6 +452,8 @@ pub enum Local {
     },
     /// Newest first (`ConversationsPayload`).
     Conversations,
+    /// The conversations whose answer is being written (`Vec<String>`).
+    Answering,
     Search {
         q: String,
     },
@@ -507,12 +512,14 @@ pub enum Local {
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
+    /// What the shell tells of this device and its line to the box (`Facts`).
+    Shell,
 }
 
 /// What the box can say the words of, by the parts of the reference that name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub enum Nameable {
+pub(crate) enum Nameable {
     Mail { hash: String },
     Thread { id: String },
     Card { conversation: String, index: usize },
@@ -527,6 +534,7 @@ pub(crate) struct LocalAnswers {
     proposals: suzatary_topics::wire::topics::InboxProposalsPayload,
     decisions: suzatary_api::wire::FoldPayload,
     conversations: suzatary_topics::wire::topics::ConversationsPayload,
+    answering: Vec<String>,
     search: suzatary_topics::wire::topics::SearchPayload,
     stream: crate::answer::Dressed<crate::secretary::Streamed>,
     window: crate::conversation::Windowed,
@@ -550,7 +558,8 @@ pub(crate) struct LocalAnswers {
     inset: f64,
     chrome: crate::dock::Chrome,
     rested: crate::restore::Resting,
-    route: crate::needsyou::Route,
+    route: crate::strip::Route,
+    shell: Option<crate::facts::Facts>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

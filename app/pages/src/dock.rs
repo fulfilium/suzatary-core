@@ -11,7 +11,7 @@ use crate::destination;
 use crate::places::page_of;
 use crate::route::Route;
 
-/// A person's press of the header's door or of the secretary's Hide, by the page it was made on.
+/// A person's press of the strip's door or of the secretary's Hide, by the page it was made on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename = "DockPress")]
@@ -23,7 +23,7 @@ pub enum Press {
 /// The presses of this tab, by the page's reference or its destination's name.
 pub(crate) type Presses = BTreeMap<String, Press>;
 
-/// The window's chrome: a phone's header has no door for a page of many things, whose own door is
+/// The window's chrome: a phone's strip has no door for a page of many things, whose own door is
 /// the bar's Secretary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, FromJson, TS)]
 pub(crate) enum Chrome {
@@ -88,12 +88,12 @@ impl Say {
     }
 }
 
-/// The one door that shows the secretary, the header's, and the presses its show makes.
+/// The one door that shows the secretary, the strip's, and the presses its show makes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Door {
     None,
-    Header {
+    Strip {
         #[ts(type = "Record<string, DockPress>")]
         shows: Presses,
     },
@@ -186,7 +186,7 @@ fn with(presses: &Presses, key: &str, press: Press) -> Presses {
     p
 }
 
-/// The secretary beside a page, the header's door that shows it, and the talk the rule asks
+/// The secretary beside a page, the strip's door that shows it, and the talk the rule asks
 /// about. It stands by itself only on a page about one thing when the default conversation holds
 /// talk about it; a press, show or hide, holds for that page alone, in this tab. The width is read
 /// only as the chrome the window has.
@@ -217,7 +217,7 @@ pub(crate) fn of(route: &Route, say: &Say) -> Said {
                     },
                     Some((_, Press::Closed)) | None => Dock::Absent,
                 },
-                door: Door::Header {
+                door: Door::Strip {
                     shows: with(&say.presses, key, Press::Open),
                 },
                 asks: None,
@@ -235,7 +235,7 @@ pub(crate) fn of(route: &Route, say: &Say) -> Said {
                 } else {
                     Dock::Absent
                 },
-                door: Door::Header {
+                door: Door::Strip {
                     shows: with(&say.presses, &key, Press::Open),
                 },
                 asks: press.is_none().then_some(key),
@@ -310,7 +310,7 @@ mod tests {
 
     fn shows(hash: &str, presses: &Presses) -> Option<Presses> {
         match of(hash, &say(Chrome::Wide, presses, None)).door {
-            Door::Header { shows } => Some(shows),
+            Door::Strip { shows } => Some(shows),
             Door::None => None,
         }
     }
@@ -325,7 +325,7 @@ mod tests {
                 of("#/todo/file-permit", &talking),
                 Said {
                     dock: held(permit),
-                    door: Door::Header {
+                    door: Door::Strip {
                         shows: Presses::from([(permit.to_owned(), Press::Open)])
                     },
                     asks: Some(permit.to_owned()),
@@ -361,7 +361,7 @@ mod tests {
         }
         for hash in MANY {
             let s = of(hash, &say(Chrome::Wide, &none, None));
-            assert!(matches!(s.door, Door::Header { .. }), "{hash}");
+            assert!(matches!(s.door, Door::Strip { .. }), "{hash}");
             assert_eq!(s.dock, Dock::Absent, "{hash}");
         }
     }

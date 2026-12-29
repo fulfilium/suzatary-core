@@ -20,6 +20,7 @@ import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
+  answeringOf,
   barOf,
   chosenOf,
   drawnIn,
@@ -47,6 +48,7 @@ import {
 import chainsync from "./chainsync"
 import inboxthread from "./inboxthread"
 import inboxstore from "./inboxstore"
+import copies from "./copies"
 import literals from "./literals"
 import type decisions from "./decisions"
 import excluded from "./excluded"
@@ -149,6 +151,8 @@ export namespace questions {
     // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
     // memoized transcript and one pass over its turns.
     Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
+    // The ids of the conversations whose answer is being written: no title is read for it.
+    Answering: { q: Record<never, never>; a: readonly string[] }
     // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
       q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
@@ -268,7 +272,7 @@ export namespace questions {
       const changed = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of held) {
         if (!changed.includes(c.name)) continue
-        told(`chain/${c.name}`, holdIn(set, c.name, c.store))
+        told(copies.kept(copies.chain(c.name)), holdIn(set, c.name, c.store))
         session.kept(c.name, c.store.version())
       }
     }
@@ -470,6 +474,11 @@ export namespace questions {
             .then(turn)
             .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
+        case "Answering":
+          return sync.engine.sync.restored
+            .get()
+            .then(turn)
+            .then(() => answeringOf(held))
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
           return inboxThread.held
@@ -546,7 +555,7 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "LetGoRow":
-          return stores.decisions.letGoRow(q.id).then(() => null)
+          return stores.letGoRow(q.id).then(() => null)
         case "Vouch":
           return stores.vouch(q.writes_as, q.key)
         case "SealValue":

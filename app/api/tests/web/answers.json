@@ -2382,6 +2382,7 @@
       "value": {
         "conversations": [
           {
+            "answer": "settled",
             "id": "every-stage",
             "kind": "topic",
             "last_at": "2026-09-02T12:00:00",
@@ -2396,6 +2397,7 @@
             }
           },
           {
+            "answer": "settled",
             "id": "every-line",
             "kind": "topic",
             "last_at": "2026-09-02T12:03:40",
@@ -2410,6 +2412,7 @@
             }
           },
           {
+            "answer": "settled",
             "id": "about-the-deed",
             "kind": "topic",
             "last_at": "2026-09-02T12:01:35",

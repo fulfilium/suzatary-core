@@ -74,6 +74,24 @@ fn keyless(memory: &Memory) -> Transcript {
         .expect("the conversation")
 }
 
+/// The store's lines as a device hears them: each without its words.
+fn sent_nodes(memory: &Memory) -> Vec<suzatary_lines::secretary::outlines::Parsed> {
+    memory
+        .lines
+        .objects()
+        .expect("objects")
+        .iter()
+        .map(|(name, object)| {
+            let sent = serde_json::to_string(&suzatary_api::routes::skeleton_node(name, object))
+                .expect("prints");
+            suzatary_lines::secretary::outlines::Parsed::of(
+                serde_json::from_str(&sent).expect("reads back"),
+            )
+            .expect("a node")
+        })
+        .collect()
+}
+
 fn by() -> Actor {
     Actor::new("assistant").expect("an actor")
 }
@@ -824,7 +842,7 @@ proptest! {
         stale in any::<bool>(),
     ) {
         use suzatary_lines::secretary::outline;
-        use suzatary_lines::secretary::outlines::{Outlines, Parsed};
+        use suzatary_lines::secretary::outlines::Outlines;
         use suzatary_store::store::Doc as _;
         use suzatary_store::store::Prodrome as _;
         let lines = conversation(&script);
@@ -881,16 +899,7 @@ proptest! {
         if let Some(entry) = &past {
             memory.lines.append(line_of(&id(), lines.len(), entry)).expect("appended");
         }
-        let mut nodes: Vec<Parsed> = memory
-            .lines
-            .objects()
-            .expect("objects")
-            .iter()
-            .map(|(name, object)| {
-                let sent = serde_json::to_string(&suzatary_api::routes::skeleton_node(name, object)).expect("prints");
-                Parsed::of(serde_json::from_str(&sent).expect("reads back")).expect("a node")
-            })
-            .collect();
+        let mut nodes = sent_nodes(&memory);
         let turn = order.index(nodes.len());
         nodes.rotate_left(turn);
         let mut held = Outlines::default();
@@ -927,6 +936,25 @@ proptest! {
         let queued: Vec<usize> = read.queued().into_iter().collect();
         prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).filter(|turn| !model.looks.contains(turn)).collect::<Vec<_>>());
         prop_assert_eq!(read.state(), model.state());
+    }
+
+    /// A row says that an answer is being written only where the transcript is thinking, and
+    /// wherever it is, unless an act was said: the outline cannot tell an act from a stop.
+    #[test]
+    fn a_row_writes_where_the_transcript_thinks(script in rounds()) {
+        use suzatary_conversations::secretary::store::AnswerState;
+        let (memory, model) = answered_by_rounds(&script);
+        let mut held = suzatary_lines::secretary::outlines::Outlines::default();
+        held.hold(sent_nodes(&memory), &[]);
+        let writing = held
+            .outlines()
+            .find(|(of, _)| **of == id())
+            .is_some_and(|(_, outline)| outline.as_ref().expect("an outline").answer() == AnswerState::Writing);
+        let thinking = model.open.is_some();
+        prop_assert!(thinking || !writing, "{:?}", script);
+        if !script.iter().any(|step| matches!(step, RoundStep::Act { .. } | RoundStep::Look)) {
+            prop_assert_eq!(writing, thinking, "{:?}", script);
+        }
     }
 
     /// With no claim written, every close settles everything beneath it, as before claims: the

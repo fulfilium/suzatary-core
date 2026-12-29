@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { WRITE_BASE, suite, untilReplica } from "./harness";
+import { NEWS, newsSays, openPanel, panelRow, rowAct, WRITE_BASE, suite, untilReplica } from "./harness";
 
 const app = await suite("excluded");
 
@@ -72,15 +72,14 @@ async function spoil(copies: readonly (readonly [string, string])[]): Promise<vo
 }
 
 const HELD = over(`
-  const line = document.getElementById("excluded");
-  return { kept: await got(db.transaction("things").objectStore("things").count()), hidden: line?.hidden ?? null, line: line?.textContent ?? null };`);
+  return { kept: await got(db.transaction("things").objectStore("things").count()), strip: document.querySelector("${NEWS}")?.textContent ?? null };`);
 
 app.scene("a print this device cannot read is left out, the page draws and says nothing, and Settings names it", async () => {
   await app.open(WRITE_BASE);
   await app.page.evaluate(`location.hash = "#/secretary"`);
   await app.page.waitFor(`document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`, { timeout: 15000 });
   await untilInbox();
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("excluded").hidden`), true, "nothing is left out yet");
+  assert.equal(await app.page.evaluate<boolean>(newsSays("left out")), false, "nothing is left out yet");
 
   // Written from a document of the same origin that runs no app: the page reads what is kept as it opens.
   await app.page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
@@ -98,19 +97,19 @@ app.scene("a print this device cannot read is left out, the page draws and says 
   const named = await app.page.evaluate<string>(`document.querySelector(".settingsleftout li").textContent`);
   assert.ok(named.startsWith(name), `Settings names it, got ${named}`);
   assert.match(named, /failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text/);
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("excluded").hidden`), true, "no page says it");
+  assert.equal(await app.page.evaluate<boolean>(newsSays("left out")), false, "no page says it");
 }, HELD);
 
-const row = (copy: string): string => `#excluded li[data-row="store/chain/${copy}"]`;
-
-// The reset asks first: the question stands in the row, and the second press is the act.
-const reset = async (copy: string): Promise<void> => {
-  await app.page.click(`${row(copy)} button`);
-  await app.page.waitFor(`document.querySelector('${row(copy)} .confirming') !== null`, { timeout: 4000 });
-  await app.page.click(`${row(copy)} .confirming`);
+// The reset asks first: the question stands in the row's place, and the second press is the act.
+const reset = async (row: string): Promise<void> => {
+  await rowAct(app.page, row, "Reset this copy from the box");
+  await app.page.waitFor(`${panelRow("Reset this copy from the box?")} != null`, { timeout: 4000 });
+  await rowAct(app.page, "Reset this copy from the box?", "Reset this copy");
 };
 
-app.scene("the line stays open while a reset moves it; a log that does not read is set aside and named", async () => {
+const SETTLED_ROWS = `[...document.querySelectorAll("#strip .elsewhere.settled")].filter((r) => r.textContent.includes("Nothing is left out here now.")).length`;
+
+app.scene("the panel stays open while a reset settles its row; a log that does not read is set aside and named", async () => {
   await app.open(WRITE_BASE);
   await untilInbox();
   await untilReplica(app.page, "life");
@@ -119,17 +118,16 @@ app.scene("the line stays open while a reset moves it; a log that does not read 
     ["replica", "chain/suzatary/snapshot"],
   ]);
   await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector('${row("life")}') !== null && document.querySelector('${row("suzatary")}') !== null`, { timeout: 15000 });
-  await app.page.waitFor(`[...document.querySelectorAll('${row("life")}')].some((li) => /set aside/.test(li.textContent))`, { timeout: 15000 });
+  await app.page.waitFor(newsSays("2 changes left out"), { timeout: 15000 });
   await untilInbox();
-  // The line opens as the reader left it in the scene before, so it is opened only where it stands shut.
-  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); })()`);
-  await app.page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
-  await reset("life");
-  await app.page.waitFor(`document.querySelector('${row("life")}') === null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#excluded details").open`), true, "drawn again, the line is as the reader left it");
-  await reset("suzatary");
-  await app.page.waitFor(`document.querySelector('${row("suzatary")}') === null`, { timeout: 15000 });
+  await openPanel(app.page);
+  const rows = await app.page.evaluate<string[]>(`[...document.querySelectorAll("#strip .elsewhere .elsewherewords")].map((r) => r.textContent)`);
+  const aside = rows.filter((said) => said.includes("set aside"));
+  assert.equal(aside.length, 2, `each todo store is named, and nothing else: ${JSON.stringify(rows)}`);
+  await reset(aside[0]!);
+  await app.page.waitFor(`${SETTLED_ROWS} === 1`, { timeout: 15000 });
+  await reset(aside[1]!);
+  await app.page.waitFor(`${SETTLED_ROWS} === 2 && !(${newsSays("left out")})`, { timeout: 15000 });
   await untilReplica(app.page, "life");
   await untilInbox();
 });

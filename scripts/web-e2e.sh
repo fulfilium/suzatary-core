@@ -461,6 +461,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"= An answer to erase\\n\\nThese words are *said once*, then erased.\"}"
   },
   {
+    "when": "give me an answer a closed tab keeps",
+    "reply": "{\"say\": \"= An answer a closed tab keeps\\n\\nThese words are *left behind*, then forgotten.\"}"
+  },
+  {
     "when": "give me a rendered answer",
     "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[A panel.]\"}"
   },

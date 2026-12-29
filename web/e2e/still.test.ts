@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { NEWS_QUIET, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -59,10 +59,13 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
 // A person lets go of what the box refused; a scene does it so the next opens on a store with nothing left over.
 async function letGoOfRefusals(): Promise<void> {
   await app.page.resumeRequests();
-  if (!(await app.page.evaluate<boolean>(`document.querySelector("#excluded .sincedismiss") !== null`))) return;
-  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
-  await app.page.click("#excluded .sincedismiss");
-  await app.page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+  while (await app.page.evaluate<boolean>(newsSays("refused"))) {
+    await openPanel(app.page);
+    const row = await app.page.evaluate<string>(`${panelRow("refused")}.textContent`);
+    await rowAct(app.page, row, "Let it go");
+    await app.page.waitFor(`${panelRow("refused")}?.textContent !== ${JSON.stringify(row)}`, { timeout: 15000 });
+  }
+  await shutPanel(app.page);
 }
 
 app.scene("a refused Done brings the row back in the box's words", async () => {
@@ -73,6 +76,35 @@ app.scene("a refused Done brings the row back in the box's words", async () => {
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(piledSays(todos.flat.id)), "", "a refused item leaves the pile");
   await letGoOfRefusals();
+});
+
+app.scene("a change refused while another page is read is said over that page, moves nothing on it, and is settled from there", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  await openInPlace(app.page, todos.flat.id);
+  await app.page.holdRequests(["/objects"]);
+  try {
+    await app.page.click(rowDone(todos.flat.id));
+    await app.page.untilHeld();
+    await app.page.click('#tabbar [data-field="more"]');
+    await app.page.click('#moresheet .morelink[href="#/settings"]');
+    await app.page.waitFor(`document.querySelector(".settingspage") !== null && document.querySelector("#moresheet") === null`);
+    await scrolled();
+    await stillAround(app.page, async () => {
+      await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
+      await app.page.waitFor(`document.querySelector("${SENTENCE}")?.textContent.includes("this device may not complete todos here.") === true`, { timeout: 15000 });
+    });
+    await app.page.resumeRequests();
+    await openPanel(app.page);
+    assert.equal(await app.page.evaluate<string>(`document.querySelector("${SENTENCE}").textContent.trim()`), "", "the sentence is read once the panel is open");
+    await rowAct(app.page, "may not complete todos here", "Let it go");
+    await app.page.waitFor(`document.querySelector("#strip .elsewhere.settled")?.textContent.includes("Not kept here any more.") === true`, { timeout: 15000 });
+    await shutPanel(app.page);
+    await app.page.waitFor(NEWS_QUIET);
+    assert.equal(await app.page.evaluate<string>(`document.querySelector("${SENTENCE}").textContent.trim()`), "", "nothing is said once the change is let go");
+  } finally {
+    await app.page.resumeRequests();
+  }
 });
 
 app.scene("a fast double tap on Done never reaches the row that moved under it", async () => {

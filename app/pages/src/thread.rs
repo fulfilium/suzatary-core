@@ -35,16 +35,6 @@ impl View for Thread {
         Question::Thread(&a.id).path()
     }
 
-    fn back(_: &At) -> Option<(&'static str, Place<'_>)> {
-        Some((
-            "Mail",
-            Place::Mail {
-                query: "",
-                account: "",
-            },
-        ))
-    }
-
     fn read(a: Answer) -> Result<ThreadPayload, String> {
         answered(a)
     }
