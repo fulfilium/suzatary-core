@@ -308,78 +308,43 @@ footer {
 }
 
 /* THE STRIP over every page (`app/pages/src/strip.rs`): the library's bar, and in its panel one row for each thing.
-   ⚠️ UNTIL THE LIBRARY'S BAR STANDS WITHOUT A PAGE: it draws an empty page under itself, which is not shown here, and
-   its boxes give way so the bar sticks to the window's top over the page the shell draws. */
+   The ends are as wide as their longest words, so the window's width alone places everything. A phone's tabs stand at
+   its foot, so their row takes no room here. */
 #strip {
+  --topline-way: 8.25rem;
+  --topline-act: 4.75rem;
+  --topline-news: minmax(0, 1fr);
+  --topline-tabs-room: 0px;
   min-height: var(--strip);
   margin-inline: calc(-1 * var(--gutter));
-  padding-top: env(safe-area-inset-top);
+  margin-bottom: var(--head-room, 0px); /* what stands first under the strip begins below a sentence that hangs from it */
   background: var(--ground);
   position: sticky;
   top: 0;
   z-index: 20;
 }
 
-#strip > .prosopon-topped {
-  min-height: 0;
-}
-
-/* ⚠️ UNTIL THE LIBRARY'S BAR TAKES ITS COLUMNS FROM ITS APP: "Conversations" is cut in the library's column on a
-   phone, and nine tabs do not fit in the one it has for them. The ends are as wide as their longest words, so the
-   window's width alone places everything. With text at twice its size the library's own two lines stand. */
-@media (min-width: 20rem) {
-  #strip .prosopon-topline-line {
-    --back: 8.25rem;
-    --door: 5rem;
-    grid-template-columns: var(--back) minmax(0, 1fr) var(--door);
-  }
-}
-
-/* A phone's tabs stand at its foot, so their row holds nothing. */
-#strip .prosopon-topline-tabs {
-  margin-block: 0;
-}
-
+/* The middle is a box at the right of the room the tabs leave, so a count on a tab does not move it, and the panel opens
+   under it, so it covers no more of the page than its words need. */
 @media (min-width: 62rem) {
-  #strip .prosopon-topline > * {
-    --prosopon-wide: 100%;
-  }
-
-  /* The middle is a box at the right of the room the tabs leave, so a count on a tab does not move it. */
-  #strip .prosopon-topline-line {
-    grid-template-columns: var(--back) max-content minmax(0, 1fr) var(--door);
-  }
-
-  #strip .prosopon-news {
-    justify-self: end;
-    width: min(100%, 15rem);
-  }
-
-  /* The panel opens under the middle, so it covers no more of the page than its words need. */
-  #strip .prosopon-sheet-layer[data-edge="head"] > .prosopon-sheet {
-    max-width: 30rem;
-    margin-inline-end: var(--gutter);
+  #strip {
+    --topline-wide: 100%;
+    --topline-tabs: minmax(max-content, 1fr);
+    --topline-news: minmax(0, 15rem);
+    --panel-wide: 30rem;
+    --panel-sides: auto var(--gutter);
   }
 }
 
 /* The way back keeps its glyph alone where the tabs would leave the middle no room. Its name is still read aloud. */
 @media (min-width: 62rem) and (width < 66.25rem) {
-  #strip .prosopon-topline-line {
-    --back: var(--tap);
+  #strip {
+    --topline-way: var(--tap);
   }
 
   #strip .prosopon-topline-way > .prosopon-button {
     text-overflow: clip;
   }
-}
-
-#strip > .prosopon-topped > .prosopon-shell {
-  display: none;
-}
-
-/* The page begins with the room of a sentence that hangs over it, as a page of the library's own bar does. */
-#view {
-  margin-top: var(--head-room, 0px);
 }
 
 /* The panel's things, most urgent first; a line between two, and none under the last. */

@@ -21,7 +21,7 @@ use crate::runtime::{self, AppEffect, Context, Listening, Local, Register};
 use crate::waiting::{CHAINS, Readings, Waiting, Watched, Where, open};
 use components::stack::Named;
 use components::topline::{News, Topline};
-use components::{Back, Bar, Fold, Go, Shell, button, row};
+use components::{Back, Bar, Fold, Go, button, row};
 use prosopon::{Never, Slot, read, watch};
 
 const QUIET: &str = "Up to date";
@@ -658,6 +658,7 @@ impl Program for Strip {
     }
 
     fn view(m: &Model) -> Node<Msg> {
+        let (matter, reach) = m.elsewhere.mark();
         let news = match m.elsewhere.words() {
             None => News::Quiet(
                 if m.facts.is_some() && m.heard.is_some() {
@@ -668,6 +669,8 @@ impl Program for Strip {
                 .to_owned(),
             ),
             Some(words) => News::Said {
+                matter,
+                reach,
                 longest: words.longest,
                 shorter: words.shorter,
                 aside: m
@@ -681,10 +684,9 @@ impl Program for Strip {
             Panel::Shut => Fold::Shut,
             Panel::Open { .. } => Fold::Open,
         };
-        let page = Shell::new("", bar(m.facts.as_ref()), view! { Div [] });
         Topline::new(Sheeted::Strip.id(), news, fold, Msg::Flip)
             .with_tabs(view! { Div "tabslot" [] })
-            .over("strip", page, || panel(m))
+            .alone(bar(m.facts.as_ref()), || panel(m))
     }
 }
 

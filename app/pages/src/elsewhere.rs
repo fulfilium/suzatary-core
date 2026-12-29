@@ -1,8 +1,9 @@
 //! What runs or failed outside the page in view, as one value, and what the strip reads from it: its
-//! words, its rows and its sentence.
+//! mark, its words, its rows and its sentence.
 
 use std::collections::BTreeSet;
 
+use components::topline::{Matter, Reach};
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -79,18 +80,20 @@ pub(crate) struct Words {
 }
 
 impl Kind {
+    /// What it asks of the person. `Offline` is no matter of its own: the mark draws it as the
+    /// reach of the box.
+    fn matter(self) -> Matter {
+        match self {
+            Kind::Refused | Kind::Unsaved | Kind::LeftOut | Kind::CannotSign => Matter::Failed,
+            Kind::Asks => Matter::NeedsYou,
+            Kind::NotSent | Kind::Answering | Kind::Connecting | Kind::Syncing => Matter::UnderWay,
+            Kind::Offline | Kind::NewVersion => Matter::Nothing,
+        }
+    }
+
     /// It did not happen, and it does not mend itself.
     pub(crate) fn failed(self) -> bool {
-        match self {
-            Kind::Refused | Kind::Unsaved | Kind::LeftOut | Kind::CannotSign => true,
-            Kind::Asks
-            | Kind::NotSent
-            | Kind::Offline
-            | Kind::Answering
-            | Kind::Connecting
-            | Kind::Syncing
-            | Kind::NewVersion => false,
-        }
+        self.matter() == Matter::Failed
     }
 
     /// What is so of one that is over, whoever ended it.
@@ -172,7 +175,18 @@ impl Elsewhere {
         self.0.iter()
     }
 
-    /// None when nothing runs and nothing failed.
+    /// What the most urgent thing asks, and whether the box is in reach, whatever is most urgent.
+    pub(crate) fn mark(&self) -> (Matter, Reach) {
+        let matter = self.0.first().map_or(Matter::Nothing, |t| t.kind.matter());
+        let reach = if self.offline() {
+            Reach::CutOff
+        } else {
+            Reach::Reached
+        };
+        (matter, reach)
+    }
+
+    /// None when nothing runs and nothing failed. The longest form says all that the mark draws.
     pub(crate) fn words(&self) -> Option<Words> {
         let kind = self.0.first()?.kind;
         let words = kind.words(self.0.iter().filter(|t| t.kind == kind).count());
@@ -345,10 +359,25 @@ pub(crate) mod laws {
             prop_assert_eq!(h.meet(&e).meet(&e), h.meet(&e));
         }
 
+        /// The mark stands beside every form of the words, and the longest form is what is read aloud.
         #[test]
-        fn offline_is_never_hidden(e in elsewhere()) {
+        fn offline_is_drawn_at_every_width_and_read_aloud(e in elsewhere()) {
             let off = e.rows().any(|t| t.kind == Kind::Offline);
+            prop_assert_eq!(e.mark().1 == Reach::CutOff, off);
             prop_assert_eq!(e.words().is_some_and(|w| w.longest.to_lowercase().contains("offline")), off);
+        }
+
+        /// The mark shows a failure exactly when a row is one, so never less than the sentence says.
+        #[test]
+        fn the_mark_shows_a_failure_when_a_row_is_one(e in elsewhere()) {
+            prop_assert_eq!(e.mark().0 == Matter::Failed, e.rows().any(|t| t.kind.failed()));
+        }
+
+        /// Nothing but a new version is said beside the mark of a quiet day.
+        #[test]
+        fn the_mark_is_quiet_when_nothing_runs_or_failed(e in elsewhere()) {
+            let quiet = e.mark() == (Matter::Nothing, Reach::Reached);
+            prop_assert_eq!(quiet, e.rows().all(|t| t.kind == Kind::NewVersion));
         }
     }
 }

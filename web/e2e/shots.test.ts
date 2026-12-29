@@ -178,7 +178,7 @@ const ASKED = `${RESET}?`;
 
 /** The refused change let go in the strip's panel, which is then quiet and shut. */
 const letGoOfRefused = async (page: Page): Promise<void> => {
-  await rowAct(page, "refused", "Let go of it");
+  await rowAct(page, "refused", "Let it go");
   await page.waitFor(NEWS_QUIET, { timeout: 15000 });
   await shutPanel(page);
 };

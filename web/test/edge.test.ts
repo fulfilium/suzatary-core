@@ -14,9 +14,8 @@ import tokens from "../src/view/tokens";
 const css = readFileSync("web/static/style.css", "utf8");
 const m = tokens.measure;
 
-/** The strip's line has two widths of its own, until the library's bar takes its columns from its app: where the
- *  library's own two lines end, and where the tabs leave room for the way back's word. */
-const OF_THE_STRIP = ["min 20rem", "max 66.25rem"];
+/** The strip's line has one width of its own: where the tabs leave room for the way back's word. */
+const OF_THE_STRIP = ["max 66.25rem"];
 
 test("every width rule of the window's chrome is at the edge", () => {
   const queries = [...css.matchAll(/@media([^{]*)\{/g)].map(([, query]) => query ?? "");
