@@ -1,6 +1,7 @@
 {
   "autoCompactWindow": 256000,
   "crossSessionInbound": "accept",
+  "permissions": { "deny": ["mcp__claude-artifacts"] },
   "hooks": {
     "SessionStart": [
       {
