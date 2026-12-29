@@ -67,7 +67,7 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
 
   // ⚠️ The capture starts before any tap, so its count proves Store over an empty field or spaces alone sent nothing:
   // the page refuses it under the field.
-  const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/key"]);
+  const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/letters", "/key"]);
   await app.page.click(`${CARD} .act-store`);
   await app.page.waitFor(`document.querySelector('${CARD} .proposalsecretfield .prosopon-field-said') !== null`, { timeout: 4000 });
   await app.page.type(field, "   ");
@@ -79,6 +79,12 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
   // Settling the decision drops the card from the Inbox, which is a queue of open decisions.
   await app.page.waitFor(`document.querySelector('${CARD}') === null`, { timeout: 10000 });
 
+  // The conversation page draws every proposal whatever its state, so the answered card is checked there.
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/secretask`);
+  await app.page.waitFor(`document.querySelector('.proposal.proposal-acted') !== null`, {
+    timeout: 15000,
+  });
+  // The card leaves at the tap; the box has answered it here, so its letter has gone by.
   const traffic = await stopCapture();
   notInTheClear(traffic, FIXTURE_VALUE);
   for (const exchange of traffic) {
@@ -89,11 +95,6 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
     );
   }
 
-  // The conversation page draws every proposal whatever its state, so the answered card is checked there.
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/secretask`);
-  await app.page.waitFor(`document.querySelector('.proposal.proposal-acted') !== null`, {
-    timeout: 15000,
-  });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('.proposal .proposaloutcome').textContent`),
     /stored/,

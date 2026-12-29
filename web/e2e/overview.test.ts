@@ -136,7 +136,7 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
   assert.equal(await app.page.evaluate<string>(`document.querySelector('${boxCard} .proposaltag').textContent`), "Setup");
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".act-ask") !== null`), "a writer is offered Ask");
 
-  const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/api/overview"]);
+  const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/letters", "/api/overview"]);
   await app.page.type(`${boxCard} .proposalsecretfield input`, FIXTURE_VALUE);
   // The box holds the tap before it performs it, and the page reads the overview in between: the reading that shows
   // the write as taken comes first, and the one with its result is still the person's own.

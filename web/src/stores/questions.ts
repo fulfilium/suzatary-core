@@ -501,11 +501,11 @@ export namespace questions {
             inboxThread.held.then(tapsOf),
           ]).then(([a, b, taps]) => a + b + taps.filter(t => t.standing.type === "Kept" || t.standing.type === "Sending").length)
         case "Held":
-          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held(), inboxThread.taps()]).then(([cs, decided, taps]) => [
+          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [
             ...cs.flatMap(c => heldIn(c.name, c.store)),
             ...stores.held(),
             ...decided,
-            ...taps.flatMap(({ name, standing }): Held[] => (standing.type === "Taken" ? [] : [{ store: { type: "Inbox" }, name, standing }])),
+            ...inboxThread.unsent(),
           ])
         case "Blocks":
           return blocks.get(q.keys)

@@ -292,7 +292,8 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
   // The post of the tap reaches the box and its receipt does not come back: the tab posts it again, which the box
   // answers as held, and the card is drawn from what the box holds, never from the tap.
-  await app.page.loseResponses(["/api/stores/inbox/objects"]);
+  await app.page.attachWorkers();
+  await app.page.loseResponses(["/api/stores/inbox/letters"]);
   try {
     await app.page.navigate(`${WRITE_BASE}/#/inbox`);
     await app.page.waitFor(`document.querySelector(${JSON.stringify(`${card} .act-send`)}) !== null`, { timeout: 20000 });

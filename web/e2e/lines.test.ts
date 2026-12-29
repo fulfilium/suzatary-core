@@ -82,13 +82,11 @@ app.scene("a conversation is read from the lines, its keys held beside its objec
   await app.page.waitFor(`${replicaHolds(Object.values(lines.keys))}.then((s) => s.holds.length === ${Object.keys(lines.keys).length})`, { timeout: 15000 })
   // The content the page read is kept by name beside the skeleton, each literal its words sealed.
   const kept = await app.page.evaluate<[string, string][]>(rowsOf("suzatary", "content"))
-  // The inbox's content is kept in the same rows, by the names of its own skeleton.
-  const inbox = await app.page.evaluate<string[]>(`fetch("/api/stores/inbox/skeleton").then((r) => r.json()).then((a) => a.nodes.map((n) => n.hash))`)
-  // And each chain's, by the names of its own.
+  // Each chain's content is kept in the same rows, by the names of its own skeleton.
   const chains = await app.page.evaluate<string[]>(
     `Promise.all(["life", "suzatary", "roadmap"].map((c) => fetch("/api/" + c + "/skeleton").then((r) => (r.ok ? r.json() : { nodes: [] })))).then((as) => as.flatMap((a) => a.nodes.map((n) => n.hash)))`,
   )
-  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name) || inbox.includes(name) || chains.includes(name)), "the content of nodes a skeleton names")
+  assert.ok(kept.length > 0 && kept.every(([name]) => lines.names.includes(name) || chains.includes(name)), "the content of nodes a skeleton names")
   assert.ok(kept.some(([name]) => lines.names.includes(name)), "the lines' content is among it")
   // Rendered blocks are the words by design; every other store holds them sealed.
   const device = await app.page.evaluate<string>(held("suzatary", ["blocks"]))
@@ -290,7 +288,7 @@ app.scene("the list draws and the badge is counted with no request for the lines
   await app.page.evaluate(FORGOTTEN)
   // And with no HTTP cache, so no earlier scene's answer comes back as a 304 the capture cannot read.
   await app.page.cold(true)
-  const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/skeleton", "/api/waiting"])
+  const booting = await app.page.captureNetwork([...LINES, "/api/waiting"])
   await app.open(WRITE_BASE)
   await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.includes("/api/waiting"))`, { timeout: 15000 })
   const boot = await booting()

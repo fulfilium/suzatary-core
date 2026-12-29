@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
+import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
@@ -174,7 +174,7 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
   await app.page.resumeRequests();
 });
 
-/** The tries of every decision this device keeps, as the journal holds them: the page reads the database as any tab does. */
+/** The tries of every write this device's journal keeps, as the journal holds them: the page reads the database as any tab does. */
 const JOURNAL = `new Promise((ok, no) => {
   const open = indexedDB.open("suzatary-decisions");
   open.onerror = () => no(open.error);
@@ -185,41 +185,32 @@ const JOURNAL = `new Promise((ok, no) => {
   };
 })`;
 
-const journal = (): Promise<string[]> => app.page.evaluate<string[]>(JOURNAL);
-
-// A card the box files while the content route fails leaves the tab without its literal, so the inbox does not read and a
-// tap cannot be spelled. The conversation keeps the card it drew; the person taps it, the decision is kept anyway, stays
-// across a reload, and reaches the box once the inbox reads again.
-app.scene("a tap made while the inbox does not read is kept, survives a reload and is taken once it reads", async () => {
+// The tap is this device's own from the moment it is made: a box that cannot be asked for the Inbox takes nothing away,
+// and a reload finds the card tapped and the answer still to be sent.
+app.scene("a tap made while the box takes no letter is kept, survives a reload and is performed once", async () => {
   await app.page.resumeRequests();
   await app.open(WRITE_BASE);
-  await app.page.attachWorkers();
   await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
   const card = '.proposal[data-proposal="0"]';
   // The first model round of a server no scene has used yet, on a loaded machine.
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
-  await app.page.failRequests(["/api/stores/inbox/content"]);
-  assert.equal(rerunTriage("--hold", "e2eofflineheld").ran, true, "the box files another card");
-  // The tab hears of it and asks for its literal, which fails; nothing tells the scene when, so it waits a moment.
-  await sleep(4000);
+  await app.page.failRequests(["/api/stores/inbox/letters"]);
 
   await tapped(app.page, `${card} .act-confirm`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
   await tapped(app.page, `${card} .act-confirm.confirming`);
-  await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 1 && tries[0] === "Failed")`, { timeout: 15000 });
+  const owed = `document.querySelector('${card}') !== null && document.querySelector('${card} .act-confirm') === null
+    && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`;
+  await app.page.waitFor(owed, { timeout: 30000 });
   assert.equal((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), false, "nothing reached the box yet");
 
-  // The card takes no second tap, and the mark says the answer is not sent. (This conversation cannot be read again while the inbox does not, so it cannot say why; the Inbox does.)
-  await app.page.waitFor(`document.querySelector('${card} .act-confirm') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-  assert.deepEqual(await journal(), ["Failed"], "the card keeps the one decision");
-
   await app.page.reload();
-  assert.deepEqual(await journal(), ["Failed"], "the decision outlives a reload");
+  await app.page.waitFor(owed, { timeout: 30000 });
 
   await app.page.resumeRequests();
-  await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 60000 });
-  assert.equal((await fold(app.page)).filter((entry) => entry.todo === "e2epulledtap").length, 1, "the box performed the tap once the inbox read");
-  await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied: 1 change")`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied: 1 change")`, { timeout: 60000 });
+  assert.equal((await fold(app.page)).filter((entry) => entry.todo === "e2epulledtap").length, 1, "the box performed the tap once");
+  await app.page.waitFor(`document.querySelector("#outbox summary") === null`, { timeout: 15000 });
 });
 
 // The list is drawn from the box's fold before this device holds one object of the chain, so a person can tap Done before

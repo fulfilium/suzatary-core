@@ -194,11 +194,11 @@ export async function trustThisDevice(page: Page, base: string, instance?: strin
  * device key: an expression of a function of the path and the body's text, answering the `fetch`'s promise.
  */
 /**
- * A value typed into a card is sealed in the tab, and the object that holds it is posted by the core's worker, whose
- * requests the page's capture does not see. What the capture does see must hold the value in no request and no answer;
- * `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
+ * A value typed into a card is sealed in the tab: no request and no answer heard while it was tapped holds it, and the
+ * letter that carried the tap is among them. `app/cli/tests/secretary.rs` pins that the stored tap holds it only sealed.
  */
 export function notInTheClear(traffic: readonly { url: string; requestBody: string; responseBody: string }[], value: string): void {
+  assert.ok(traffic.some(({ url, requestBody }) => url.endsWith("/api/stores/inbox/letters") && requestBody !== ""), "the tap was heard on its way");
   assert.deepEqual(
     traffic.filter((exchange) => exchange.requestBody.includes(value) || exchange.responseBody.includes(value)).map((exchange) => exchange.url),
     [],

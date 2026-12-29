@@ -6,6 +6,7 @@ import base64 from "../algebra/base64"
 import signer from "./signer"
 import device from "../prosopon/device"
 import type { OwnTap } from "../wire/generated/core"
+import type { Held } from "../wire/generated/pages"
 import type { Given } from "../wire/generated/prosopon"
 import line from "../prosopon/line"
 import seed from "../prosopon/seed"
@@ -35,6 +36,8 @@ export namespace inboxthread {
     readonly held: Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
+    // Those that are late on their way to it, or that it refused.
+    readonly unsent: () => readonly Held[]
     // The box's stream named the Inbox, or opened and may have missed naming it.
     readonly heard: () => void
   }
@@ -61,9 +64,12 @@ export namespace inboxthread {
   // The box's words that the Inbox moved, counted, and who waits for the next.
   type Words = { readonly said: () => number; readonly next: (then: () => void) => () => void }
 
+  // What the box last said to a letter: that it knows this device, or that it does not trust it yet.
+  type Door = "Knows" | "AwaitsTrust"
+
   // A letter that the box has answered goes again only after a word later than its sending: a word that came while it
   // was on its way may tell of what its answer does not hold.
-  const letters = (actor: string | null, words: Words): sources.Holds<readonly Given[]> => {
+  const letters = (actor: string | null, words: Words, says: (door: Door) => void): sources.Holds<readonly Given[]> => {
     let answered: { readonly body: string; readonly at: number } | null = null
     const word = (signal: AbortSignal): Promise<void> =>
       new Promise(go => {
@@ -76,6 +82,7 @@ export namespace inboxthread {
       const at = words.said()
       const response = await http.answered(LETTERS, actor === null ? { type: "Reads" } : { type: "Posts", body }, signal)
       if (response.ok) answered = { body, at }
+      if (response.ok || response.status === 403) says(response.ok ? "Knows" : "AwaitsTrust")
       return response
     })
   }
@@ -124,6 +131,18 @@ export namespace inboxthread {
     return lapse
   }
 
+  const unsent = ({ name, standing }: OwnTap, door: Door): Held[] => {
+    switch (standing.type) {
+      case "Kept":
+      case "Taken":
+        return []
+      case "Sending":
+        return [{ store: { type: "Inbox" }, name, standing: { type: door === "Knows" ? "Sending" : "AwaitingTrust" } }]
+      case "Refused":
+        return [{ store: { type: "Inbox" }, name, standing }]
+    }
+  }
+
   export const of = (core: Core, moved: () => void): T => {
     const hearers = new Set<() => void>()
     let said = 0
@@ -131,6 +150,7 @@ export namespace inboxthread {
     let opened: (opening: Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
     let taps: () => readonly OwnTap[] = () => []
+    let door: Door = "Knows"
     const opening = new Promise<Opening>(ok => (opened = ok))
     const held = new Promise<InboxThread>(ok => (holds = ok))
     let meets: (met: Met) => void = () => {}
@@ -147,7 +167,11 @@ export namespace inboxthread {
       holds(program)
       taps = () => tapsOf(program)
       const device_ = own(kept, signs)
-      const box = letters(actor, words)
+      const box = letters(actor, words, now => {
+        if (now === door) return
+        door = now
+        moved()
+      })
       const lapse = lapsing(program, kept)
       return { program: watched(program, () => (lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }
@@ -156,6 +180,7 @@ export namespace inboxthread {
       opening: () => opening,
       held,
       taps: () => taps(),
+      unsent: () => taps().flatMap(tap => unsent(tap, door)),
       heard: () => {
         said += 1
         for (const then of [...hearers]) then()
