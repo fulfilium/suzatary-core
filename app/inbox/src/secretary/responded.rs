@@ -70,7 +70,6 @@ impl Tried {
             Status::BadRequest
             | Status::Forbidden
             | Status::NotFound
-            | Status::MethodNotAllowed
             | Status::Conflict
             | Status::UnprocessableEntity
             | Status::TooLarge

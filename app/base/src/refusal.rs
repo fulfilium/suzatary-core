@@ -15,8 +15,6 @@ pub enum Status {
     Forbidden,
     /// Nothing here; a page shows an empty result the same way, and it means the opposite.
     NotFound,
-    /// The right resource, the wrong method: a GET under `/api/act/`.
-    MethodNotAllowed,
     /// The request contradicts the chain (an id already taken, a `base` this store never held).
     Conflict,
     /// A real resource whose own content refuses, such as Typst that will not compile.
@@ -43,7 +41,6 @@ impl Status {
             Status::BadRequest => 400,
             Status::Forbidden => 403,
             Status::NotFound => 404,
-            Status::MethodNotAllowed => 405,
             Status::Conflict | Status::OtherBuild => 409,
             Status::UnprocessableEntity => 422,
             Status::TooLarge => 413,
@@ -90,11 +87,6 @@ impl Refusal {
     #[must_use]
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(Status::NotFound, message)
-    }
-
-    #[must_use]
-    pub fn method_not_allowed(message: impl Into<String>) -> Self {
-        Self::new(Status::MethodNotAllowed, message)
     }
 
     #[must_use]

@@ -91,11 +91,6 @@ pub(crate) fn refused(refusal: &Refusal) -> Response {
         .extensions_mut()
         .insert(Said(refusal.message().to_owned()));
     match refusal.status() {
-        Status::MethodNotAllowed => {
-            response
-                .headers_mut()
-                .insert(header::ALLOW, header::HeaderValue::from_static("POST"));
-        }
         // A 410 is cacheable by default, and a cached wipe would answer the new device the tab
         // comes back as. Clear only `cache` (the tab cannot reach it): not `storage`, which the
         // tab deletes itself, since a later 410 of the old page's would clear the new device's
