@@ -100,8 +100,16 @@ export namespace remote {
   // faults.
   export const inbox = (signs: inboxstore.Signs): sources.Holds<readonly Given[]> => {
     const { port1, port2 } = new MessageChannel()
-    const runs: thread.Runs = Object.assign(port1, { terminate: () => port1.close(), onerror: null })
+    const runs: thread.Runs = {
+      postMessage: word => port1.postMessage(word),
+      terminate: () => port1.close(),
+      onmessage: null,
+      onmessageerror: null,
+      onerror: null,
+    }
     const { worker: w } = worker()
+    port1.onmessage = e => runs.onmessage?.(e)
+    port1.onmessageerror = e => runs.onmessageerror?.(e)
     w.addEventListener("error", e => runs.onerror?.(e))
     w.postMessage({ inbox: port2, signs } satisfies questions.In, [port2])
     return thread.over<readonly Given[]>(() => runs)
