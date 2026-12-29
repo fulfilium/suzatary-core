@@ -249,13 +249,13 @@ impl Model {
         let talk = self.talk();
         let shown: BTreeSet<&str> = open(&all)
             .filter(|w| on_screen(*w, self.route.page, talk.as_deref()))
-            .map(|w| w.key())
+            .map(Waiting::key)
             .collect();
         self.asks.retain(|k| !shown.contains(k.as_str()));
         if !self.waiting.whole() {
             return;
         }
-        let waits: BTreeSet<&str> = open(&all).map(|w| w.key()).collect();
+        let waits: BTreeSet<&str> = open(&all).map(Waiting::key).collect();
         self.asks.retain(|k| waits.contains(k.as_str()));
         let first = self.waited.is_none();
         let waited = self.waited.get_or_insert_default();
