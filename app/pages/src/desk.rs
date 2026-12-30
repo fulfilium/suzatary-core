@@ -32,7 +32,7 @@ pub enum Msg {
     Changed(String),
     Requested(Requested<String, Origin>),
     Said(Said),
-    /// The person did `by` with the divider between the tiles `line`, and let it go.
+    /// A line moved and let go.
     Pull {
         line: (u64, u64),
         by: Pull,
@@ -334,11 +334,16 @@ impl Model {
     /// The tree an address reads against these tiles, unless it is the address of the tree the
     /// desk holds, whose tiles then stay as they are.
     fn read(&self, url: &str) -> Tiles<Route> {
-        let url = &unweighted(url);
-        let tiles = if *url == self.address() {
+        let tiles = if url == self.address() {
             self.tiles.clone()
         } else {
-            tiles::parse(bare(url), &self.tiles)
+            let read = tiles::parse(bare(url), &self.tiles);
+            // An address that reads as its own print carries no weight.
+            if address(&read) == url {
+                read
+            } else {
+                tiles::parse(bare(&unweighted(url)), &self.tiles)
+            }
         };
         settled(tiles, &self.dock)
     }
@@ -386,7 +391,7 @@ impl Model {
         tileshost::pull(&self.tiles, self.room, &measures(), line, by)
     }
 
-    /// The drawing while the divider between the tiles `line` is held there: nothing is kept.
+    /// The drawing with a line held; keeps nothing.
     #[must_use]
     pub fn pulling(&self, line: (u64, u64), by: Pull) -> Shown {
         self.shows(&self.pulled(line, by), self.room)
@@ -502,9 +507,9 @@ impl Model {
     }
 }
 
-/// An address as it is read. One kept from when a part had a weight, in the browser's history, has
-/// digits after a `(` or `,` of its tree, which no address prints. The tree is what follows the
-/// last `~` and starts as a row does; any other `~` is the page's own, as the layout reads it.
+/// An address from when a part had a weight, in the browser's history, without the weights: the
+/// digits after a `(` or `,` of its tree. The tree is what follows the last `~` and starts as a row
+/// does; any other `~` is the page's own.
 fn unweighted(url: &str) -> String {
     let tree = url
         .rsplit_once('~')
@@ -512,16 +517,10 @@ fn unweighted(url: &str) -> String {
     let Some((head, tree)) = tree else {
         return url.to_owned();
     };
-    let mut opens = false;
-    let tree: String = tree
-        .chars()
-        .filter(|c| {
-            let weight = opens && c.is_ascii_digit();
-            opens = weight || matches!(c, '(' | ',');
-            !weight
-        })
-        .collect();
-    format!("{head}~{tree}")
+    let parts = tree.split_inclusive(['(', ',']);
+    parts.fold(format!("{head}~"), |read, part| {
+        read + part.trim_start_matches(|c: char| c.is_ascii_digit())
+    })
 }
 
 /// An address without its `#`, as the layout reads it.
