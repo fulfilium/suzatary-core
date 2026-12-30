@@ -60,13 +60,20 @@ impl Host {
         shown["secretary"]["to"].as_str().map(str::to_owned)
     }
 
-    /// The key of the drawn tile `page` stands in.
+    /// The key of the drawn tile `page` stands in, in another pane than the secretary's.
     fn tile(&self, page: &Route) -> Option<Origin> {
-        let tiles = self.desk.drawing(self.room).drawing.tiles;
-        let t = tiles
+        let paths = self.desk.tiles().panes().paths();
+        let leaf = paths
             .iter()
-            .find(|t| t.leaf.href() == Route::parse(&page.page()).href())?;
-        Some(Origin::Tile { key: t.key })
+            .filter(|path| *path.first().page() != Route::Aside)
+            .flat_map(|path| path.pages())
+            .find(|leaf| leaf.page() == page)?;
+        let key = leaf.id().key();
+        let tiles = self.desk.drawing(self.room).drawing.tiles;
+        tiles
+            .iter()
+            .any(|t| t.key == key)
+            .then_some(Origin::Tile { key })
     }
 }
 
@@ -74,6 +81,24 @@ impl Host {
 /// page and a mark each.
 fn old_tree() -> impl Strategy<Value = String> {
     "[|-](!|2|)\\((:|%2F|2%2Ftodo%2Fa\\*|%2Fmail%2Fm|,|\\(|\\)){0,8}\\)?"
+}
+
+/// The secretary's pane was left on a todo opened in it; its button shows the secretary.
+#[test]
+fn the_secretary_is_shown_where_its_pane_was_left_on_another_page() {
+    let phone = Viewport {
+        w: tiles::Px(412),
+        h: tiles::Px(800),
+    };
+    let mut host = Host::new(None, phone, "#/todo/b");
+    let to = host.secretary().expect("a todo offers the secretary");
+    host.press(Origin::Outside, &to);
+    host.press(Origin::Outside, "#/todo/b");
+    host.press(Origin::Outside, "#/");
+    let page = host.here();
+    let to = host.secretary().expect("a page offers the secretary");
+    host.press(Origin::Outside, &to);
+    assert_eq!((host.here(), host.about()), (Route::Aside, page));
 }
 
 proptest! {
@@ -97,7 +122,7 @@ proptest! {
             let Some(to) = host.secretary() else { continue };
             prop_assert_eq!(host.about(), page.clone());
             host.press(Origin::Outside, &to);
-            prop_assert_eq!(host.desk.tiles().panes().path().first().page(), &Route::Aside);
+            prop_assert_eq!(host.here(), Route::Aside);
             prop_assert_eq!(host.about(), page.clone());
             let kept = host.desk.drawing(room).kept;
             let again = Host::new(Some(&kept), room, &host.at);

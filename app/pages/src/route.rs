@@ -274,9 +274,12 @@ impl Route {
     /// The applications a button opens: the bar's, in its order, then the secretary beside a page,
     /// whose button is the strip's.
     #[must_use]
-    pub fn applications() -> [Route; 9] {
-        let [a, b, c, d, e, f, g, h] = crate::destination::all().map(|d| d.route);
-        [a, b, c, d, e, f, g, h, Route::Aside]
+    pub fn applications() -> Vec<Route> {
+        crate::destination::all()
+            .into_iter()
+            .map(|d| d.route)
+            .chain([Route::Aside])
+            .collect()
     }
 }
 

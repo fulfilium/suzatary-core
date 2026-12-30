@@ -399,13 +399,16 @@ impl Model {
     fn secretary(&self, aside: &App<Face>) -> Secretary {
         let own = destination::of(self.tiles.focused().page()).label
             == destination::of(&Route::Aside).label;
-        match &aside.stands {
-            Stands::Focused | Stands::Drawn => Secretary::Here,
-            Stands::Behind | Stands::Fits { .. } | Stands::Away if own => Secretary::Here,
-            Stands::Fits { beside } => Secretary::Opens { to: beside.clone() },
-            Stands::Behind | Stands::Away => Secretary::Opens {
-                to: aside.to.clone(),
-            },
+        let shows = match &aside.stands {
+            Stands::Focused | Stands::Drawn => return Secretary::Here,
+            Stands::Behind | Stands::Fits { .. } | Stands::Away if own => return Secretary::Here,
+            Stands::Fits { .. } => Act::Beside(Route::Aside),
+            Stands::Behind | Stands::Away => Act::Open(Route::Aside),
+        };
+        // Its pane comes back as it was left, which may be on a page opened from the secretary.
+        let shown = tiles::act(self.tiles.clone(), shows);
+        Secretary::Opens {
+            to: address(&tiles::act(shown, Act::Link(Route::Aside))),
         }
     }
 
@@ -419,14 +422,15 @@ impl Model {
 }
 
 fn drawn(tiles: &tiles::Desk<Route>, room: Viewport) -> Drawing<Face> {
+    let apps = Route::applications();
     tileshost::draw(
         tiles,
         room,
         &Way {
             measures: measures(),
             print: &address,
-            apps: &Route::applications(),
-            kept: Route::applications().len() - 1,
+            apps: &apps,
+            kept: apps.len() - 1,
         },
     )
 }
