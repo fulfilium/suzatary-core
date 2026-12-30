@@ -14,8 +14,9 @@ checks, and the vectors. A new law is a new test, not a sentence here.
   the closed `app.Event`; `chrome.painter` (`web/src/shell/chrome.ts`)
   paints what stands around the page.
 - **The address**: the desk (`app/pages/src/desk.rs`) reads the hash's text
-  into its tiles and each tile's `Route` (`app/pages/src/route.rs`, the one
-  grammar); `pages.table` (`web/src/pages/table.ts`) mounts each tile's page.
+  into its panes, each the pages a person came through, and each page's
+  `Route` (`app/pages/src/route.rs`, the one grammar); `pages.table`
+  (`web/src/pages/table.ts`) mounts each tile's page.
 - **A page**: a `viewtree::Program` (`app/pages/`), painted by
   `web/src/prosopon/painter.ts` (which `scripts/web-inputs.sh` writes from the
   pinned Prosopon) and run by `web/src/pages/program.ts`. No page is drawn in

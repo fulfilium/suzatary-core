@@ -202,7 +202,7 @@ depends on the place, so its type does too. Niu and Spivak
 
 ```text
 app              = Σ over places w of y^(moves(w) + actions(w))
-Here             = (Shown, Said, Elsewhere)              what the desk, the dock and the stores hold
+Here             = (Shown, Said, Elsewhere)              what the desk and the stores hold
 
 back(shown)      = the nearest crumb before the drawn pages; else the parent of the leftmost of them; else nothing
 door(said)       = said.door                             None, or Header
@@ -352,8 +352,7 @@ Prosopon's own work, in this order. I looked at the revision `app/Cargo.toml` pi
 6. **The deletions, in the same change:** the header, the crumb row, the pages' own back button (its word
    moves to the function of the place), "Hide" on a phone, the bars except "Stale since…", the popup and
    the new-version line, with their styles. Four places give that button its word (`reading.rs` for the
-   briefing and the thread, `message.rs`, `memory.rs`), and `chrome.rs` draws it. Back out of a talk must
-   keep the record that `dock::hidden` makes, or the talk opens again on the next visit.
+   briefing and the thread, `message.rs`, `memory.rs`), and `chrome.rs` draws it.
 
 ## The strongest reason not to do it
 
