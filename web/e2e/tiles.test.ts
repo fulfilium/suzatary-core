@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BACK, BASE, CLOSE, DOOR, NEWS, NEWS_QUIET, NO_PRESSES, PHONE, SETTLED, STRIP, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { BACK, BASE, CLOSE, DOOR, NEWS, NEWS_QUIET, NEW_DESK, PHONE, SETTLED, STRIP, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import { TASKS, heaviestOf, tasksOf } from "./trace";
@@ -117,7 +117,7 @@ const fresh = async (hash: string, size: readonly [number, number], base = WRITE
   loads += 1;
   // In the new document, before the app reads: the page left behind keeps its desk until it goes, and may be another
   // origin's.
-  const forgets = await app.page.beforeEveryDocument(NO_PRESSES);
+  const forgets = await app.page.beforeEveryDocument(NEW_DESK);
   await app.page.navigate(`${base}/?scene=${loads}${hash}`);
   await forgets();
 };

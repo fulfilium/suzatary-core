@@ -121,7 +121,7 @@ export function shuffled<T>(items: readonly T[], seed: string): T[] {
 }
 
 /** The tab's session storage emptied and the desk the device keeps forgotten, so no draft and no open page of an earlier document is read; a blank page has none. */
-export const NO_PRESSES = `try { sessionStorage.clear(); localStorage.removeItem("suzatary.ui.desk/") } catch {}`;
+export const NEW_DESK = `try { sessionStorage.clear(); localStorage.removeItem("suzatary.ui.desk/") } catch {}`;
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -514,7 +514,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   // A scene meets nothing an earlier scene set on the page: its document is dropped, its tab storage emptied, and the
   // viewport, network, throttle and colour scheme are the suite's again.
   const blank = async (): Promise<void> => {
-    await page.evaluate(NO_PRESSES);
+    await page.evaluate(NEW_DESK);
     await page.navigate("about:blank");
     await page.viewport(size[0], size[1]);
     await page.resumeRequests();
