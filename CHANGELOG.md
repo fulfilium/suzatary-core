@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.56] - 2026-12-30
+
+### Changed
+- A pull request that changes only settings, documents or a workflow that is not the gate's skips
+  the checks that never read them. Every tracked path has a place that says whose checks read it,
+  and the checks that build no web run without the files outside `app/` they declare they do not
+  read.
+
+### Fixed
+- Opening a page downloads each chain's list once. It used to download it up to four times on a new device and
+  twice on one that already had everything.
+
 ## [2.2.55] - 2026-12-29
 
 ### Fixed
