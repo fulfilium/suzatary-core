@@ -360,6 +360,31 @@ fn a_refused_message_tried_again_leaves_and_returns_with_a_failed_send() {
     assert!(drawn_after(&mut rt, &answer).contains("The box refused"));
 }
 
+/// A question stops being queued when its answer is done. It draws the same before and after, so a
+/// finished answer under it does not wait behind the updates line.
+#[test]
+fn a_question_draws_the_same_queued_and_answered() {
+    let drawn = |queued: bool| {
+        let flags = conversation::Flags {
+            context: context(true),
+            at: conversation::At::Panel {
+                about: ABOUT.to_owned(),
+            },
+        };
+        let (mut rt, _) = Runtime::<conversation::Conversation>::start(flags);
+        let mut answer = Device {
+            touches: vec![true],
+            whole: true,
+            held: [0].into(),
+            rewound: 0,
+        }
+        .answer();
+        answer["payload"]["read"]["turns"][0]["queued"] = json!(queued);
+        drawn_after(&mut rt, &answer)
+    };
+    assert_eq!(drawn(true), drawn(false));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

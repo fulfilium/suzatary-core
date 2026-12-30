@@ -21,7 +21,9 @@ use suzatary_topics::wire::topics::{
     VerbOutcome, Waiting,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
+use viewtree::Attr::{
+    AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type, Unfinished,
+};
 use viewtree::kit::Reading;
 use viewtree::node::el;
 use viewtree::{Node, Program, Sealed, Tag, view};
@@ -1963,7 +1965,7 @@ fn turn(
         && t.gone.is_none()
         && matches!(t.who, Speaker::Model { .. } | Speaker::Person { .. });
     let reply = replies.then(|| reply_to(&t.text));
-    let erasable = writes(m) && t.gone.is_none() && !erasing && !queued(t);
+    let erasable = writes(m) && t.gone.is_none() && !erasing;
     let at_rest = !erasable || m.erasing != Some(t.index);
     let folding = |fold: Folded, prefix: &str| answer::Folding {
         id: format!("{prefix}-{}", t.index),
@@ -1981,7 +1983,13 @@ fn turn(
         })
         .unwrap_or_default();
     if erasable {
-        items.push(erase(m, t));
+        // A queued question keeps its menu: a message above the answer that drew otherwise once the
+        // answer is done would hold the finished answer behind the updates line.
+        items.push(if queued(t) {
+            view! { Span "proposalconfirm" ["It can be erased once it is answered."] }
+        } else {
+            erase(m, t)
+        });
     }
     items.extend(tucked);
     let menu = answer::more(items, folding(Folded::More(t.index), "turnmenu"), !at_rest);
@@ -2136,15 +2144,25 @@ struct Draft {
 }
 
 impl Draft {
-    fn item(self, before: &mut i64) -> said::Item {
+    fn item(mut self, before: &mut i64) -> said::Item {
         *before = self.at.unwrap_or(*before);
-        let held = el(Tag::Div).set(Class, "turnparts");
-        let held = match self.field {
-            Some(field) => held.set(Data("field"), field),
-            None => held,
+        // A card can come to an answer after its words, and "Not sent" to a question. The last
+        // message of a talk takes that at once only while it says it grows; said of an empty hidden
+        // part, it draws and announces nothing.
+        if !self.growing {
+            let more = view! { Span "answermore" {Hidden => true, Unfinished => "true"} };
+            self.parts.push(("more".to_owned(), more));
         }
-        .named(self.parts)
-        .node();
+        // What an edit or a send places the page by, at the message's own top: the time over the words
+        // and the bubble's room are part of what is placed.
+        if let Some(field) = self.field {
+            let top = view! { Span "turnfield" {Data("field") => field} };
+            self.parts.insert(0, ("field".to_owned(), top));
+        }
+        let held = el(Tag::Div)
+            .set(Class, "turnparts")
+            .named(self.parts)
+            .node();
         said::Item {
             key: self.key,
             message: Message {

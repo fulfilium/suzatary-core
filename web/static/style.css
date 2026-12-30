@@ -2515,6 +2515,12 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-with);
 }
 
+/* Out of the flow, so it stands at the top of the message, which is the nearest box that places it. */
+.turnfield {
+  position: absolute;
+  inset-block-start: 0;
+}
+
 .ownwords {
   margin: 0;
   white-space: pre-wrap;
