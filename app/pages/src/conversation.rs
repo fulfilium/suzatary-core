@@ -1131,10 +1131,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::Shelf,
             reading,
             ..
-        } => {
-            let restoring = m.restore.shelf(reading);
-            landed(m, restoring)
-        }
+        } => shelved(m, reading),
         Input::Held {
             ask: Hold::Rested,
             reading,
@@ -1151,6 +1148,11 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         Input::Lost { .. } => connected(m, Connection::Lost),
         Input::Answered { ask, answer } => asked(m, ask, answer),
     }
+}
+
+fn shelved(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    let restoring = m.restore.shelf(reading);
+    landed(m, restoring)
 }
 
 /// What the stream said of the box, kept for the words of the lines it does not hold. A fact the
