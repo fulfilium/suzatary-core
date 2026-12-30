@@ -242,10 +242,16 @@ const arriving = new Map<string, Promise<void>>()
 
 /** The texts of the rows on screen that have not come, fetched and kept: the blocks placed under their names fill. */
 export const drawMissing: () => Promise<void> = serial.of(async (): Promise<void> => {
+  // A reading of the device's fold on its way can bring rows that lack a text.
+  await landing
   const chain = app.now().chain
   const shown = store.state()
   if (shown.type !== "Shown") return
-  await drawn(chain, shown.entries)
+  const lacked = new Set(richkeep.lacking(shown.entries))
+  if (lacked.size === 0) return
+  const got = richkeep.given(await drawn(chain, shown.entries)).filter(w => lacked.has(w.k))
+  // Joined even where the device held it already: another tab may have kept it, and only a join wakes a waiting block.
+  await richkeep.keepPairs(got.map(w => [w.k, w.html]))
 })
 
 /**
