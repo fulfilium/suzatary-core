@@ -1669,6 +1669,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.settingsgroup[data-group="${group}"] .settingsline') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.querySelector(".settingscards") === null`);
       await page.evaluate(`(() => { document.querySelector('.settingsgroup[data-group="${group}"]').scrollIntoView({ block: "start" }); scrollBy(0, -90); })()`);
     },
   })),
