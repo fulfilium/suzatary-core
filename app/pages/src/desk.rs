@@ -399,14 +399,14 @@ impl Model {
     fn secretary(&self, aside: &App<Face>) -> Secretary {
         let own = destination::of(self.tiles.focused().page()).label
             == destination::of(&Route::Aside).label;
-        let shows = match &aside.stands {
+        let open = match &aside.stands {
             Stands::Focused | Stands::Drawn => return Secretary::Here,
             Stands::Behind | Stands::Fits { .. } | Stands::Away if own => return Secretary::Here,
             Stands::Fits { .. } => Act::Beside(Route::Aside),
             Stands::Behind | Stands::Away => Act::Open(Route::Aside),
         };
         // Its pane comes back as it was left, which may be on a page opened from the secretary.
-        let shown = tiles::act(self.tiles.clone(), shows);
+        let shown = tiles::act(self.tiles.clone(), open);
         Secretary::Opens {
             to: address(&tiles::act(shown, Act::Link(Route::Aside))),
         }
