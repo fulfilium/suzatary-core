@@ -33,7 +33,7 @@ const thirtyAnswered = async (page: Page): Promise<void> => {
 };
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
-const ROUND_ENDED = `document.querySelector("#view .prosopon-message .turnheld[data-who=model], #view .prosopon-message .turnheld[data-who=box]") !== null && document.querySelector(".answerplace .answerstate") === null`;
+const ROUND_ENDED = `document.querySelector("#view .prosopon-message .turnheld[data-who=model], #view .prosopon-message .turnheld[data-who=box]") !== null && document.querySelector(".prosopon-talk .answerstate") === null`;
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
 /** The post a row's Done makes, held while its picture is taken. */
@@ -2192,11 +2192,11 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await ask(page, "take your time");
-      await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
+      await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
       releaseModel();
-      await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
     },
   },
   // The same line after a visit to the Inbox: the count carries on from the question, never from 0.
@@ -2207,17 +2207,17 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await ask(page, "take your time");
-      await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
+      await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
       await new Promise((done) => setTimeout(done, 3000));
       const here = await page.evaluate<string>("location.hash");
       await page.evaluate(`location.hash = "#/inbox"`);
       await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
       await page.evaluate(`location.hash = ${JSON.stringify(here)}`);
-      await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
+      await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
       releaseModel();
-      await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
     },
   },
   // A stopped answer: the reader's own act, under "You".
@@ -2250,7 +2250,7 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       // The Stop, let through, ends the held answer: a release file here would stay for the next slow answer.
       await releaseOffline();
-      await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
     },
   },
   // Regenerate at rest, and pressed while the box is out of reach: the question says it is sending, and no second
@@ -2360,7 +2360,7 @@ const SHOTS: readonly Shot[] = [
       if (act === "stop") {
         // A Stop that reaches the box ends the held answer: a release file would stay for the next slow answer.
         await page.click(".answerplace .stopanswer");
-        await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+        await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
       }
     },
   })),
@@ -2454,7 +2454,7 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "propose the harrow reply");
       // The round's own answer once nothing runs: a model turn among its calls is folded away as the round ends.
       const answer = ".turnparts > .turnheld[data-who=model]";
-      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
       await page.click(`${answer} .turnmore > .prosopon-fold`);
       await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold").getAttribute("aria-expanded") === "true"`);
     },
@@ -2540,7 +2540,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await ask(page, "propose the harrow reply");
       const answer = ".turnparts > .turnheld[data-who=model]";
-      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
       await page.click(`${answer} .turnmore > .prosopon-fold`);
       await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);
       await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("NotAllowedError")) })`);
