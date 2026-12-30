@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, WRITE_BASE, addTodo, atTheTerminal, chainKept, letIn, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
+import { PHONE, WRITE_BASE, addTodo, atTheTerminal, chainKept, letIn, shownTodos, statePicture, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
 
@@ -124,10 +124,19 @@ app.scene("a change made elsewhere draws its new text without downloading the fo
   await app.page.attachWorkers();
   await app.open(WRITE_BASE);
   await untilReplica(app.page, "life");
-  const id = await addTodo(app.page, "Water the landing fern");
+  const id = await addTodo(app.page, "Water the *landing* fern");
+  // Long enough for the box to hear the write and name its heads back.
+  await new Promise((done) => setTimeout(done, 3000));
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden]) .prosopon-toastact")?.textContent ?? ""`), "", "no update line after the person's own act");
   const stop = await app.page.wire();
+  const release = await app.page.holdRequests(["/api/life/fragments"]);
   atTheTerminal(["todo", "update", id, "--body", "Water the *kitchen* fern"]);
+  await app.page.waitFor(letIn(`document.querySelector('${row(id)}')?.textContent.includes("kitchen")`), { timeout: 15000 });
+  await app.page.untilHeld();
+  await statePicture(app.page, "drawn-text", "on-its-way");
+  await release();
   await app.page.waitFor(letIn(`document.querySelector('${row(id)} strong')?.textContent === "kitchen"`), { timeout: 15000 });
+  await statePicture(app.page, "drawn-text", "come");
   const asked = stop().map((w) => w.url);
   assert.deepEqual(asked.filter((u) => u.endsWith("/fold")), []);
   assert.ok(asked.some((u) => u.includes("/api/life/fragments?")), "the new text's HTML was asked by name");
