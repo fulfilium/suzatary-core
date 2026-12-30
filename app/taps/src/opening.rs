@@ -22,7 +22,7 @@ use crate::Taps;
 pub type Held = Shelf<Taps, Signed, Server>;
 
 /// What a store of the Inbox on a device does with it.
-#[derive(Debug, FromJson)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 #[serde(tag = "type")]
 enum Who {
     /// Somebody the box names, on a device that signs with `key`. The thread is this too: a store shows as its own only
@@ -72,6 +72,16 @@ impl Seed {
     }
 }
 
+/// Which Inbox a program opens, and who writes in it there. Two openings with one of these begin the same talk: what the
+/// second one brings, the talk that stands has heard, or hears from the device and the box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opens {
+    who: Who,
+    root: String,
+    /// As its genesis begins it, so without anything that was written since.
+    store: Stored,
+}
+
 /// The most things that a page reads in one step. Each signature among them is checked then, and with some hundreds of
 /// cards the whole takes a browser a third of a second.
 const SLICE: usize = 64;
@@ -83,6 +93,7 @@ const SLICE: usize = 64;
 #[derive(Clone, FromJson)]
 #[serde(try_from = "Seed")]
 pub struct Begun {
+    opens: Opens,
     held: Held,
     /// The signatures are last, and so read first: a write of this person without its signature is one that this device is
     /// to sign, and another device of theirs can have signed it.
@@ -91,10 +102,15 @@ pub struct Begun {
 
 pub enum Read {
     Part(Begun),
-    Whole(Held),
+    Whole(Opens, Held),
 }
 
 impl Begun {
+    #[must_use]
+    pub const fn opens(&self) -> &Opens {
+        &self.opens
+    }
+
     /// Reads one slice more. The short one comes first: a small Inbox is whole at once, and in a large one no full slice
     /// is read in the step in which the page opens on the whole.
     ///
@@ -102,7 +118,7 @@ impl Begun {
     /// The store with these objects has no honest reading.
     pub fn more(mut self) -> Result<Read, String> {
         let things = match self.left.len() % SLICE {
-            0 if self.left.is_empty() => return Ok(Read::Whole(self.held)),
+            0 if self.left.is_empty() => return Ok(Read::Whole(self.opens, self.held)),
             0 => self.left.split_off(self.left.len() - SLICE),
             short => self.left.split_off(self.left.len() - short),
         };
@@ -110,7 +126,7 @@ impl Begun {
         let line = Says::Device(Line::Heard { things });
         self.held.join(&Holder::Device, &line)?;
         Ok(if small {
-            Read::Whole(self.held)
+            Read::Whole(self.opens, self.held)
         } else {
             Read::Part(self)
         })
@@ -131,6 +147,11 @@ impl TryFrom<Seed> for Begun {
         Ok(Self {
             held: seed.open(&store, &Device::Barred)?,
             left: [others, signatures].concat(),
+            opens: Opens {
+                who: seed.who,
+                root: seed.root,
+                store,
+            },
         })
     }
 }

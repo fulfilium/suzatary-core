@@ -150,7 +150,7 @@ fn reads(store: &serde_json::Value, things: Vec<Thing>) -> Held {
     loop {
         match begun.more().expect("reads") {
             Read::Part(rest) => begun = rest,
-            Read::Whole(held) => return held,
+            Read::Whole(_, held) => return held,
         }
     }
 }
