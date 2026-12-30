@@ -195,6 +195,8 @@ const heldWhole = new Set<string>()
  */
 async function ownFold(chain: string): Promise<FoldPayload | null> {
   const named = boxHeads().get(chain) ?? null
+  // The open chain's heads are the stream's, and its first frame wakes no reader: until one came, the box's fold is read.
+  if (named === null && chain === app.now().chain) return null
   const read = async (): Promise<{ fold: FoldPayload; current: boolean } | null> => {
     const listed = await ask({ type: "List", chain, at: time.moment(), here: true }, "Page")
     if (listed.type === "Unheld") return null
