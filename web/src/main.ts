@@ -166,10 +166,23 @@ async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean,
   // The keyboard goes to a page drawn anew, and where the press took its own control away (a pane closed) to the page
   // in focus. In its own task, since focusing the heading lays the page out; a page that took the focus keeps it.
   setTimeout(() => {
-    const held = document.activeElement !== document.body && (made.length === 0 || view.contains(document.activeElement));
-    if (!held) focus.heading(view.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(current?.shown().focused ?? "")}"]`) ?? view);
+    const at = document.activeElement;
+    if (at === document.body || (made.length > 0 && !view.contains(at))) focusPage();
+    else pressed = byId("strip").contains(at) ? at : null;
   }, 0);
 }
+
+const focusPage = (): void => {
+  const view = byId("view");
+  focus.heading(view.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(current?.shown().focused ?? "")}"]`) ?? view);
+};
+// The strip's control that kept the focus when the page stood: the strip paints after the page, and may take it away.
+let pressed: Element | null = null;
+new MutationObserver(() => {
+  if (pressed === null || pressed.isConnected) return;
+  pressed = null;
+  if (document.activeElement === document.body) focusPage();
+}).observe(byId("strip"), { subtree: true, childList: true });
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
 // may keep a module's failed load for the document's life.
