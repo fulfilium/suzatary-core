@@ -66,6 +66,12 @@ export namespace literals {
     return asks > 1
   }
 
+  // Whether the device keeps every object a reading of `store` reads and the core does not hold.
+  export const onDevice = (store: Literals): Promise<boolean> => {
+    const { first, rest } = lackingLiterals(store)
+    return content.keeps(CONTENT, [...first, ...rest].map(n => n.hash))
+  }
+
   // How many objects a reading reads that the core does not hold the literal of.
   export const lacking = (store: Literals): number => {
     const { first, rest } = lackingLiterals(store)

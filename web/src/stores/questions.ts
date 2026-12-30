@@ -119,7 +119,7 @@ export namespace questions {
     // The chains the box serves: each is held, and pulled with the open one's exchange.
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
-    // `here`: what the device holds now or `Unheld`, so the answer waits for no fetch of a chain's objects.
+    // `here`: the fold where the device keeps every chain's objects, else `Unheld`, so the answer waits for no download.
     List: { q: { readonly chain: string; readonly at: string | null; readonly here?: boolean }; a: Listed }
     // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
@@ -402,8 +402,8 @@ export namespace questions {
         case "List":
           return chains.ready(q.chain).then(async c => {
             const unsent = await unsentOf(c)
-            const now = (): Listed => (chains.held().some(lacks) ? { type: "Unheld" } : listed(c, q.at, unsent))
-            return q.here === true ? now() : readAll(() => listed(c, q.at, unsent))
+            const near = q.here !== true || (await Promise.all(chains.held().filter(lacks).map(o => literals.onDevice(o.store)))).every(Boolean)
+            return near ? readAll(() => listed(c, q.at, unsent)) : ({ type: "Unheld" } satisfies Listed)
           })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
