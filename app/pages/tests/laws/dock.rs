@@ -1,16 +1,16 @@
 //! The secretary held beside the pages is erased by its absence: whatever the shell says of it,
-//! a person's pages, their order, the focus among them, the address and the dividers' shares are
+//! a person's pages, their order, the focus among them, the address and the pages each divider stands between are
 //! those of the same acts with the secretary never said.
 
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use suzatary_pages::desk::{Dock, Model};
-use tileshost::Pinned;
+use tileshost::{Pinned, Pull};
 
 use super::desk::Host;
-use suzatary_pages::route::{Kind, Route};
-use tiles::{Act, Dir, Leaf, Node, Page, Pin, Px, Share, Tiles, Tree, Viewport};
+use suzatary_pages::route::Route;
+use tiles::{Act, Dir, Leaf, Page, Pin, Px, Tiles, Viewport};
 
 /// The shell's say on the secretary.
 #[derive(Debug, Clone)]
@@ -48,10 +48,10 @@ enum Step {
     Visit(Index),
     /// A tree address typed.
     Typed(String),
-    /// The divider between two of the person's pages, the one at the index, set.
-    Resize(Index, u32, u32),
-    /// The divider beside the secretary set: a share no tree without it has.
-    ResizeAside(u32, u32),
+    /// The divider between two of the person's pages, the one at the index, dragged.
+    Pull(Index, Index),
+    /// The divider beside the secretary dragged: a line no tree without it has.
+    PullAside(Index),
     /// A crumb taken, by its place in a drawing of a room of the width at the index.
     Crumb(Index, Index),
     /// Show where the secretary stands behind the drawn pages: the host goes to `Pinned::Behind`'s
@@ -150,21 +150,14 @@ fn typed() -> impl Strategy<Value = String> {
                 Made::Below(h) => Act::Below(Route::parse(&h)),
                 Made::Close => Act::Close,
                 Made::Focus(i) => {
-                    let ids: Vec<_> = t
-                        .root()
-                        .focus
-                        .tree
-                        .leaves()
-                        .iter()
-                        .map(|l| l.id())
-                        .collect();
+                    let ids: Vec<_> = t.root().focus.leaves().iter().map(|l| l.id()).collect();
                     Act::Focus(ids[i.index(ids.len())])
                 }
                 Made::Switch(i) => {
                     let ids: Vec<_> = t
                         .root()
-                        .parts()
-                        .flat_map(|p| p.tree.leaves())
+                        .iter()
+                        .flat_map(|p| p.leaves())
                         .map(Leaf::id)
                         .collect();
                     Act::Focus(ids[i.index(ids.len())])
@@ -185,8 +178,8 @@ fn typed_aside() -> impl Strategy<Value = String> {
         "#/aside/proposal%3Adefault%2F1",
         "#/aside",
         "#/aside/todo%3Alife%2Fa~|!(*,,,,,,,)",
-        "#/aside/todo%3Alife%2Fa~|!(-(2%2Ftodo%2Fa,*),,,,,,,)",
-        "#/aside~|!(|(%2F,2%2Ftodo%2Fb,*),,,,,,,)",
+        "#/aside/todo%3Alife%2Fa~|!(-(%2Ftodo%2Fa,*),,,,,,,)",
+        "#/aside~|!(|(%2F,%2Ftodo%2Fb,*),,,,,,,)",
     ])
     .prop_map(str::to_owned)
 }
@@ -202,17 +195,17 @@ fn step() -> impl Strategy<Value = Step> {
         1 => typed().prop_map(Step::Typed),
         1 => typed_aside().prop_map(Step::Typed),
         2 => (any::<Index>(), link()).prop_map(|(i, h)| Step::OpenAny(i, h)),
-        1 => (1u32..4, 1u32..4).prop_map(|(a, b)| Step::ResizeAside(a, b)),
+        1 => any::<Index>().prop_map(Step::PullAside),
         3 => (any::<Index>(), any::<Index>()).prop_map(|(i, w)| Step::Crumb(i, w)),
         1 => Just(Step::Show),
         1 => Just(Step::Hide),
-        2 => (any::<Index>(), 1u32..4, 1u32..4).prop_map(|(i, a, b)| Step::Resize(i, a, b)),
+        2 => (any::<Index>(), any::<Index>()).prop_map(|(i, to)| Step::Pull(i, to)),
         5 => say().prop_map(Step::Say),
     ]
 }
 
 fn workspace(t: &Tiles<Route>) -> Vec<&Leaf<Route>> {
-    t.root().focus.tree.leaves()
+    t.root().focus.leaves()
 }
 
 fn free(t: &Tiles<Route>) -> Vec<&Leaf<Route>> {
@@ -238,10 +231,10 @@ fn released(t: &Tiles<Route>) -> Tiles<Route> {
     let here = t.root().index();
     let others: Vec<Leaf<Route>> = t
         .root()
-        .parts()
+        .iter()
         .enumerate()
         .filter(|(i, _)| *i != here)
-        .map(|(_, p)| p.tree.focused().clone())
+        .map(|(_, p)| p.focused().clone())
         .collect();
     let r = others.iter().fold(t.clone(), close);
     match t.focused().page().pin() {
@@ -268,9 +261,17 @@ const WIDE: Viewport = Viewport {
     h: Px(1200),
 };
 
-/// The dividers between two of a person's pages on a room that draws every tile: their pages
-/// either side, and the weights of their shares.
-fn dividers(desk: &Model) -> Vec<(String, String, [u32; 2])> {
+/// A divider between two tiles: their pages either side, its place, and the first and last
+/// place it may be drawn at.
+#[derive(Debug, Clone)]
+struct Divider {
+    before: String,
+    after: String,
+    from: u32,
+    to: u32,
+}
+
+fn lines(desk: &Model) -> Vec<Divider> {
     let d = desk.drawing(WIDE).drawing;
     let href = |k: u64| {
         d.tiles
@@ -279,22 +280,37 @@ fn dividers(desk: &Model) -> Vec<(String, String, [u32; 2])> {
             .map(|t| t.leaf.href().to_owned())
             .unwrap_or_default()
     };
-    let aside = |h: &str| matches!(Route::parse(h), Route::Aside { .. });
     d.dividers
         .iter()
-        .map(|l| (href(l.before), href(l.after), l.stops[l.now].shares))
-        .filter(|(b, a, _)| !aside(b) && !aside(a))
+        .map(|l| Divider {
+            before: href(l.before),
+            after: href(l.after),
+            from: l.from,
+            to: l.to,
+        })
         .collect()
 }
 
+fn aside(href: &str) -> bool {
+    matches!(Route::parse(href), Route::Aside { .. })
+}
+
+/// The dividers between two of a person's pages on a room that draws every tile.
+fn dividers(desk: &Model) -> Vec<Divider> {
+    let mut all = lines(desk);
+    all.retain(|d| !aside(&d.before) && !aside(&d.after));
+    all
+}
+
 /// What a person sees of their own: each workspace's pages, the focused workspace, the focus
-/// among its pages, the address and the dividers' shares.
+/// among its pages, the address and the pages each divider stands between. Where one stands is
+/// left out: a held secretary takes part of the row.
 type Seen = (
     Vec<Vec<Route>>,
     usize,
     Option<usize>,
     String,
-    Vec<(String, String, [u32; 2])>,
+    Vec<(String, String)>,
 );
 
 fn seen(desk: &Model) -> Seen {
@@ -302,10 +318,9 @@ fn seen(desk: &Model) -> Seen {
     let r = released(t);
     let pages = r
         .root()
-        .parts()
+        .iter()
         .map(|p| {
-            p.tree
-                .leaves()
+            p.leaves()
                 .into_iter()
                 .filter(|l| l.page().pin() == Pin::Free)
                 .map(|l| l.page().clone())
@@ -313,7 +328,11 @@ fn seen(desk: &Model) -> Seen {
         })
         .collect();
     let address = format!("#{}", tiles::print(&tiles::act(r.clone(), Act::Release)));
-    (pages, r.root().index(), focus(t), address, dividers(desk))
+    let places = dividers(desk)
+        .into_iter()
+        .map(|d| (d.before, d.after))
+        .collect();
+    (pages, r.root().index(), focus(t), address, places)
 }
 
 fn key(l: &Leaf<Route>) -> u32 {
@@ -341,8 +360,8 @@ fn at<'t>(leaves: &[&'t Leaf<Route>], i: Index) -> Option<&'t Leaf<Route>> {
 /// Every free leaf of every workspace, the workspaces in order.
 fn every(t: &Tiles<Route>) -> Vec<&Leaf<Route>> {
     t.root()
-        .parts()
-        .flat_map(|p| p.tree.leaves())
+        .iter()
+        .flat_map(|p| p.leaves())
         .filter(|l| l.page().pin() == Pin::Free)
         .collect()
 }
@@ -372,65 +391,6 @@ fn hidden(desk: &Model) -> Option<String> {
             None
         }
     }
-}
-
-/// What a step did to the shares: kept comparable, or set beside the secretary, which no tree
-/// without it has: the desk keeps that row for every node of the same free kinds, named here.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Shares {
-    Comparable,
-    Reached(Vec<Kind>),
-}
-
-/// The kinds of the free children of the node whose child holding `before` stands right before
-/// its child holding `after`: the desk's key for the row a resize there sets.
-fn row_kinds(n: &Node<Leaf<Route>>, before: u64, after: u64) -> Option<Vec<Kind>> {
-    let holds = |k: u64| {
-        n.parts()
-            .position(|p| p.tree.leaves().iter().any(|l| l.id().key() == k))
-    };
-    match (holds(before), holds(after)) {
-        (Some(i), Some(j)) if j == i + 1 => Some(
-            n.parts()
-                .filter(|p| !p.holds_pinned())
-                .map(|p| p.tree.focused().page().kind())
-                .collect(),
-        ),
-        (Some(i), Some(j)) if i == j => n.parts().nth(i).and_then(|p| match &p.tree {
-            Tree::Node(c) => row_kinds(c, before, after),
-            Tree::Leaf(_) => None,
-        }),
-        _ => None,
-    }
-}
-
-/// The leaves, by their routes, of each child of each node whose free children are of a row's
-/// kinds: what a row of shares set beside the secretary reaches in that tree.
-type Row = Vec<Vec<String>>;
-
-fn rows(t: &Tiles<Route>, reached: &[Vec<Kind>]) -> Vec<Row> {
-    fn walk(n: &Node<Leaf<Route>>, reached: &[Vec<Kind>], out: &mut Vec<Row>) {
-        let kinds: Vec<Kind> = n
-            .parts()
-            .filter(|p| !p.holds_pinned())
-            .map(|p| p.tree.focused().page().kind())
-            .collect();
-        if reached.contains(&kinds) {
-            out.push(
-                n.parts()
-                    .map(|p| p.tree.leaves().iter().map(|l| l.page().href()).collect())
-                    .collect(),
-            );
-        }
-        for p in n.parts() {
-            if let Tree::Node(c) = &p.tree {
-                walk(c, reached, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(t.root(), reached, &mut out);
-    out
 }
 
 /// A crumb of `said`'s drawing at the room at `w` taken, and the same page focused in `bare`.
@@ -466,64 +426,57 @@ fn crumb(said: &mut Model, bare: &mut Model, i: Index, w: Index) {
     }
 }
 
-/// The divider between two of the person's pages, the one at `i`, set in both worlds.
-fn resize(said: &mut Model, bare: &mut Model, i: Index, weights: [u32; 2]) {
-    let lines = dividers(bare);
-    if lines.is_empty() {
+/// The divider between two of the person's pages, the one at `i`, dragged in both worlds to a
+/// place both may draw it at.
+fn pull(said: &mut Model, bare: &mut Model, i: Index, to: Index) {
+    let theirs = dividers(bare);
+    if theirs.is_empty() {
         return;
     }
-    let (before, after, _) = &lines[i.index(lines.len())];
-    if let (Some((sb, sa)), Some((bb, ba))) =
-        (keys_of(said, before, after), keys_of(bare, before, after))
-    {
-        let shares = weights.map(|w| {
-            Share::of(u8::try_from(w).expect("a small weight")).expect("a weight of 1 to 3")
-        });
-        said.resize(sb, sa, shares);
-        bare.resize(bb, ba, shares);
-    }
+    let b = &theirs[i.index(theirs.len())];
+    let found = dividers(said)
+        .into_iter()
+        .find(|s| (&s.before, &s.after) == (&b.before, &b.after));
+    let (Some(s), Some(sk), Some(bk)) = (
+        found,
+        keys_of(said, &b.before, &b.after),
+        keys_of(bare, &b.before, &b.after),
+    ) else {
+        return;
+    };
+    let (from, last) = (s.from.max(b.from), s.to.min(b.to));
+    let Ok(span) = usize::try_from(last.saturating_sub(from)) else {
+        return;
+    };
+    let at = from + u32::try_from(to.index(span + 1)).expect("a span of the room");
+    let by = Pull::To {
+        at: i32::try_from(at).expect("a place in the room"),
+    };
+    said.pull(sk.0, sk.1, by);
+    bare.pull(bk.0, bk.1, by);
 }
 
-/// The divider beside the secretary set, in the world that holds it alone.
-fn resize_aside(said: &mut Model, weights: [u32; 2]) -> Shares {
-    let d = said.drawing(WIDE).drawing;
-    let aside = |k: u64| {
-        d.tiles
-            .iter()
-            .any(|t| t.key == k && matches!(Route::parse(t.leaf.href()), Route::Aside { .. }))
-    };
-    let Some(l) = d
-        .dividers
-        .iter()
-        .find(|l| aside(l.before) || aside(l.after))
+/// The divider beside the secretary dragged, in the world that holds it alone.
+fn pull_aside(said: &mut Model, to: Index) {
+    let Some(l) = lines(said)
+        .into_iter()
+        .find(|l| aside(&l.before) || aside(&l.after))
     else {
-        return Shares::Comparable;
+        return;
     };
-    let (b4, af) = (
-        u32::try_from(l.before).unwrap_or(0),
-        u32::try_from(l.after).unwrap_or(0),
-    );
-    let Some(kinds) = row_kinds(said.tiles().root(), l.before, l.after) else {
-        return Shares::Comparable;
+    let Some((before, after)) = keys_of(said, &l.before, &l.after) else {
+        return;
     };
-    said.resize(
-        b4,
-        af,
-        weights.map(|w| {
-            Share::of(u8::try_from(w).expect("a small weight")).expect("a weight of 1 to 3")
-        }),
-    );
-    Shares::Reached(kinds)
+    let Ok(span) = usize::try_from(l.to.saturating_sub(l.from)) else {
+        return;
+    };
+    let at = l.from + u32::try_from(to.index(span + 1)).expect("a span of the room");
+    let at = i32::try_from(at).expect("a place in the room");
+    said.pull(before, after, Pull::To { at });
 }
 
 /// One step in both worlds: `said` with the say, `bare` with none.
-fn both(
-    said: &mut Model,
-    bare: &mut Model,
-    history: &mut Vec<(String, String)>,
-    step: &Step,
-) -> Shares {
-    let mut shares = Shares::Comparable;
+fn both(said: &mut Model, bare: &mut Model, history: &mut Vec<(String, String)>, step: &Step) {
     match step {
         Step::Open(i, h) => {
             if let (Some(s), Some(b)) = (at(&free(said.tiles()), *i), at(&free(bare.tiles()), *i)) {
@@ -542,7 +495,7 @@ fn both(
         }
         Step::OpenInAside(h) => {
             let Some(a) = pinned(said.tiles()).map(key) else {
-                return shares;
+                return;
             };
             let on = tiles::act(
                 said.tiles().clone(),
@@ -613,12 +566,11 @@ fn both(
             said.go(s);
             bare.go(s);
         }
-        Step::Resize(i, a, b) => resize(said, bare, *i, [*a, *b]),
-        Step::ResizeAside(a, b) => shares = resize_aside(said, [*a, *b]),
+        Step::Pull(i, to) => pull(said, bare, *i, *to),
+        Step::PullAside(to) => pull_aside(said, *to),
         Step::Say(s) => tell(said, s),
     }
     history.push((said.address(), bare.address()));
-    shares
 }
 
 /// One run of the erasure law from the address `first` over `steps`: the steps taken with a held
@@ -627,17 +579,13 @@ fn erased(first: &str, steps: &[Step]) -> Result<(u32, u32), TestCaseError> {
     let mut said = Model::new().expect("the destinations are a home");
     let mut bare = Model::new().expect("the destinations are a home");
     let mut say = Say::Absent;
-    // The rows of shares a resize beside the secretary set, by their free kinds.
-    let mut reached: Vec<Vec<Kind>> = Vec::new();
     said.go(first);
     bare.go(first);
     let mut history = vec![(said.address(), bare.address())];
     let (mut held_steps, mut all_steps) = (0, 0);
     for s in steps {
         let was = said.tiles().focused().clone();
-        if let Shares::Reached(kinds) = both(&mut said, &mut bare, &mut history, s) {
-            reached.push(kinds);
-        }
+        both(&mut said, &mut bare, &mut history, s);
         if let Step::Say(now) = s {
             say = now.clone();
             if was.page().pin() == Pin::Pinned {
@@ -659,18 +607,7 @@ fn erased(first: &str, steps: &[Step]) -> Result<(u32, u32), TestCaseError> {
                 "the say's secretary stands at the end"
             );
         }
-        let (mut a, mut b) = (seen(&said), seen(&bare));
-        for (seen, desk) in [(&mut a, &said), (&mut b, &bare)] {
-            let nodes = rows(desk.tiles(), &reached);
-            let set = |d: &(String, String, [u32; 2])| {
-                nodes.iter().any(|n| {
-                    n.windows(2)
-                        .any(|w| w[0].contains(&d.0) && w[1].contains(&d.1))
-                })
-            };
-            seen.4.retain(|d| !set(d));
-        }
-        prop_assert_eq!(a, b, "after {:?}", s);
+        prop_assert_eq!(seen(&said), seen(&bare), "after {:?}", s);
         prop_assert!(said.tiles().check().is_ok());
         let mut cold = Model::new().expect("the destinations are a home");
         tell(&mut cold, &say);
@@ -730,7 +667,7 @@ fn front() -> Index {
 #[test]
 fn a_page_typed_with_a_tree_tail_is_erased_by_the_secretary() {
     let steps = [
-        Step::Typed("#/mail/m~|!(|(%2F,2*),,,,,,,)".to_owned()),
+        Step::Typed("#/mail/m~|!(|(%2F,*),,,,,,,)".to_owned()),
         Step::Say(Say::Held(String::new())),
         Step::Show,
         Step::OpenInAside("#/inbox".to_owned()),

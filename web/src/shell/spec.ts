@@ -1,4 +1,4 @@
-// What the app tells the framework's tiles host (`../prosopon/tiles`): its machine is the desk, its pages are the table's,
+// What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk, its pages are the table's,
 // and a row draws no crumbs, since the way back stands in the strip (`app/pages/src/strip.rs`).
 
 import type { DeskLeaf } from "../wire/generated/pages"

@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
 use suzatary_pages::route::Route;
-use tiles::{Px, Share, Viewport};
-use tileshost::{Dressed, Pinned};
+use tiles::{Px, Viewport};
+use tileshost::{Dressed, Pinned, Pull};
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -17,7 +17,7 @@ pub(crate) trait Host {
     /// A link to `href` followed in the tile `key`.
     fn open(&mut self, key: u32, href: &str);
     fn dock(&mut self, dock: Dock);
-    fn resize(&mut self, before: u32, after: u32, shares: [Share; 2]);
+    fn pull(&mut self, before: u32, after: u32, by: Pull);
     fn room(&mut self, at: Viewport);
 }
 
@@ -38,15 +38,11 @@ impl Host for Model {
         said(self, Said::Dock { dock });
     }
 
-    fn resize(&mut self, before: u32, after: u32, shares: [Share; 2]) {
-        let shares = shares.map(|s| u32::from(s.weight()));
-        said(
-            self,
-            Said::Resize {
-                before: before.into(),
-                after: after.into(),
-                shares,
-            },
+    fn pull(&mut self, before: u32, after: u32, by: Pull) {
+        let line = (before.into(), after.into());
+        assert!(
+            Desk::update(self, Msg::Pull { line, by }).is_empty(),
+            "a line pulled moves no address"
         );
     }
 
@@ -111,24 +107,19 @@ fn step() -> impl Strategy<Value = Step> {
 /// The pages of each workspace, in order.
 fn workspaces(t: &tiles::Tiles<Route>) -> Vec<Vec<Route>> {
     t.root()
-        .parts()
-        .map(|p| {
-            p.tree
-                .leaves()
-                .into_iter()
-                .map(|l| l.page().clone())
-                .collect()
-        })
+        .iter()
+        .map(|p| p.leaves().into_iter().map(|l| l.page().clone()).collect())
         .collect()
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// A request changes nothing: the desk answers one move and draws and prints what it did before.
+    /// A request answers one move, and the desk keeps the tree it acted on, whose print is the
+    /// move's address.
     /// A request to replace is answered in place. One to push is answered as a new entry exactly
     /// where something new comes into view (`tiles::entry`), and Back and Forward then read each
-    /// workspace as it was. Only that move, told back as a move of the address, changes the tree;
+    /// workspace as it was. That move, told back as a move of the address, changes nothing drawn;
     /// and after every step the desk's address is the host's, so every address the host holds
     /// reached the desk, the desk's own pushes included.
     #[test]
@@ -142,6 +133,7 @@ proptest! {
         prop_assert_eq!(desk.address(), at.clone());
         for s in steps {
             let mut asked = None;
+            let mut kept = None;
             let m = suzatary_pages::desk::measures();
             let band = Viewport { w: room.w, h: room.h + m.row };
             let answered = match s {
@@ -155,11 +147,12 @@ proptest! {
                         Origin::Tile { key: keys[i.index(keys.len())] }
                     });
                     let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
-                    let (was, drawn, tiles) = (desk.address(), desk.drawing(room).drawing, desk.tiles().clone());
+                    let (was, tiles) = (desk.address(), desk.tiles().clone());
                     let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
-                    prop_assert_eq!(desk.address(), was.clone());
-                    prop_assert_eq!(desk.drawing(room).drawing, drawn);
                     prop_assert_eq!(answer.len(), 1);
+                    let (Navigate::Push { url } | Navigate::Replace { url }) = &answer[0];
+                    prop_assert_eq!(&desk.address(), url);
+                    kept = Some(desk.drawing(room).drawing);
                     let pushed = matches!(answer[0], Navigate::Push { .. });
                     prop_assert!(entry || !pushed);
                     asked = entry.then_some((tiles, pushed, was));
@@ -168,6 +161,9 @@ proptest! {
             };
             performed(&mut desk, &mut at, answered);
             prop_assert_eq!(desk.address(), at.clone());
+            if let Some(kept) = kept {
+                prop_assert_eq!(desk.drawing(room).drawing, kept);
+            }
             if let Some((before, pushed, was)) = asked {
                 prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles(), band, &m) == tiles::Entry::Push);
                 if pushed {

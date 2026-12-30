@@ -19,27 +19,27 @@ export namespace onscreen {
 }
 export default onscreen
 
-type Machine = InstanceType<typeof import("../pages/views.js").Onscreen>
-let machine: Machine | null = null
+type Circuit = InstanceType<typeof import("../pages/views.js").Onscreen>
+let circuit: Circuit | null = null
 const early: onscreen.Event[] = []
 
 const step = (f: onscreen.Fold, e: onscreen.Event): onscreen.Fold => {
-  if (machine === null) return (early.push(e), f)
-  const moved: onscreen.Fold | null = JSON.parse(machine.step(JSON.stringify(e)))
+  if (circuit === null) return (early.push(e), f)
+  const moved: onscreen.Fold | null = JSON.parse(circuit.step(JSON.stringify(e)))
   return moved === null ? f : moved
 }
 
 export const store = source.create<onscreen.Fold, onscreen.Event>(onscreen.UNLOADED, step)
 
 void loaded.ready.then(glue => {
-  machine = new glue.Onscreen()
+  circuit = new glue.Onscreen()
   for (const e of early.splice(0)) store.dispatch(e)
 })
 
 // When the fold shown next moves, in the owner's zone; never before the module has stepped one.
 export const wake = (now: number, zone: time.Zone): Wake =>
-  machine === null ? { type: "Never" } : JSON.parse(machine.wake(JSON.stringify({ now, offsets: [...rehearsal.offsetsOf(zone)] } satisfies WakeAsk)))
+  circuit === null ? { type: "Never" } : JSON.parse(circuit.wake(JSON.stringify({ now, offsets: [...rehearsal.offsetsOf(zone)] } satisfies WakeAsk)))
 
 // Whether the page says the fold on screen is old, given the stream's link; a fold nobody has stepped says nothing.
 export const banner = (link: StreamLink, zone: time.Zone): StaleBanner =>
-  machine === null ? { type: "Hidden" } : JSON.parse(machine.banner(JSON.stringify({ link, offsets: [...rehearsal.offsetsOf(zone)] } satisfies BannerAsk)))
+  circuit === null ? { type: "Hidden" } : JSON.parse(circuit.banner(JSON.stringify({ link, offsets: [...rehearsal.offsetsOf(zone)] } satisfies BannerAsk)))

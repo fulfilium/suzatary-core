@@ -1,6 +1,6 @@
 //! The Inbox's shared part on a page: where each card's tap stands, how a tap is made, and the program that lets a page
 //! hold the part.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use prodrome_data::sign::{PublicKey, Signature};
@@ -19,7 +19,7 @@ use viewtree::live::{self, Live, Spoken};
 use viewtree::page::{Input, Offer, Pressed, Reply, Slot};
 use viewtree::replica::{Computes, End, Heads, Network};
 use viewtree::state::{KnownPart, ObjectKey, Said, Update};
-use viewtree::{Handle, Node, Parts, Program, Source, Subs, view};
+use viewtree::{Handle, Node, Parts, Program, Sealed, Source, Subs, view};
 
 #[derive(Parts)]
 #[store(Held)]
@@ -64,14 +64,14 @@ enum Making {
 /// What the host gives for a tap that needs it.
 #[derive(Debug, Clone, FromJson)]
 #[serde(tag = "type")]
-pub(crate) enum Sealed {
+pub(crate) enum Given {
     /// The typed value, sealed for the box alone.
     Value { sealed: String },
     /// This device's signature over the registration of the device that the card asks to trust.
     Endorsed { key: String, signature: String },
 }
 
-impl Sealed {
+impl Given {
     fn tap(self, note: String) -> Result<TapAnswer, String> {
         match self {
             Self::Value { sealed } => SealedValue::try_from(sealed)
@@ -274,7 +274,7 @@ impl Shared {
     pub(crate) fn sealed(
         &mut self,
         proposal: &ProposalId,
-        answer: Result<Sealed, String>,
+        answer: Result<Given, String>,
     ) -> Result<(), Unmade> {
         let Some(Making::Sealing(draft, note)) = self.making.remove(proposal) else {
             return Ok(());
@@ -466,10 +466,9 @@ impl<P: Shares<Msg: 'static>> Program for Sharing<P> {
         }
     }
 
-    fn unanswered(m: &P::Model) -> BTreeSet<ObjectKey> {
-        let mut writes = P::unanswered(m);
-        writes.extend(P::unheard(m).live().into_iter().flat_map(Live::unanswered));
-        writes
+    fn sealed(m: &P::Model) -> Sealed {
+        let shared = P::unheard(m).live().map(Live::sealed).unwrap_or_default();
+        P::sealed(m).and(shared)
     }
 
     fn subscriptions(m: &P::Model) -> Subs<Self::Slot, Self::Sub> {

@@ -1,6 +1,5 @@
 //! The desk under a host's runs of inputs, in any order: an address typed or a deep link, a link
-//! tapped in a tile or outside every tile whose answer the host performs late (a tap during a
-//! navigation), a destination gone to by its key, Back and Forward, a room that moves and the
+//! tapped in a tile or outside every tile, whose answer the host performs at once, a destination gone to by its key, Back and Forward, a room that moves and the
 //! secretary docked or let go. The host keeps a history as the browser does and tells the desk the
 //! entry before the reader's before each move, as `web/src/shell/tiles.ts` does. After every input
 //! the host and the desk agree on the address, the focused page's print parses back to it, a crumb
@@ -22,11 +21,8 @@ use super::route::{hash, link, viewport};
 enum Input {
     /// An address typed, or a link from outside the app (a bookmark, a notification).
     Typed(String),
-    /// A link followed in a drawn tile (`Some`) or outside every tile, its answer kept to be
-    /// performed later.
+    /// A link followed in a drawn tile (`Some`) or outside every tile.
     Tapped(Option<Index>, String),
-    /// The oldest answer kept, performed.
-    Performed,
     /// A destination gone to by its key, as the keyboard pushes it.
     Keyed(Index),
     Back,
@@ -41,7 +37,6 @@ fn input() -> impl Strategy<Value = Input> {
     prop_oneof![
         hash().prop_map(Input::Typed),
         (proptest::option::of(any::<Index>()), link()).prop_map(|(at, h)| Input::Tapped(at, h)),
-        Just(Input::Performed),
         any::<Index>().prop_map(Input::Keyed),
         Just(Input::Back),
         Just(Input::Forward),
@@ -60,7 +55,6 @@ struct Run {
     desk: Model,
     history: History,
     room: Viewport,
-    pending: Vec<Navigate<String>>,
     /// The focused page each address showed when it was the reader's.
     seen: BTreeMap<String, String>,
 }
@@ -74,7 +68,6 @@ impl Run {
                 at: 0,
             },
             room,
-            pending: Vec::new(),
             seen: BTreeMap::new(),
         };
         run.tell(Said::Room {
@@ -135,11 +128,7 @@ impl Run {
                 });
                 let to = Navigate::Push { url: href };
                 let answer = Desk::update(&mut self.desk, Msg::Requested(Requested { from, to }));
-                self.pending.extend(answer);
-            }
-            Input::Performed => {
-                if !self.pending.is_empty() {
-                    let m = self.pending.remove(0);
+                for m in answer {
                     self.perform(m);
                 }
             }

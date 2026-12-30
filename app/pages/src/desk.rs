@@ -5,26 +5,22 @@
 
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
-use tiles::{
-    Act, Axis, Entry, Fit, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles, Tree, Unfit,
-    Viewport,
-};
-use tileshost::{Dressed, Painted, Pinned, Shares, Stands, Way};
+use tiles::{Act, Entry, Measures, Policy, Px, RootRow, Tabs, Tiles, Tree, Unfit, Viewport};
+use tileshost::{Dressed, Painted, Pinned, Pull, Stands, Way};
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
 use crate::destination::{self, Bar};
 use crate::measure;
-use crate::route::{Fold, Kind, Route};
+use crate::route::{Fold, Route};
 use prosopon::Never;
 
 pub struct Desk;
 
 #[derive(Clone)]
 pub struct Model {
+    /// The tree on the screen, with where its lines stand. The address does not carry the lines.
     tiles: Tiles<Route>,
-    /// The shares set at dividers in this tab. The address does not carry them.
-    shares: Shares<Kind>,
     dock: Dock,
     room: Viewport,
     /// The tree of the history's entry before the reader's, where it has one.
@@ -36,6 +32,11 @@ pub enum Msg {
     Changed(String),
     Requested(Requested<String, Origin>),
     Said(Said),
+    /// The person did `by` with the divider between the tiles `line`, and let it go.
+    Pull {
+        line: (u64, u64),
+        by: Pull,
+    },
 }
 
 /// What the host tells the desk beside the address.
@@ -45,15 +46,6 @@ pub enum Msg {
 pub enum Said {
     Dock {
         dock: Dock,
-    },
-    /// The divider between the tiles `before` and `after` set to the shares of these weights, 1
-    /// to 3; any other weight changes nothing.
-    Resize {
-        #[ts(type = "number")]
-        before: u64,
-        #[ts(type = "number")]
-        after: u64,
-        shares: [u32; 2],
     },
     /// The room's `w` and `h` in pixels at the 16px root.
     Room {
@@ -132,12 +124,8 @@ impl Program for Desk {
                 m.settle();
                 Vec::new()
             }
-            Msg::Said(Said::Resize {
-                before,
-                after,
-                shares,
-            }) => {
-                m.shares.set(&m.tiles, before, after, shares);
+            Msg::Pull { line, by } => {
+                m.tiles = m.pulled(line, by);
                 Vec::new()
             }
             Msg::Said(Said::Room { w, h }) => {
@@ -320,18 +308,11 @@ impl Model {
     ///
     /// `Unfit` where the destinations are not a well-formed home.
     pub fn new() -> Result<Model, Unfit> {
-        let part = |r: Route| Part::new(Share::ONE, Tree::Leaf(r));
         let [first, rest @ ..] = Route::destinations();
-        let home = Node::new(
-            Axis::Across,
-            Fit::Never,
-            part(first),
-            rest.into_iter().map(part).collect(),
-            0,
-        );
+        let rest = rest.into_iter().map(Tree::Leaf).collect();
+        let home = Tabs::new(Tree::Leaf(first), rest, 0);
         Tiles::new(home, Policy::default()).map(|tiles| Model {
             tiles,
-            shares: Shares::default(),
             dock: Dock::Absent,
             room: Viewport { w: Px(0), h: Px(0) },
             behind: None,
@@ -353,7 +334,7 @@ impl Model {
     /// The tree an address reads against these tiles, unless it is the address of the tree the
     /// desk holds, whose tiles then stay as they are.
     fn read(&self, url: &str) -> Tiles<Route> {
-        let tiles = if url == self.address() {
+        let tiles = if *url == self.address() {
             self.tiles.clone()
         } else {
             tiles::parse(bare(url), &self.tiles)
@@ -365,7 +346,7 @@ impl Model {
     /// tab the tile stands in. A press outside every tile (the bar, a crumb, the palette, a key) is
     /// the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
     /// into view (`tiles::entry`), and the reader's entry again where it does not.
-    fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
+    fn requested(&mut self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
         let (push, href) = match to {
             Navigate::Push { url } => (true, url),
@@ -385,21 +366,29 @@ impl Model {
         let target = settled(target, &self.dock);
         let url = address(&target);
         let m = measures();
-        match (
-            push,
-            tiles::entry(
-                &self.shares.shown(&self.tiles),
-                &target,
-                Viewport {
-                    w: self.room.w,
-                    h: self.room.h + m.row,
-                },
-                &m,
-            ),
-        ) {
+        let room = Viewport {
+            w: self.room.w,
+            h: self.room.h + m.row,
+        };
+        let entry = tiles::entry(&self.tiles, &target, room, &m);
+        // The address carries no line: the tree acted on is kept, so its print reads as itself.
+        self.tiles = target;
+        match (push, entry) {
             (true, Entry::Push) => Navigate::Push { url },
             (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
         }
+    }
+
+    /// The tiles as they stand once `by` is done with the divider between the tiles `line`; the
+    /// same tiles where the room draws no such divider.
+    fn pulled(&self, line: (u64, u64), by: Pull) -> Tiles<Route> {
+        tileshost::pull(&self.tiles, self.room, &measures(), line, by)
+    }
+
+    /// The drawing while the divider between the tiles `line` is held there: nothing is kept.
+    #[must_use]
+    pub fn pulling(&self, line: (u64, u64), by: Pull) -> Shown {
+        self.shows(&self.pulled(line, by), self.room)
     }
 
     fn settle(&mut self) {
@@ -425,9 +414,12 @@ impl Model {
     /// The tiles as the room draws them, with the bar and the focused leaf beside.
     #[must_use]
     pub fn drawing(&self, room: Viewport) -> Shown {
+        self.shows(&self.tiles, room)
+    }
+
+    fn shows(&self, tiles: &Tiles<Route>, room: Viewport) -> Shown {
         let Painted { drawing, root } = tileshost::draw(
-            &self.tiles,
-            &self.shares,
+            tiles,
             room,
             &Way {
                 measures: measures(),
@@ -446,7 +438,7 @@ impl Model {
                     more: r.more.iter().map(tab).collect(),
                 })
                 .unwrap_or_default(),
-            here: Face::of(self.tiles.focused().page()),
+            here: Face::of(tiles.focused().page()),
         }
     }
 

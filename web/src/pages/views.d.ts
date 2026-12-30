@@ -13,7 +13,7 @@ export function fold_key(known: string): string | undefined;
 /** `suzatary_api::fold_key::until_ms`: the epoch milliseconds a fold's `next.at` names; throws on a text that is no ISO instant. */
 export function fold_until(at: string): number;
 
-/** The machine of one field of Typst source (`sourcefield::SourceField`, `viewtree::export_machine!` in `app/pages/src/lib.rs`): JSON of a `SourceEvent` in, of a `SourceStep` out. */
+/** The circuit of one field of Typst source (`sourcefield::SourceField`, `viewtree::export_circuit!` in `app/pages/src/lib.rs`): JSON of a `SourceEvent` in, of a `SourceStep` out. */
 export class Editor {
   constructor();
   /** JSON of the `SourceReading` it opens with. */
@@ -22,7 +22,7 @@ export class Editor {
   free(): void;
 }
 
-/** The fold on screen (`app/pages/src/onscreen.rs`, `viewtree::export_machine!`): JSON of an `OnscreenEvent` in, of an `OnscreenFold` out. */
+/** The fold on screen (`app/pages/src/onscreen.rs`, `viewtree::export_circuit!`): JSON of an `OnscreenEvent` in, of an `OnscreenFold` out. */
 export class Onscreen {
   constructor();
   /** JSON of null when the event changes nothing. */
@@ -34,7 +34,7 @@ export class Onscreen {
   free(): void;
 }
 
-/** The app's one stack of sheets (`app/pages/src/layers.rs`, `viewtree::export_machine!`): JSON of a stack event in, of what it tells out. */
+/** The app's one stack of sheets (`app/pages/src/layers.rs`, `viewtree::export_circuit!`): JSON of a stack event in, of what it tells out. */
 export class Stacking {
   constructor();
   /** JSON of the `StackReading` it opens with. */
@@ -43,7 +43,7 @@ export class Stacking {
   free(): void;
 }
 
-/** A share that settles to a new one (`components::Settle`, `viewtree::export_machine!`): JSON of a `SettleEvent` in, of a `Settle` out. */
+/** A share that settles to a new one (`components::Settle`, `viewtree::export_circuit!`): JSON of a `SettleEvent` in, of a `Settle` out. */
 export class Settling {
   constructor();
   step(event: string): string;
@@ -129,4 +129,8 @@ export class Desk extends Page {
   changed(url: string): Uint8Array;
   /** JSON of `Requested`: a link followed or an open asked. */
   requested(request: string): Uint8Array;
+  /** The line between the tiles keyed `before` and `after` taken where JSON of a `Pull` says, and kept. */
+  pull(before: number, after: number, by: string): Uint8Array;
+  /** JSON of the `Shown` while that line is held there: nothing is kept. */
+  pulling(before: number, after: number, by: string): string;
 }
