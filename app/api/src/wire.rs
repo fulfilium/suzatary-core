@@ -546,6 +546,14 @@ pub struct ContentPayload {
     pub objects: Vec<Content>,
 }
 
+/// `GET /api/<chain>/fragments?hashes=<names>`: the HTML of the texts asked for by name, the
+/// argument half of the key a fold names them by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FragmentsPayload {
+    /// Each found, under its whole key; a name of nothing this chain draws is left out.
+    pub fragments: Vec<(String, String)>,
+}
+
 /// `POST /api/objects` and `POST /api/stores/<store>/objects`: literals, and what travels beside
 /// them; a name is what the bytes are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
