@@ -18,6 +18,10 @@ export namespace address {
     return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
   }
 
+  // The address in the bar, spelled as the desk prints it. The browser writes `%3E` for the `>` that opens a path; a page's
+  // own `>` reads the same either way, and the desk's print spells one inside the tree `%253E`.
+  const shown = (): string => window.location.hash.replaceAll("%3E", ">")
+
   const mark = (push: boolean): void => {
     const l = app.now().log
     const href = routelog.address(l)
@@ -54,7 +58,7 @@ export namespace address {
 
   // The browser moved (its back or forward, a hash typed or set): the log reads the entry it moved to.
   const moved = (state: unknown): void => {
-    const to = window.location.hash
+    const to = shown()
     const at = markOf(state)
     if (at === null) {
       // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
@@ -95,7 +99,7 @@ export namespace address {
   // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
   export const install = (requested: (to: Navigate<string>) => void): string => {
     window.history.scrollRestoration = "manual"
-    const first = window.location.hash
+    const first = shown()
     window.addEventListener("popstate", e => moved(e.state))
     window.addEventListener("hashchange", () => moved(window.history.state))
     document.addEventListener("click", e => {
