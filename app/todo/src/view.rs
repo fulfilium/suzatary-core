@@ -211,7 +211,7 @@ pub fn fragments<R: Render + ?Sized>(
     render: &R,
     sources: &[Escaped],
     wanted: &BTreeSet<String>,
-) -> Vec<(String, String)> {
+) -> BTreeMap<String, String> {
     let named: BTreeMap<String, &Escaped> = sources
         .iter()
         .filter_map(|source| {

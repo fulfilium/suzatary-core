@@ -1905,6 +1905,12 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([routes::content(&lines.lines, &hashes).expect("the lines' content")]);
     samples.add([skeleton]);
     samples.add([chain_skeleton_of(&bundle)]);
+    samples.add([api::FragmentsPayload {
+        fragments: std::collections::BTreeMap::from([(
+            "a1 b2".to_owned(),
+            "<p>Email Harrow</p>".to_owned(),
+        )]),
+    }]);
     samples.add([api::WaitingPayload {
         count: 2,
         unplaced: std::collections::BTreeMap::from([(

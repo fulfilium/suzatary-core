@@ -551,7 +551,8 @@ pub struct ContentPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FragmentsPayload {
     /// Each found, under its whole key; a name of nothing this chain draws is left out.
-    pub fragments: Vec<(String, String)>,
+    #[ts(type = "Record<string, string>")]
+    pub fragments: BTreeMap<String, String>,
 }
 
 /// `POST /api/objects` and `POST /api/stores/<store>/objects`: literals, and what travels beside
@@ -1312,6 +1313,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<WatchesPayload>();
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();
+    visit.visit::<FragmentsPayload>();
     visit.visit::<SkeletonPayload>();
     visit.visit::<suzatary_signatures::chain_skeleton::ChainSkeleton>();
     visit.visit::<WaitingPayload>();
