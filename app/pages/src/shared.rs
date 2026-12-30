@@ -126,7 +126,7 @@ enum Inbox {
     Away,
     /// It could not be read, in these words.
     Unread(String),
-    Open(Opens, Box<Live<State>>),
+    Open(Box<Opens>, Box<Live<State>>),
 }
 
 /// The Inbox's shared part, with the taps that are not in it yet.
@@ -171,7 +171,7 @@ impl Shared {
 
     /// Whether the page is in the talk that `opens` begins. One that failed is over.
     fn talks(&self, opens: &Opens) -> bool {
-        matches!(&self.inbox, Inbox::Open(of, live) if of == opens && live.known().is_ok())
+        matches!(&self.inbox, Inbox::Open(of, live) if **of == *opens && live.known().is_ok())
     }
 
     fn reads(&mut self, begun: Begun) {
@@ -205,7 +205,7 @@ impl Shared {
             None => live,
             Some(before) => live.on_the_device_of(before),
         };
-        self.inbox = Inbox::Open(opens, Box::new(live));
+        self.inbox = Inbox::Open(Box::new(opens), Box::new(live));
         self.offer();
     }
 
