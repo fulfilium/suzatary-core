@@ -424,8 +424,8 @@ pub enum Local {
     Device,
     /// Every proposal as this device's Inbox stands (`InboxProposalsPayload`).
     Proposals,
-    /// What a page opens the Inbox's shared part with (`suzatary_taps::opening::Opening`), given again only when the
-    /// person, the device's key or the box is another.
+    /// What a page opens the Inbox's shared part with (`suzatary_taps::opening::Opening`), given again each time
+    /// that the box moves.
     Inbox,
     /// As the box last folded it (`FoldPayload`).
     Decisions {
