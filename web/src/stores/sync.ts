@@ -26,6 +26,7 @@ import onscreen, { store } from "../app/store"
 import loaded from "../pages/loaded"
 import serial from "../algebra/serial"
 import folds from "./folds"
+import once from "../algebra/once"
 import sources from "../algebra/source"
 import { fragments } from "../wire/api"
 import { listedIn } from "./core"
@@ -210,6 +211,9 @@ export const readFolds: folds.Cache = folds.cache(boxHeads, () => heard.state().
   return own === null ? boxFolds.of(chain) : { ...own, entries: await drawn(chain, own.entries) }
 }, time.now)
 
+/** One ask for a set of names while it is on its way: the list and its other readers lack the same texts at once. */
+const asking = once.sharedEach<boolean>()
+
 /**
  * `entries` of `chain` with the typst HTML this device has, what it lacks asked of the box by name. `Relist` stops at a
  * name the box does not answer, so a text it will not draw is asked once.
@@ -220,7 +224,8 @@ async function drawn(chain: string, entries: readonly Entry[]): Promise<Entry[]>
   try {
     let filled = await richkeep.fill(entries)
     for (let next = listedIn(relist, richkeep.lacking(filled)); next.type === "Fetch"; next = listedIn(relist, richkeep.lacking(filled))) {
-      relist.fetched(await fragments(chain, next.need).then(richkeep.keepPairs).then(() => true, () => false))
+      const { need } = next
+      relist.fetched(await asking(`${chain} ${need.join(" ")}`, () => fragments(chain, need).then(richkeep.keepPairs).then(() => true, () => false)))
       filled = await richkeep.fill(entries)
     }
     return filled
