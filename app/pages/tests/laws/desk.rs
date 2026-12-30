@@ -54,10 +54,10 @@ impl Host {
         Route::parse(self.desk.drawing(self.room).about.href())
     }
 
-    /// The address of the press that shows the secretary about the page in focus.
+    /// The strip's press that shows the secretary about the page in focus, where it offers one.
     fn secretary(&self) -> Option<String> {
         let shown = serde_json::to_value(self.desk.drawing(self.room)).expect("a drawing is JSON");
-        shown["secretary"]["to"].as_str().map(str::to_owned)
+        (shown["secretary"]["type"] == "Offered").then(|| Route::Aside.href())
     }
 
     /// The key of the drawn tile `page` stands in, in another pane than the secretary's.
@@ -109,6 +109,21 @@ proptest! {
         let page = Route::parse(&page);
         let host = Host::new(None, room, &format!("{}~{tree}", page.href()));
         prop_assert_eq!(host.here(), page);
+    }
+
+    /// A press of an address the desk draws around its tiles goes to the desk that address prints,
+    /// whichever page it is pressed from.
+    #[test]
+    fn an_address_the_desk_offers_goes_to_its_desk(walk in prop::collection::vec((link(), any::<prop::sample::Index>()), 1..8), room in viewport()) {
+        let mut host = Host::new(None, room, "#/");
+        for (page, offer) in walk {
+            host.press(Origin::Outside, &Route::parse(&page).href());
+            let shown = host.desk.drawing(room);
+            let offered: Vec<&str> = shown.offered().collect();
+            let to = *offer.get(&offered);
+            host.press(Origin::Outside, to);
+            prop_assert_eq!(&host.at, to);
+        }
     }
 
     /// The secretary shown from a page is about that page, and once the two stand side by side about

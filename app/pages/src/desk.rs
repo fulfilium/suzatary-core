@@ -238,6 +238,26 @@ pub struct Shown {
     pub kept: String,
 }
 
+impl Shown {
+    /// The addresses of desks drawn around the tiles: a press of one goes to its desk.
+    pub fn offered(&self) -> impl Iterator<Item = &str> {
+        let Drawing { tiles, rows, .. } = &self.drawing;
+        let Bar { shown, more } = &self.bar;
+        let closes = tiles.iter().filter_map(|t| Some(&t.closes.as_ref()?.to));
+        let crumbs = rows.iter().flat_map(|r| &r.crumbs).map(|c| &c.to);
+        let beside = self.beside.iter().map(|b| &b.to);
+        closes
+            .chain(crumbs)
+            .chain(shown.iter().chain(more).map(|t| &t.href))
+            .chain(beside)
+            .map(String::as_str)
+    }
+
+    fn offers(&self, address: &str) -> bool {
+        self.offered().any(|to| to == address)
+    }
+}
+
 /// An application, and the address of the desk that has it in a pane beside the focused one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[ts(rename = "DeskBeside")]
@@ -246,17 +266,15 @@ pub struct Beside {
     pub to: String,
 }
 
-/// Where the press that shows the secretary about the page in focus goes: beside that page where the
-/// room has a pane for it, else in its place.
+/// Whether the strip offers the secretary about the page in focus. The press names the secretary's
+/// page and no desk, so one made while a move is on its way is about the page that move opens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "DeskSecretary")]
 pub(crate) enum Secretary {
     /// The secretary is on the screen, or the page in focus is one of its own.
     Here,
-    Opens {
-        to: String,
-    },
+    Offered,
 }
 
 /// The arrangement's lengths, from the tokens.
@@ -315,8 +333,9 @@ impl Model {
     }
 
     /// The address a request names. A link in a drawn tile opens its page from that tile, in the way
-    /// the tile stands in. A press outside every tile (the bar, a crumb, the palette, a key) is
-    /// the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
+    /// the tile stands in. A press outside every tile on an address the desk offers there (a crumb, a
+    /// button of the bar, "Close") goes to the desk that address prints, and any other (the palette, a
+    /// key) is the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
     /// into view (`tiles::entry`), and the reader's entry again where it does not.
     fn requested(&mut self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
@@ -333,6 +352,8 @@ impl Model {
                 let from = tiles::act(self.tiles.clone(), Act::Focus(id));
                 tiles::act(from, Act::Link(Route::parse(&href)))
             }
+            None if href == Route::Aside.href() => self.with_secretary(),
+            None if self.drawing(self.room).offers(&href) => tiles::parse(bare(&href), &self.tiles),
             None => tiles::go(bare(&href), &self.tiles),
         };
         let entry = tiles::entry(&self.tiles, &target, self.room, &measures());
@@ -399,17 +420,26 @@ impl Model {
     fn secretary(&self, aside: &App<Face>) -> Secretary {
         let own = destination::of(self.tiles.focused().page()).label
             == destination::of(&Route::Aside).label;
-        let open = match &aside.stands {
-            Stands::Focused | Stands::Drawn => return Secretary::Here,
-            Stands::Behind | Stands::Fits { .. } | Stands::Away if own => return Secretary::Here,
-            Stands::Fits { .. } => Act::Beside(Route::Aside),
-            Stands::Behind | Stands::Away => Act::Open(Route::Aside),
+        match aside.stands {
+            Stands::Focused | Stands::Drawn => Secretary::Here,
+            Stands::Behind | Stands::Fits { .. } | Stands::Away if own => Secretary::Here,
+            Stands::Behind | Stands::Fits { .. } | Stands::Away => Secretary::Offered,
+        }
+    }
+
+    /// The desk with the secretary in focus: beside the page in focus where the room has a pane for
+    /// it, else in its place.
+    fn with_secretary(&self) -> tiles::Desk<Route> {
+        let open = match tiles::stands(&self.tiles, &Route::Aside, self.room, &measures()) {
+            tiles::Stands::Fits => Act::Beside(Route::Aside),
+            tiles::Stands::Focused
+            | tiles::Stands::Drawn
+            | tiles::Stands::Behind
+            | tiles::Stands::Away => Act::Open(Route::Aside),
         };
         // Its pane comes back as it was left, which may be on a page opened from the secretary.
         let shown = tiles::act(self.tiles.clone(), open);
-        Secretary::Opens {
-            to: address(&tiles::act(shown, Act::Link(Route::Aside))),
-        }
+        tiles::act(shown, Act::Link(Route::Aside))
     }
 
     fn kept(&self) -> String {

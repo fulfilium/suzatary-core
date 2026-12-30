@@ -172,11 +172,11 @@ fn spells(s: &str) -> bool {
     })
 }
 
-/// A hash with a `~` before `|` or `-` is read as an address with a tree, damaged or not, and
-/// stands for its head when the tree does not read: no route this app prints holds one but a
-/// message id that spells `~|` or `~-`, which a hash cannot tell from a tree cut short.
+/// A hash with a `~` before `|`, `-` or `>` is read as an address with a tree, damaged or not, and
+/// stands for its head when the tree does not read; one that ends with `~*` is a tree of one page.
+/// Of these a route prints only the `~-` of a message id, as it percent-encodes the other marks.
 fn bare(h: &str) -> bool {
-    !(h.contains("~|") || h.contains("~-"))
+    !(["~|", "~-", "~>"].iter().any(|tree| h.contains(tree)) || h.ends_with("~*"))
 }
 
 proptest! {

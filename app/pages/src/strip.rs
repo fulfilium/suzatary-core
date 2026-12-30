@@ -526,7 +526,9 @@ fn panel(m: &Model) -> Node<Msg> {
 
 fn bar(facts: Option<&Facts>) -> Bar<Msg> {
     match facts.map(|f| &f.secretary) {
-        Some(Secretary::Opens { to }) => Back::Nowhere.beside("Secretary", Go::Link(to.clone())),
+        Some(Secretary::Offered) => {
+            Back::Nowhere.beside("Secretary", Go::Link(crate::route::Route::Aside.href()))
+        }
         Some(Secretary::Here) | None => Back::Nowhere.into(),
     }
 }

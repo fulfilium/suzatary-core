@@ -93,6 +93,7 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), (
     about();
     arrive(d.shown().here);
   },
+  request: (to) => host.request(to),
 }));
 
 const sheets = sheet.sheets(host.request);

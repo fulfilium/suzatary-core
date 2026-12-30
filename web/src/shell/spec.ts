@@ -1,6 +1,6 @@
 // What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk and its pages are the table's.
 
-import type { DeskLeaf } from "../wire/generated/pages"
+import type { DeskLeaf, Navigate } from "../wire/generated/pages"
 import type { tiles } from "../prosopon/tiles"
 import desk from "./desk"
 import pages from "../pages/table"
@@ -15,11 +15,20 @@ export namespace spec {
     readonly kept: () => string | null
     readonly moved: () => void
     readonly arrived: (desk: desk.T) => void
+    // Asks for an address from outside every tile.
+    readonly request: (to: Navigate<string>) => void
   }
 
-  // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it.
-  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>): (() => void) => {
+  // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it. Its
+  // address is a desk, as a crumb's is, so it is asked from outside the tile it stands in.
+  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, request: Around["request"]): (() => void) => {
     const link = el("a", { class: names.of("button") })
+    link.addEventListener("click", e => {
+      const url = address.followed(e)
+      if (url === null) return
+      e.preventDefault()
+      request({ type: "Push", url })
+    })
     const head = el("div", { class: "tilehead" }, link)
     const draw = (): void => {
       const closes = place.closes()
@@ -49,7 +58,7 @@ export namespace spec {
         const draw = await pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer })
         return root => {
           const page = draw(root)
-          const unhear = closing(root, mount.place)
+          const unhear = closing(root, mount.place, around.request)
           return { destroy: () => (unhear(), page.destroy()) }
         }
       },
