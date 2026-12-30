@@ -85,7 +85,7 @@ pub const SECRET_ASK_KEY: &str = suzatary_connect::connect::ROUTINE_TOKEN;
 /// The one calendar link `--settings` declares, on the `ics` plugin, which nothing stores.
 pub const SETTINGS_CALENDAR_LINK: &str = "PLUGIN_ICS_WORK";
 /// The `[[plugins]]` table `--settings` appends, as an operator adds one by hand: `File` never
-/// writes a plugin back. It is pinned to the fixture's release (`fixture_release`).
+/// writes a plugin back. It is pinned to the fixture's release (`fixture_bundles`).
 fn settings_calendar() -> String {
     let pin = calendar_pin();
     format!(
@@ -158,7 +158,8 @@ fn gmail_tables() -> String {
         .concat()
 }
 
-fn fixture_release() -> Release {
+/// The bundles every fixture box ships.
+fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 4] {
     let bundle: suzatary_services::plugin::Bundle =
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
     let shipped = suzatary_services::plugin::Shipped {
@@ -182,25 +183,24 @@ fn fixture_release() -> Release {
         pin: pager_pin(),
         ..fcm_shipped.clone()
     };
-    Release::new([shipped, gmail_shipped, fcm_shipped, pager_shipped])
+    [shipped, gmail_shipped, fcm_shipped, pager_shipped]
 }
 
-/// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
-/// as every deployed release does.
+/// The release a fixture box finds: `found`, after the fixture's own bundles, whose calendar has
+/// the setup the links server's stand-in has none of.
 #[must_use]
 pub fn shipping_the_calendar(found: Release) -> Release {
-    found.or_shipping(fixture_release())
+    found.admitting(fixture_bundles())
 }
 
 /// The fixture calendar's pin. With `$SUZATARY_PLUGINS` naming the fence plugin's output (the e2e
-/// links server), it is that output's `calendar` bundle, whose `emit` mode stands in for a calendar
+/// links server), it is that output's `ics` bundle, whose `emit` mode stands in for a calendar
 /// connector; otherwise it is a bundle no server here syncs.
 fn calendar_pin() -> Pin {
     let release = std::env::var_os(crate::commands::plugin::COMPONENTS)
         .map(|root| crate::commands::plugin::bundled::release(std::path::Path::new(&root)))
         .unwrap_or_default();
-    let calendar = suzatary_health::health::plugin::PluginName::known("calendar");
-    (release.pin(&calendar).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
+    (release.pin(&ics()).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
 }
 
 /// `settings` is opt-in because a real `secretspec` must never reach this box's own store;
@@ -929,8 +929,11 @@ fn a_connected_calendar(root: &Path) -> anyhow::Result<()> {
     use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 
     let calendar = suzatary_connect::connect::Connection::parse("ics", &[CONNECTED.to_owned()])?;
-    crate::instance::InstanceEdits::new(root.join("instance.toml"), fixture_release())
-        .add_connection(&calendar)?;
+    crate::instance::InstanceEdits::new(
+        root.join("instance.toml"),
+        Release::new(fixture_bundles()),
+    )
+    .add_connection(&calendar)?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let store = read.conversation_stores();
     let conversations = store.conversations();
