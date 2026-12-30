@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::destination::{Bar, Part, Tab};
+use crate::destination::{self, Bar, Part, Tab};
 
 /// Light, dark, or the machine's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -18,7 +18,7 @@ enum Theme {
 struct Item {
     label: String,
     href: String,
-    active: bool,
+    stands: destination::Standing,
     count: u32,
 }
 
@@ -75,7 +75,7 @@ impl Nav {
         let item = |tab: &Tab| Item {
             label: tab.label.clone(),
             href: tab.href.clone(),
-            active: tab.active,
+            stands: tab.stands,
             count: if matches!(tab.route, crate::route::Route::Inbox { .. }) {
                 standing.waiting
             } else {
@@ -92,7 +92,10 @@ impl Nav {
         Nav {
             tabs: bar.shown.iter().map(item).collect(),
             more: More {
-                on: bar.more.iter().any(|t| t.active),
+                on: bar
+                    .more
+                    .iter()
+                    .any(|t| t.stands == destination::Standing::Focused),
                 open: standing.open,
                 picks: standing
                     .picks

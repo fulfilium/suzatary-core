@@ -51,13 +51,11 @@ fn generates_the_pages_boundary_types() {
     d.visit::<runtime::Keyed>();
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Shown>();
-    d.visit::<suzatary_pages::desk::Dock>();
     d.visit::<suzatary_pages::desk::Opening>();
     d.visit::<suzatary_pages::desk::Said>();
     d.visit::<suzatary_pages::shell::Ask>();
     suzatary_pages::boundary(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();
-    d.visit::<suzatary_pages::shell::Pressed>();
     d.visit::<viewtree::Navigate<String>>();
     d.visit::<viewtree::Requested<String, suzatary_pages::desk::Origin>>();
     let hosted = {

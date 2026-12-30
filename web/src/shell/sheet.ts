@@ -27,7 +27,6 @@ export namespace sheet {
       shown: () => "Drawn",
       hear: () => () => {},
       request,
-      release: () => letgo(),
     }
     const draw = await program.mount("SheetPage", opened, { box: () => box, placed })
     if (mine !== opening) return
@@ -45,10 +44,13 @@ export namespace sheet {
   }
 
   // `request` is the desk's, which the bar's tabs ask too.
-  export const sheets = (request: (to: Navigate<string>) => void): Sheets => ({
-    find: () => void show(request, () => ({ type: "Find", keys: answers() })),
-    keys: () => (open?.kind === "Keys" ? open.letgo() : void show(request, () => ({ type: "Keys" }))),
-    request,
-  })
+  export const sheets = (request: (to: Navigate<string>) => void): Sheets => {
+    byId("sheet").addEventListener("shut", () => open?.letgo())
+    return {
+      find: () => void show(request, () => ({ type: "Find", keys: answers() })),
+      keys: () => (open?.kind === "Keys" ? open.letgo() : void show(request, () => ({ type: "Keys" }))),
+      request,
+    }
+  }
 }
 export default sheet

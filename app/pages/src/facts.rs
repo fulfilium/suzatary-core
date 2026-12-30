@@ -3,7 +3,7 @@
 use prodrome_json::FromJson;
 use ts_rs::TS;
 
-use crate::desk::Back;
+use crate::desk::{Beside, Secretary};
 use crate::elsewhere::{Kind, Thing, Way};
 use crate::link::Link;
 use crate::places::Place;
@@ -15,8 +15,11 @@ use crate::settings::Section;
 pub(crate) struct Facts {
     /// The address on the screen: a move is a change of it.
     pub(crate) place: String,
-    pub(crate) back: Option<Back>,
-    pub(crate) door: Door,
+    pub(crate) secretary: Secretary,
+    /// The applications that fit beside the page.
+    pub(crate) beside: Vec<Beside>,
+    /// The reference each talk on the screen beside a page is about, empty for the whole conversation.
+    pub(crate) talks: Vec<String>,
     pub(crate) link: Link,
     pub(crate) held: Vec<Thing>,
     pub(crate) syncing: Vec<Sync>,
@@ -33,19 +36,6 @@ pub(crate) struct Sync {
     /// The store's name in a sentence.
     of: String,
     words: String,
-}
-
-/// What the strip's far end offers.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "StripDoor")]
-pub(crate) enum Door {
-    Secretary,
-    /// The talk about a thing is on the screen already.
-    Talk {
-        about: String,
-    },
-    Empty,
 }
 
 /// What a copy on this device leaves out. `drops` is how many unsent changes go with the copy when
@@ -305,8 +295,9 @@ mod tests {
         ) {
             let facts = Facts {
                 place: "#/".to_owned(),
-                back: None,
-                door: Door::Empty,
+                secretary: Secretary::Here,
+                beside: Vec::new(),
+                talks: Vec::new(),
                 link: Link::Connected,
                 held: by_key(held, |t| t.key.clone()),
                 syncing: Vec::new(),

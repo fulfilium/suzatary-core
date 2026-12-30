@@ -59,8 +59,10 @@ pub enum At {
         /// A search hit's turn, where the first window ends.
         at: Option<u32>,
     },
-    /// The secretary about the thing `about` names, or about nothing named where it is empty.
-    Panel { about: String },
+    /// The talk about the thing `about` names.
+    Talk { about: String },
+    /// The secretary about the page a person was in last: `about` is `Local::Subject` as it stands.
+    Aside { about: String },
 }
 
 #[derive(Debug, Clone)]
@@ -68,7 +70,9 @@ enum Stands {
     Page,
     /// The secretary about one thing. About a card it is the card's own conversation, and the card
     /// stands above the talk about it.
-    Panel(Option<Reference>),
+    Talk(Option<Reference>),
+    /// The same about the page a person was in last, whatever it comes to be.
+    Aside(Option<Reference>),
 }
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -93,9 +97,10 @@ pub enum Hold {
     Shelf,
     Rested,
     Late,
+    About,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late, About);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -403,7 +408,6 @@ pub enum Msg {
     Named(Option<String>),
     Copy(String),
     Dismissed(String),
-    Hide,
     Flip(Folded),
 }
 
@@ -413,7 +417,7 @@ pub enum Conversation {}
 impl Stands {
     fn about(&self) -> Option<&Reference> {
         match self {
-            Stands::Panel(about) => about.as_ref(),
+            Stands::Talk(about) | Stands::Aside(about) => about.as_ref(),
             Stands::Page => None,
         }
     }
@@ -445,6 +449,29 @@ pub(crate) fn talked_in(about: Option<&Reference>) -> String {
         card.conversation.to_string()
     } else {
         DEFAULT.as_str().to_owned()
+    }
+}
+
+/// The register, the conversation and the thing of the secretary about `about`.
+fn panel(about: &str) -> (String, String, Option<Reference>) {
+    let thing = about.parse().ok();
+    (format!("panel/{about}"), talked_in(thing.as_ref()), thing)
+}
+
+/// The page a person was in last is another: the secretary opens about it as it would by itself.
+fn turned(m: &mut Model, about: &str) -> Vec<Effect> {
+    match &m.stands {
+        Stands::Aside(thing) if *thing != about.parse().ok() => {
+            let (next, effects) = Conversation::init(Flags {
+                context: m.context.clone(),
+                at: At::Aside {
+                    about: about.to_owned(),
+                },
+            });
+            *m = next;
+            effects
+        }
+        Stands::Aside(_) | Stands::Talk(_) | Stands::Page => Vec::new(),
     }
 }
 
@@ -535,11 +562,13 @@ impl Program for Conversation {
             At::Page { id, focus, at } => {
                 (format!("conversation/{id}"), id, Stands::Page, focus, at)
             }
-            At::Panel { about } => {
-                let route = format!("panel/{about}");
-                let about = about.parse().ok();
-                let id = talked_in(about.as_ref());
-                (route, id, Stands::Panel(about), false, None)
+            At::Talk { about } => {
+                let (route, id, about) = panel(&about);
+                (route, id, Stands::Talk(about), false, None)
+            }
+            At::Aside { about } => {
+                let (route, id, about) = panel(&about);
+                (route, id, Stands::Aside(about), false, None)
             }
         };
         let composer = Composer::of(&id, stands.about());
@@ -661,6 +690,10 @@ impl Program for Conversation {
             watch(Hold::Uploads, Local::Uploads),
             watch(Hold::Late, Local::Late),
         ])
+        .chain(match m.stands {
+            Stands::Aside(_) => Some(watch(Hold::About, Local::Subject)),
+            Stands::Talk(_) | Stands::Page => None,
+        })
         .collect()
     }
 
@@ -748,7 +781,6 @@ impl Program for Conversation {
             Msg::Named(Some(title)) => vec![rename(m, title)],
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Dismissed(line) => vec![acted(vec![line])],
-            Msg::Hide => vec![Effect::Release],
             Msg::Flip(fold) => {
                 m.folds
                     .set(fold.clone(), m.folds.of(&fold, Fold::Shut).flip())
@@ -775,13 +807,12 @@ impl Program for Conversation {
         .map(Msg::Composer);
         let foot = m.cards.shared().foot();
         match &m.stands {
-            Stands::Panel(about) => {
+            Stands::Talk(about) | Stands::Aside(about) => {
                 let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
                 let card = card.map(|card| view! { Div "panelcard" [card] });
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
                     view! { Div "panelheader" {Data("head") => "panel"} [
                         panel_header(m, about.as_ref()),
-                        view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
                     card,
                     transcript,
@@ -1089,6 +1120,14 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => m.restore.rested(reading),
+        Input::Held {
+            ask: Hold::About,
+            reading,
+            ..
+        } => match read::<String>(reading) {
+            Reading::Val { v } => turned(m, &v),
+            Reading::Loading | Reading::Error { .. } => Vec::new(),
+        },
         Input::Moved { .. } | Input::Kept { .. } | Input::Changed { .. } => Vec::new(),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),

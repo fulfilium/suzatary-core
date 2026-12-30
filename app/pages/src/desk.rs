@@ -1,16 +1,15 @@
-//! The app's one `viewtree::Application`: the bar's destinations are the root's workspaces and a
-//! page's route is a leaf, arranged for the room and drawn by the host. The address is the tree's
-//! print, bare where the tree is a workspace's home or a home with one page opened from it. The
-//! secretary beside a page is the pinned leaf `Route::Aside`, held by the `Dock` (`dock::of`).
+//! The app's one `viewtree::Application`: a `tiles::Desk` of the app's pages, arranged for the room and
+//! drawn by the host. Beside it stands the page the secretary is about: the last one that had the
+//! focus and is not the secretary's own (`Route::Aside`).
 
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
-use tiles::{Act, Entry, Measures, Policy, Px, RootRow, Tabs, Tiles, Tree, Unfit, Viewport};
-use tileshost::{Dressed, Painted, Pinned, Pull, Stands, Way};
+use tiles::{Act, Entry, Measures, Policy, Px, Viewport};
+use tileshost::{App, Drawing, Dressed, Pull, Stands, Way};
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
-use crate::destination::{self, Bar};
+use crate::destination::{self, Bar, Standing};
 use crate::measure;
 use crate::route::{Fold, Route};
 use prosopon::Never;
@@ -19,12 +18,20 @@ pub struct Desk;
 
 #[derive(Clone)]
 pub struct Model {
-    /// The tree on the screen, with where its lines stand. The address does not carry the lines.
-    tiles: Tiles<Route>,
-    dock: Dock,
+    /// The desk on the screen, with where its lines stand and the ways of the applications no pane
+    /// shows. The address carries neither.
+    tiles: tiles::Desk<Route>,
+    /// The last page in focus that is not the secretary's.
+    about: Route,
     room: Viewport,
-    /// The tree of the history's entry before the reader's, where it has one.
-    behind: Option<Tiles<Route>>,
+}
+
+/// What the device keeps of a desk.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    desk: tiles::Saved<Route>,
+    about: Route,
 }
 
 #[derive(Debug, Clone)]
@@ -44,18 +51,8 @@ pub enum Msg {
 #[serde(tag = "type")]
 #[ts(rename = "DeskSaid")]
 pub enum Said {
-    Dock {
-        dock: Dock,
-    },
     /// The room's `w` and `h` in pixels at the 16px root.
-    Room {
-        w: u32,
-        h: u32,
-    },
-    /// The history's entry before the reader's, told before the address moves.
-    Behind {
-        address: Option<String>,
-    },
+    Room { w: u32, h: u32 },
 }
 
 /// Where a request came from: the tile `key`, or outside every tile (the bar, a crumb).
@@ -76,28 +73,25 @@ pub struct Opening {
     pub url: String,
     pub w: u32,
     pub h: u32,
-    pub dock: Dock,
+    /// `Shown::kept` as the device last kept it.
+    pub kept: Option<String>,
 }
 
 #[derive(FromJson)]
-#[serde(try_from = "Opening")]
+#[serde(from = "Opening")]
 pub struct Flags {
     model: Model,
     url: String,
 }
 
-impl TryFrom<Opening> for Flags {
-    type Error = String;
-
-    /// Refused where the destinations are not a well-formed home.
-    fn try_from(o: Opening) -> Result<Flags, String> {
-        let mut model = Model::new().map_err(|e| format!("{e:?}"))?;
-        model.dock = o.dock;
+impl From<Opening> for Flags {
+    fn from(o: Opening) -> Flags {
+        let mut model = Model::new(o.kept.as_deref());
         model.room = Viewport {
             w: Px(o.w),
             h: Px(o.h),
         };
-        Ok(Flags { model, url: o.url })
+        Flags { model, url: o.url }
     }
 }
 
@@ -119,21 +113,12 @@ impl Program for Desk {
         match msg {
             Msg::Changed(url) => m.changed(&url),
             Msg::Requested(r) => vec![m.requested(r)],
-            Msg::Said(Said::Dock { dock }) => {
-                m.dock = dock;
-                m.settle();
-                Vec::new()
-            }
             Msg::Pull { line, by } => {
                 m.tiles = m.pulled(line, by);
                 Vec::new()
             }
             Msg::Said(Said::Room { w, h }) => {
                 m.room = Viewport { w: Px(w), h: Px(h) };
-                Vec::new()
-            }
-            Msg::Said(Said::Behind { address }) => {
-                m.behind = address.map(|a| m.read(&a));
                 Vec::new()
             }
         }
@@ -200,17 +185,6 @@ impl viewtree::host::Hosted for Desk {
     }
 }
 
-/// Where the secretary stands beside the focused workspace's pages (`dock::of`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Dock {
-    /// Not beside the pages: the focused workspace is the secretary's own, or nothing shows it.
-    Absent,
-    /// Docked at the focused workspace's end (`Act::Hold`): drawn beside its pages where the room
-    /// holds it, and behind them, one crumb away, where it does not.
-    Held { about: String },
-}
-
 /// What the app adds to each leaf the host draws: its address, its label, its route as data and whether
 /// that page draws the shell's fold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -227,7 +201,7 @@ impl Face {
     fn of(route: &Route) -> Face {
         Face {
             href: route.href(),
-            label: destination::word(route).to_owned(),
+            label: destination::word(route),
             route: route.clone(),
             fold: route.fold(),
         }
@@ -247,82 +221,91 @@ impl Dressed for Route {
     fn leaf(&self) -> Face {
         Face::of(&Route::parse(&self.page()))
     }
-
-    fn href(&self) -> String {
-        Route::href(self)
-    }
-
-    fn subject(&self) -> Option<Route> {
-        Route::subject(self)
-    }
 }
 
-/// What the desk's view hands the host: the host's drawing, the bar beside it and the focused
-/// leaf.
+/// What the desk's view hands the host: the host's drawing, what stands around it, and the focused leaf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Shown {
-    pub drawing: tileshost::Drawing<Face>,
+    pub drawing: Drawing<Face>,
     pub bar: Bar,
+    /// The applications a pane of their own has room for beside the focused one.
+    pub beside: Vec<Beside>,
+    pub(crate) secretary: Secretary,
     pub here: Face,
-    pub(crate) back: Option<Back>,
+    /// The page the secretary beside a page is about.
+    pub about: Face,
+    /// What the device keeps, for the next `Opening`.
+    pub kept: String,
 }
 
-/// The strip's way back, named by the page it goes to.
+/// An application, and the address of the desk that has it in a pane beside the focused one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-#[ts(rename = "DeskBack")]
-pub(crate) struct Back {
-    pub(crate) label: String,
-    pub(crate) to: String,
-    pub(crate) by: By,
+#[ts(rename = "DeskBeside")]
+pub struct Beside {
+    pub label: String,
+    pub to: String,
 }
 
-/// `Behind` is the page the history's entry before the reader's has in focus, or the page that a
-/// talk alone on the screen covers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-#[ts(rename = "DeskBackBy")]
-pub(crate) enum By {
-    Behind,
-    Link,
+/// Where the press that shows the secretary about the page in focus goes: beside that page where the
+/// room has a pane for it, else in its place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "DeskSecretary")]
+pub(crate) enum Secretary {
+    /// The secretary is on the screen, or the page in focus is one of its own.
+    Here,
+    Opens {
+        to: String,
+    },
 }
 
 /// The arrangement's lengths, from the tokens.
 #[must_use]
 pub fn measures() -> Measures {
-    // `crumb` bounds the destinations the bar shows. No row takes room: the strip has the way back
-    // and the tabs, so the arrangement gives the crumbs and draws none.
     // Where pages have no room side by side the focused one is drawn alone: no height is enough
     // for a stack, so a phone shows one page.
     Measures {
         divider: Px(measure::DIVIDER),
-        row: Px(0),
-        crumb: Px(measure::CRUMB),
+        row: Px(measure::CRUMBS),
+        crumb: Px(0),
         tall: Px(u32::MAX),
-        root_row: RootRow::Top,
     }
 }
 
+/// The tabs the bar holds at `w`, a place left for More.
+const fn holds(w: Px) -> usize {
+    (w.0 / measure::CRUMB).saturating_sub(1) as usize
+}
+
 impl Model {
-    /// The root: the bar's destinations, never side by side, each its home page alone.
-    ///
-    /// # Errors
-    ///
-    /// `Unfit` where the destinations are not a well-formed home.
-    pub fn new() -> Result<Model, Unfit> {
-        let [first, rest @ ..] = Route::destinations();
-        let rest = rest.into_iter().map(Tree::Leaf).collect();
-        let home = Tabs::new(Tree::Leaf(first), rest, 0);
-        Tiles::new(home, Policy::default()).map(|tiles| Model {
+    /// The desk the device kept, or the bar's first application alone where it kept none this build
+    /// reads.
+    #[must_use]
+    pub fn new(kept: Option<&str>) -> Model {
+        let first = Route::Todos;
+        let new = tiles::Desk::new(&first, Policy::default());
+        let kept = kept.and_then(|k| serde_json::from_str::<Kept>(k).ok());
+        let (tiles, about) = kept
+            .and_then(|k| Some((tiles::load(&k.desk, &new).ok()?, k.about)))
+            .unwrap_or((new, first));
+        Model {
             tiles,
-            dock: Dock::Absent,
+            about,
             room: Viewport { w: Px(0), h: Px(0) },
-            behind: None,
-        })
+        }
+    }
+
+    fn takes(&mut self, tiles: tiles::Desk<Route>) {
+        if *tiles.panes().path().first().page() != Route::Aside {
+            self.about = tiles.focused().page().clone();
+        }
+        self.tiles = tiles;
     }
 
     /// The address moved: the desk's print in its place where the desk reads it otherwise than
     /// it was written (a tree it cannot read).
     fn changed(&mut self, url: &str) -> Vec<Navigate<String>> {
-        self.tiles = self.read(url);
+        self.takes(tiles::parse(bare(url), &self.tiles));
         let printed = self.address();
         if printed == url {
             Vec::new()
@@ -331,25 +314,8 @@ impl Model {
         }
     }
 
-    /// The tree an address reads against these tiles, unless it is the address of the tree the
-    /// desk holds, whose tiles then stay as they are.
-    fn read(&self, url: &str) -> Tiles<Route> {
-        let tiles = if url == self.address() {
-            self.tiles.clone()
-        } else {
-            let read = tiles::parse(bare(url), &self.tiles);
-            // An address that reads as its own print carries no weight.
-            if address(&read) == url {
-                read
-            } else {
-                tiles::parse(bare(&unweighted(url)), &self.tiles)
-            }
-        };
-        settled(tiles, &self.dock)
-    }
-
-    /// The address a request names. A link in a drawn tile opens its page from that tile, in the
-    /// tab the tile stands in. A press outside every tile (the bar, a crumb, the palette, a key) is
+    /// The address a request names. A link in a drawn tile opens its page from that tile, in the way
+    /// the tile stands in. A press outside every tile (the bar, a crumb, the palette, a key) is
     /// the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
     /// into view (`tiles::entry`), and the reader's entry again where it does not.
     fn requested(&mut self, r: Requested<String, Origin>) -> Navigate<String> {
@@ -365,20 +331,14 @@ impl Model {
         let target = match leaf {
             Some(id) => {
                 let from = tiles::act(self.tiles.clone(), Act::Focus(id));
-                tiles::follow(from, Route::parse(&href))
+                tiles::act(from, Act::Link(Route::parse(&href)))
             }
             None => tiles::go(bare(&href), &self.tiles),
         };
-        let target = settled(target, &self.dock);
-        let url = address(&target);
-        let m = measures();
-        let room = Viewport {
-            w: self.room.w,
-            h: self.room.h + m.row,
-        };
-        let entry = tiles::entry(&self.tiles, &target, room, &m);
-        // The address carries no line: the tree acted on is kept, so its print reads as itself.
-        self.tiles = target;
+        let entry = tiles::entry(&self.tiles, &target, self.room, &measures());
+        // The address carries no line: the desk acted on is kept, so its print reads as itself.
+        self.takes(target);
+        let url = self.address();
         match (push, entry) {
             (true, Entry::Push) => Navigate::Push { url },
             (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
@@ -387,140 +347,104 @@ impl Model {
 
     /// The tiles as they stand once `by` is done with the divider between the tiles `line`; the
     /// same tiles where the room draws no such divider.
-    fn pulled(&self, line: (u64, u64), by: Pull) -> Tiles<Route> {
+    fn pulled(&self, line: (u64, u64), by: Pull) -> tiles::Desk<Route> {
         tileshost::pull(&self.tiles, self.room, &measures(), line, by)
     }
 
     /// The drawing with a line held; keeps nothing.
     #[must_use]
-    pub fn pulling(&self, line: (u64, u64), by: Pull) -> Shown {
-        self.shows(&self.pulled(line, by), self.room)
+    pub fn pulling(&self, line: (u64, u64), by: Pull) -> Drawing<Face> {
+        drawn(&self.pulled(line, by), self.room)
     }
 
-    fn settle(&mut self) {
-        self.tiles = settled(self.tiles.clone(), &self.dock);
-    }
-
-    /// The tree's print, `#` first, without the secretary beside the pages unless it has the
-    /// focus.
+    /// The desk's print, `#` first.
     #[must_use]
     pub fn address(&self) -> String {
         address(&self.tiles)
     }
 
-    fn print(tiles: &Tiles<Route>) -> String {
-        format!("#{}", tiles::print(tiles))
-    }
-
     #[must_use]
-    pub fn tiles(&self) -> &Tiles<Route> {
+    pub fn tiles(&self) -> &tiles::Desk<Route> {
         &self.tiles
     }
 
-    /// The tiles as the room draws them, with the bar and the focused leaf beside.
+    /// The desk as the room draws it, with what stands around it.
     #[must_use]
     pub fn drawing(&self, room: Viewport) -> Shown {
-        self.shows(&self.tiles, room)
-    }
-
-    fn shows(&self, tiles: &Tiles<Route>, room: Viewport) -> Shown {
-        let Painted { drawing, root } = tileshost::draw(
-            tiles,
-            room,
-            &Way {
-                measures: measures(),
-                print: &Model::print,
-                behind: self.behind.as_ref(),
-                kept: Route::destinations().len() - 1,
-            },
-        );
-        let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == tiles::At::Drawn);
+        let drawing = drawn(&self.tiles, room);
+        let (own, bar): (Vec<_>, Vec<_>) = drawing
+            .apps
+            .iter()
+            .partition(|a| a.leaf.route == Route::Aside);
+        let mut shown: Vec<_> = bar.iter().map(|a| tab(a)).collect();
+        let more = shown.split_off(holds(room.w).min(shown.len()));
         Shown {
-            back: self.back(&drawing),
-            drawing,
-            bar: root
-                .map(|r| Bar {
-                    shown: r.shown.iter().map(tab).collect(),
-                    more: r.more.iter().map(tab).collect(),
+            bar: Bar { shown, more },
+            beside: bar
+                .iter()
+                .filter_map(|a| {
+                    let to = beside(a)?.to_owned();
+                    let label = a.leaf.label.clone();
+                    Some(Beside { label, to })
                 })
-                .unwrap_or_default(),
-            here: Face::of(tiles.focused().page()),
+                .collect(),
+            secretary: own.first().map_or(Secretary::Here, |a| self.secretary(a)),
+            here: Face::of(self.tiles.focused().page()),
+            about: Face::of(&self.about),
+            kept: self.kept(),
+            drawing,
         }
     }
 
-    /// The page a talk alone on the screen covers; else the nearest crumb before the drawn pages, of
-    /// the leftmost row that has one; else the list the leftmost page took the place of, the reader's
-    /// own search of it where the history has that one behind; else nothing, and nothing where that
-    /// list stands in the row already.
-    fn back(&self, drawing: &tileshost::Drawing<Face>) -> Option<Back> {
-        if let (
-            [alone],
-            Pinned::Drawn {
-                key,
-                without,
-                under,
-                ..
+    fn secretary(&self, aside: &App<Face>) -> Secretary {
+        let own = destination::of(self.tiles.focused().page()).label
+            == destination::of(&Route::Aside).label;
+        match &aside.stands {
+            Stands::Focused | Stands::Drawn => Secretary::Here,
+            Stands::Behind | Stands::Fits { .. } | Stands::Away if own => Secretary::Here,
+            Stands::Fits { beside } => Secretary::Opens { to: beside.clone() },
+            Stands::Behind | Stands::Away => Secretary::Opens {
+                to: aside.to.clone(),
             },
-        ) = (&drawing.tiles[..], &drawing.pinned)
-            && alone.key == *key
-        {
-            return Some(Back {
-                label: under.label.clone(),
-                to: without.clone(),
-                by: By::Behind,
-            });
         }
-        let mut rows: Vec<_> = drawing.rows.iter().collect();
-        rows.sort_by_key(|r| (r.rect.x, r.rect.y));
-        let crumb = rows.iter().find_map(|r| {
-            let before = r.crumbs.iter().take_while(|c| c.at != Stands::Drawn);
-            before.last()
-        });
-        if let Some(c) = crumb {
-            return Some(Back {
-                label: c.leaf.label.clone(),
-                to: c.to.clone(),
-                by: match c.at {
-                    Stands::Back => By::Behind,
-                    Stands::Before | Stands::Drawn | Stands::After => By::Link,
-                },
-            });
-        }
-        let leftmost = drawing.tiles.iter().min_by_key(|t| (t.rect.x, t.rect.y))?;
-        let list = destination::parent(&leftmost.leaf.route)?;
-        let same = |r: &Route| std::mem::discriminant(r) == std::mem::discriminant(&list);
-        let drawn = drawing.tiles.iter().map(|t| &t.leaf);
-        let rowed = rows.iter().flat_map(|r| &r.crumbs).map(|c| &c.leaf);
-        if drawn.chain(rowed).any(|l| same(&l.route)) {
-            return None;
-        }
-        let behind = self.behind.as_ref().filter(|b| same(b.focused().page()));
-        let by = behind.map_or(By::Link, |_| By::Behind);
-        let label = destination::word(&list).to_owned();
-        let to = if let Some(b) = behind {
-            address(b)
-        } else {
-            let at = Act::Focus(self.tiles.by_key(leftmost.key)?);
-            address(&tiles::follow(tiles::act(self.tiles.clone(), at), list))
-        };
-        Some(Back { label, to, by })
+    }
+
+    fn kept(&self) -> String {
+        serde_json::to_string(&Kept {
+            desk: tiles::save(&self.tiles),
+            about: self.about.clone(),
+        })
+        .expect("a kept desk's fields are strings, numbers and lists")
     }
 }
 
-/// An address from when a part had a weight, in the browser's history, without the weights: the
-/// digits after a `(` or `,` of its tree. The tree is what follows the last `~` and starts as a row
-/// does; any other `~` is the page's own.
-fn unweighted(url: &str) -> String {
-    let tree = url
-        .rsplit_once('~')
-        .filter(|(_, tree)| tree.starts_with(['|', '-']));
-    let Some((head, tree)) = tree else {
-        return url.to_owned();
+fn drawn(tiles: &tiles::Desk<Route>, room: Viewport) -> Drawing<Face> {
+    tileshost::draw(
+        tiles,
+        room,
+        &Way {
+            measures: measures(),
+            print: &address,
+            apps: &Route::applications(),
+            kept: Route::applications().len() - 1,
+        },
+    )
+}
+
+fn tab(app: &App<Face>) -> destination::Tab {
+    let stands = match &app.stands {
+        Stands::Focused => Standing::Focused,
+        Stands::Drawn => Standing::Shown,
+        Stands::Behind | Stands::Fits { .. } | Stands::Away => Standing::Away,
     };
-    let parts = tree.split_inclusive(['(', ',']);
-    parts.fold(format!("{head}~"), |read, part| {
-        read + part.trim_start_matches(|c: char| c.is_ascii_digit())
-    })
+    destination::tab(&app.leaf.route, app.to.clone(), stands)
+}
+
+fn beside(app: &App<Face>) -> Option<&str> {
+    match &app.stands {
+        Stands::Fits { beside } => Some(beside),
+        Stands::Focused | Stands::Drawn | Stands::Behind | Stands::Away => None,
+    }
 }
 
 /// An address without its `#`, as the layout reads it.
@@ -528,20 +452,7 @@ fn bare(url: &str) -> &str {
     url.strip_prefix('#').unwrap_or(url)
 }
 
-/// The tree's print, `#` first, without the secretary beside the pages unless it has the focus.
-fn address(tiles: &Tiles<Route>) -> String {
-    Model::print(&tiles::act(tiles.clone(), Act::Release))
-}
-
-/// The tree made to hold what the say says: the secretary held at the focused workspace's end or
-/// let go, and let go from every other workspace; one that has the focus is the person's and
-/// stays.
-fn settled(tiles: Tiles<Route>, dock: &Dock) -> Tiles<Route> {
-    let act = match dock {
-        Dock::Absent => Act::Release,
-        Dock::Held { about } => Act::Hold(Route::Aside {
-            about: about.clone(),
-        }),
-    };
-    tiles::act(tiles, act)
+/// The desk's print, `#` first.
+fn address(tiles: &tiles::Desk<Route>) -> String {
+    format!("#{}", tiles::print(tiles))
 }

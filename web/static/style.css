@@ -311,7 +311,7 @@ footer {
    The ends are as wide as their longest words, so the window's width alone places everything. A phone's tabs stand at
    its foot, so their row takes no room here. */
 #strip {
-  --topline-way: 8.25rem;
+  --topline-way: 0px;
   --topline-act: 4.75rem;
   --topline-news: minmax(0, 1fr);
   --topline-tabs-room: 0px;
@@ -336,15 +336,11 @@ footer {
   }
 }
 
-/* The way back keeps its glyph alone where the tabs would leave the middle no room. Its name is still read aloud. */
-@media (min-width: 62rem) and (width < 66.25rem) {
-  #strip {
-    --topline-way: var(--tap);
-  }
-
-  #strip .prosopon-topline-way > .prosopon-button {
-    text-overflow: clip;
-  }
+/* The bar's tabs, and beside them the press that puts an application in a pane of its own. */
+.tabsbeside {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
 }
 
 /* The panel's things, most urgent first; a line between two, and none under the last. */
@@ -408,6 +404,14 @@ footer {
 .tab.active {
   color: var(--act);
   font-weight: 600;
+}
+
+/* On the screen in another pane, without the focus. */
+.tab.shown > .tablabel,
+.morelink.shown {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
 }
 
 /* The diamond stands over the word, outside its slot, so the word keeps the whole slot. */
@@ -1603,9 +1607,23 @@ footer {
   max-width: none;
 }
 
+/* The link that closes a pane (`web/src/shell/spec.ts`), pinned at the head of the pane's first page. */
+.tilehead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--ground);
+}
+
+.prosopon-tile:has(> .tilehead) {
+  --tilehead: var(--tap);
+}
+
 /* The tile scrolls itself, so what pins inside it pins to the tile. */
 .prosopon-tiled .actrow {
-  top: 0;
+  top: var(--tilehead, 0px);
   margin-top: 0;
 }
 
@@ -4324,10 +4342,7 @@ h1[tabindex="-1"]:focus {
   max-width: 70ch;
 }
 
-/* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`): ONE CONTROL PER ACT. Show
-   is the strip's right end, at every width: on a page about one thing under either chrome, on a
-   page of many things under the wide one; hide is the secretary's own, in its header. Which
-   is drawn is the say's (`dock::of`), never a rule here. ---- */
+/* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`) ---- */
 /* The frame header: "About <title> · " (or, on the empty-slice
    fallback, "Nothing about <title> yet · ") beside a link to the whole
    conversation — only beside a page; the conversation's own page never draws it,
@@ -4343,11 +4358,11 @@ h1[tabindex="-1"]:focus {
   text-decoration: none;
 }
 
-/* Pinned to the top of its own tile alone, so its Hide stays in reach. A talk that is the whole page has the strip
-   over it, and `--head` is measured off this row too: pinned at `--head`, it would push itself down the page. */
+/* Pinned to the top of its own tile alone. A talk that is the whole page has the strip over it, and `--head` is
+   measured off this row too: pinned at `--head`, it would push itself down the page. */
 .prosopon-tiled .panelheader {
   position: sticky;
-  top: 0;
+  top: var(--tilehead, 0px);
   z-index: 2;
 }
 
@@ -4362,22 +4377,6 @@ h1[tabindex="-1"]:focus {
 .panelheader .frameheader {
   flex: 1 1 auto;
   margin-bottom: 0;
-}
-
-/* A talk alone on the screen is left by the strip's way back. */
-#view:not(.prosopon-tiled) .hidesecretary {
-  display: none;
-}
-
-.hidesecretary {
-  flex: none;
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: var(--ground);
-  color: var(--act);
-  font: var(--t-note);
 }
 
 /* The Inbox row a push or a popup opened. */

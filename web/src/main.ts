@@ -23,19 +23,16 @@ import program from "./pages/program";
 import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
-import soon from "./prosopon/soon";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
 import hosts from "./shell/hosts";
 import nav from "./shell/nav";
-import talk from "./chat/talk";
 import tiles from "./prosopon/tiles";
 import spec from "./shell/spec";
 import pages from "./pages/table";
 import width from "./shell/width";
 import floor from "./prosopon/floor";
-import names from "./prosopon/names";
 import address from "./shell/address";
 import tab from "./app/tab";
 import site from "./app/site";
@@ -44,11 +41,12 @@ import device from "./app/device";
 import newbuild from "./app/newbuild";
 import stale from "./shell/stale";
 import facts from "./shell/facts";
+import subject from "./shell/subject";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
-import type { DeskLeaf, DeskSay, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, Talk, UnsentOutbox } from "./wire/generated/pages";
+import type { DeskLeaf, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload, StoreName } from "./wire/generated/wire";
 import type { BarLine } from "./wire/generated/core";
 import { percent } from "./view/format";
@@ -75,82 +73,41 @@ address.named(site.manifest.name);
 await page.draw(import.meta.url);
 floor.watch();
 
-const presses = tab.cell(registers.presses);
-// The talk about the page in view, as heard since the page was arrived at: none until the device read it.
-let heard: { readonly about: string; readonly talk: Talk | null; readonly unhear: () => void } | null = null;
-// The reference the page in view names itself by (`data-about` beside `data-for`): a message names its row's hash, whatever id its address used.
-let named: { readonly at: string; readonly about: string } | null = null;
-// What the rule for the secretary beside a page reads beside the address (`app/pages/src/dock.rs`).
-const say = (): DeskSay => ({
-  chrome: width.now(),
-  chain: app.now().chain,
-  presses: presses.get(),
-  talk: heard === null || heard.talk === null ? null : { about: heard.about, talk: heard.talk },
-  named,
-});
-// Whether the address the desk reads next was entered by a new entry of the history, rather than Back or Forward to it.
-let entering = true;
-let arrivedAt: string | null = null;
+// The reference each page drawn so far names itself by, by its address (`data-about` beside `data-for`): a message names its row's hash, whatever id its address used.
+const named = new Map<string, string>();
 // The desk the host last arrived at an address with.
 let current: desk.T | null = null;
+// The secretary's application hears what the page last in focus is about.
+const about = (): void => subject.say(current?.subject(app.now().chain, named.get(current.shown().about.href) ?? null) ?? "");
+const desks = tab.cell(registers.desk);
 const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), () => views, {
-  behind: () => {
-    const log = app.now().log;
-    return log.entries[log.at - 1] ?? null;
+  kept: () => desks.get(),
+  moved: () => {
+    about();
+    const kept = current?.shown().kept ?? "";
+    if (kept !== desks.get()) desks.set(kept);
+    repaint(app.now());
   },
-  say,
-  moved: () => repaint(app.now()),
   arrived: (d) => {
     current = d;
-    arrive(d.shown().here, d);
+    about();
+    arrive(d.shown().here);
   },
-  release: (key) => void hide(key),
 }));
-// What the host drew and the desk that drew it, once it has read an address.
-const committed = () => {
-  const pinned = host.pinned();
-  return current === null || pinned === null ? null : { here: current.shown().here, pinned, desk: current };
-};
-// The secretary's say on the page in view, told to the desk between moves of the address.
-const dock = () => host.settle(() => current?.said({ type: "Dock", dock: current.dock(current.shown().here.route, say()).dock }));
 
 const sheets = sheet.sheets(host.request);
 
-// The talk the say on the page in view reads, asked anew at each arrival and heard as it moves; only an answer that
-// moves it tells the desk.
-const listen = (arrived: boolean): void => {
-  const asks = current === null ? null : current.dock(current.shown().here.route, say()).asks;
-  if (!arrived && (heard?.about ?? null) === asks) return;
-  heard?.unhear();
-  heard = null;
-  if (asks === null) return;
-  const unhear = talk.listen(asks, (t) => {
-    if (heard === null || heard.about !== asks || heard.talk === t) return;
-    heard = { ...heard, talk: t };
-    void dock();
-  });
-  heard = { about: asks, talk: null, unhear };
-};
 // The tabs stand at the foot only on a phone, so only there are they a thing of the foot.
 const footed = (): void => {
   if (width.now() === "Phone") byId("tabbar").dataset.foot = "bar";
   else delete byId("tabbar").dataset.foot;
 };
 footed();
-width.hear(() => {
-  footed();
-  listen(false);
-  void dock();
-});
-// A page that names itself once its reading lands: the say and its talk are asked again about that name.
+width.hear(footed);
+// A page that names itself once its reading lands.
 new MutationObserver(() => {
-  const href = current?.shown().here.href ?? "";
-  const e = byId("view").querySelector<HTMLElement>(`[data-about][data-for="${CSS.escape(href)}"]`);
-  const now = e === null ? null : { at: href, about: e.dataset.about ?? "" };
-  if (now?.about === named?.about && now?.at === named?.at) return;
-  named = now;
-  listen(false);
-  void dock();
+  for (const e of byId("view").querySelectorAll<HTMLElement>("[data-about][data-for]")) named.set(e.dataset.for ?? "", e.dataset.about ?? "");
+  about();
 }).observe(byId("view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["data-about", "data-for"] });
 
 // In a window short enough for a keyboard to fill it (the media query of `style.css` that hides the bar), a press on Send
@@ -159,62 +116,6 @@ const shortWindow = window.matchMedia("(max-width: 61.99rem) and (max-height: 36
 document.addEventListener("mousedown", (e) => {
   if (shortWindow.matches && e.target instanceof Element && e.target.closest(".composesend") !== null) e.preventDefault();
 });
-
-// The keyboard goes to the secretary's region after a show and to the strip's after a hide, but only if no other
-// press or move (a link followed meanwhile) began before that press's own move ended; it is called once the press has
-// begun its move, and spent when that move ends.
-let pressed = 0;
-const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
-  const mine = ++pressed;
-  const own = host.goes();
-  await host.idle();
-  // The strip hears the move in a task of its own, so its door is drawn by the task after.
-  if (to === "Door") await new Promise<void>(soon.run);
-  const c = committed();
-  if (mine !== pressed || host.goes() !== own || c === null) return;
-  const drawn = c.pinned.type === "Drawn";
-  const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Strip" ? byId("strip").querySelector<HTMLElement>(`.${names.of("topline-act")} button`) : null;
-  target?.focus({ preventScroll: to === "Door" });
-};
-
-// Where the room holds the secretary only behind the page, a show is a new history entry; beside the page, none: the
-// address names the secretary only where it has the focus.
-const show = async (): Promise<void> => {
-  await host.idle();
-  const c = committed();
-  const door = c === null ? null : c.desk.dock(c.here.route, say()).door;
-  if (door === null || door.type === "None") return;
-  presses.set(door.shows);
-  listen(false);
-  const p = await dock();
-  if (p.type === "Behind") address.navigate({ type: "Push", url: p.to });
-  await focusAfter("Secretary");
-};
-
-// Where the secretary has the focus, a hide goes to the page before it as a close goes (Back where that page is the
-// entry before, else in its place), so Back never shows it again; unfocused beside the page, no entry.
-const hide = async (key: number): Promise<void> => {
-  await host.idle();
-  const c = committed();
-  if (c === null || c.pinned.type !== "Drawn" || c.pinned.key !== key) return;
-  const leaf = c.pinned.leaf.route;
-  if (leaf.type !== "aside") return;
-  presses.set(c.desk.hidden(leaf.about, c.pinned.under.route, say()));
-  listen(false);
-  if (c.here.route.type !== "aside") await dock();
-  else await address.close(c.pinned.without);
-  await focusAfter("Door");
-};
-
-// The way back to the page a talk covers is a hide of the talk, so that page does not show it again. A press made while
-// another page was on its way is for the page left, so it does nothing on the page that came.
-const back = async (to: string): Promise<void> => {
-  await host.idle();
-  const c = committed();
-  if (current?.shown().back?.to !== to) return;
-  if (c !== null && c.pinned.type === "Drawn" && c.here.route.type === "aside" && c.pinned.without === to) return hide(c.pinned.key);
-  address.back(to);
-};
 
 // The copies being read again from nothing, by the key a reading's row names it by (`stores/copies.ts`).
 const resetting = new Set<string>();
@@ -236,10 +137,6 @@ const reset = async (copy: string): Promise<void> => {
 
 const pressedOn = (p: StripPress): void => {
   switch (p.type) {
-    case "Back":
-      return void back(p.to);
-    case "Secretary":
-      return void show();
     case "LetGo":
       return void storesync.letGoRow(p.held).catch(() => toast("This was not let go of. Try again."));
     case "LetGoWith":
@@ -266,9 +163,8 @@ async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean,
   const made = await host.go(app.address(a), fresh, again);
   // No page drawn anew: the pages on screen took the move on themselves.
   if (turn !== latest || made.length === 0) return;
-  // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it, and so does the
-  // strip's door a hide gave it.
-  if (heard) setTimeout(() => (view.contains(document.activeElement) || byId("strip").contains(document.activeElement) ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
+  // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it.
+  if (heard) setTimeout(() => (view.contains(document.activeElement) ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
 }
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
@@ -437,16 +333,12 @@ const leftThings = (chain: string): StripLeft[] =>
     return { ...n, words: unsent().refused.find((r) => r.name === n.name)?.words ?? null, drops };
   });
 const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
-  const c = committed();
-  const door = (): StripFacts["door"] => {
-    if (c === null) return { type: "Empty" };
-    if (c.pinned.type === "Drawn" && c.pinned.leaf.route.type === "aside") return { type: "Talk", about: c.pinned.leaf.route.about };
-    return { type: c.desk.dock(c.here.route, say()).door.type === "Strip" ? "Secretary" : "Empty" };
-  };
+  const shown = current?.shown();
   return {
     place: app.address(a),
-    back: current?.shown().back ?? null,
-    door: door(),
+    secretary: shown?.secretary ?? { type: "Here" },
+    beside: [...(shown?.beside ?? [])],
+    talks: host.drawn().flatMap((l) => (l.route.type === "aside" ? [subject.now()] : l.route.type === "talk" ? [l.route.about] : [])),
     link: streamOf(a.stream.link),
     held: [...held],
     syncing: lines.map((l) => ({ of: l.of, words: l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said })),
@@ -477,24 +369,17 @@ shellAsksAfter(program.firstDrawn.then(() => new Promise<void>((done) => idle(do
 // Before the desk has read the address no page waits on the fold, so it is the shell's to ask.
 foldWhere(() => (current?.shown().here.fold === "Shown" ? "Page" : "Shell"));
 
-// The desk read an address: a page arrived at hears its talk anew, and the secretary arrived at by a new entry of the
-// history is asked for beside the page it is about; Back and Forward to it ask nothing. The box's fold, which carries
-// what it rendered, is asked for beside a page's module, not after it (once per tab).
-function arrive(here: DeskLeaf, desk: desk.T): void {
+// The desk read an address. The box's fold, which carries what it rendered, is asked for beside a page's module, not
+// after it (once per tab).
+function arrive(here: DeskLeaf): void {
   address.read.dispatch(here.route);
   beacon.at(here.route);
   if (here.fold === "Shown") void ensureFold().catch(() => {});
-  const arrived = arrivedAt !== here.href;
-  arrivedAt = here.href;
-  if (arrived && entering && here.route.type === "aside") presses.set(desk.went(here.route.about, presses.get()));
-  entering = false;
-  listen(arrived);
 }
 
 function draw(a: app.App): void {
   const was = drawn;
   drawn = a;
-  entering = was === null || was.log.entries[a.log.at] !== a.log.entries[a.log.at];
   const moved = was !== null && was.chain !== a.chain;
   if (was === null || moved) remember(a.chain);
   if (moved) {

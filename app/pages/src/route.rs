@@ -4,10 +4,12 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Home, Page, Pin, Px, Shape, Share};
+use tiles::{Address, Home, Page, Px, Shape, Share};
 use ts_rs::TS;
 
+use crate::destination;
 use crate::measure;
+use crate::places::page_of;
 use crate::settings::Section;
 use prosopon::{component, search};
 
@@ -66,9 +68,11 @@ pub enum Route {
         #[ts(type = "number | null")]
         at: Option<u64>,
     },
-    /// The secretary beside the pages of the focused workspace: the talk about `about`, a
-    /// reference's text, or the default conversation whole for `""`.
-    Aside {
+    /// The secretary about the page the person is on: which page that is, the desk says
+    /// (`desk::Shown`), so the address names none.
+    Aside,
+    /// The talk about one thing, by its reference's text.
+    Talk {
         about: String,
     },
     /// The address as it was written, without `#`.
@@ -80,20 +84,29 @@ pub enum Route {
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
 const SAFE: u64 = (1 << 53) - 1;
 
-/// What opens here: a page of the kind of the focused one replaces it (`tiles::Act::Open`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a link opens here: a page of the kind of the focused one takes its place, even the first
+/// page of the way (`tiles::Act::Link`). So a page opened from an application's first page is of
+/// another kind than that page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Todos,
+    Typst,
     Todo,
     Inbox,
     Mail,
+    Message,
     About,
     Settings,
+    Briefing,
     Briefings,
     Calendar,
     Secretary,
+    Conversations,
     Conversation,
+    Memory,
     Aside,
+    Talk,
+    Unknown,
 }
 
 /// `decodeURIComponent`: `None` where a `%` escape is malformed or the bytes are not UTF-8.
@@ -198,7 +211,8 @@ impl Route {
                 }),
             },
             "conversations" if rest.is_empty() => Some(Route::Conversations),
-            "aside" => decode(rest).map(|about| Route::Aside { about }),
+            "aside" if rest.is_empty() => Some(Route::Aside),
+            "aside" => decode(rest).map(|about| Route::Talk { about }),
             "about" if rest.is_empty() => Some(Route::About),
             "settings" if rest.is_empty() => Some(Route::Settings {
                 at: match q.get("at").map(String::as_str) {
@@ -245,8 +259,8 @@ impl Route {
                     ("at", &at.map(|a| a.to_string()).unwrap_or_default()),
                 ])
             ),
-            Route::Aside { about } if about.is_empty() => "#/aside".to_owned(),
-            Route::Aside { about } => format!("#/aside/{}", component(about)),
+            Route::Aside => "#/aside".to_owned(),
+            Route::Talk { about } => format!("#/aside/{}", component(about)),
             Route::About => "#/about".to_owned(),
             Route::Settings { at } => format!("#/settings{}", search(&[("at", at.word())])),
             Route::Briefings => "#/briefings".to_owned(),
@@ -257,10 +271,12 @@ impl Route {
         }
     }
 
-    /// The root's children, in the bar's order.
+    /// The applications a button opens: the bar's, in its order, then the secretary beside a page,
+    /// whose button is the strip's.
     #[must_use]
-    pub fn destinations() -> [Route; 8] {
-        crate::destination::all().map(|d| d.route)
+    pub fn applications() -> [Route; 9] {
+        let [a, b, c, d, e, f, g, h] = crate::destination::all().map(|d| d.route);
+        [a, b, c, d, e, f, g, h, Route::Aside]
     }
 }
 
@@ -298,7 +314,8 @@ impl Route {
             | Route::Memory
             | Route::Conversations
             | Route::Conversation { .. }
-            | Route::Aside { .. }
+            | Route::Aside
+            | Route::Talk { .. }
             | Route::Unknown { .. } => self.href(),
         }
     }
@@ -312,7 +329,8 @@ impl Route {
             | Route::Typst { .. }
             | Route::Message { .. }
             | Route::Conversation { .. }
-            | Route::Aside { .. } => Fold::Shown,
+            | Route::Aside
+            | Route::Talk { .. } => Fold::Shown,
             Route::Mail { .. }
             | Route::Thread { .. }
             | Route::About
@@ -328,59 +346,37 @@ impl Route {
     }
 }
 
-impl Route {
-    /// The page the secretary beside the pages is about, where its reference names one.
-    pub(crate) fn subject(&self) -> Option<Route> {
-        match self {
-            Route::Aside { about } => crate::places::page_of(about).map(|h| Route::parse(&h)),
-            Route::Todos
-            | Route::Add { .. }
-            | Route::Typst { .. }
-            | Route::Unknown { .. }
-            | Route::Todo { .. }
-            | Route::Inbox { .. }
-            | Route::Mail { .. }
-            | Route::Message { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Briefings
-            | Route::Briefing { .. }
-            | Route::Calendar { .. }
-            | Route::Secretary { .. }
-            | Route::Conversations
-            | Route::Memory
-            | Route::Conversation { .. } => None,
-        }
-    }
-}
-
 impl Page for Route {
     type Kind = Kind;
 
     fn kind(&self) -> Kind {
         match self {
-            Route::Todos | Route::Add { .. } | Route::Typst { .. } | Route::Unknown { .. } => {
-                Kind::Todos
-            }
+            Route::Todos | Route::Add { .. } => Kind::Todos,
+            Route::Typst { .. } => Kind::Typst,
             Route::Todo { .. } => Kind::Todo,
             Route::Inbox { .. } => Kind::Inbox,
-            Route::Mail { .. } | Route::Message { .. } | Route::Thread { .. } => Kind::Mail,
+            Route::Mail { .. } => Kind::Mail,
+            Route::Message { .. } | Route::Thread { .. } => Kind::Message,
             Route::About => Kind::About,
             Route::Settings { .. } => Kind::Settings,
-            Route::Briefings | Route::Briefing { .. } => Kind::Briefings,
+            Route::Briefing { .. } => Kind::Briefing,
+            Route::Briefings => Kind::Briefings,
             Route::Calendar { .. } => Kind::Calendar,
-            Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
-            Route::Memory | Route::Conversation { .. } => Kind::Conversation,
-            Route::Aside { .. } => Kind::Aside,
+            Route::Secretary { .. } => Kind::Secretary,
+            Route::Conversations => Kind::Conversations,
+            Route::Conversation { .. } => Kind::Conversation,
+            Route::Memory => Kind::Memory,
+            Route::Aside => Kind::Aside,
+            Route::Talk { .. } => Kind::Talk,
+            Route::Unknown { .. } => Kind::Unknown,
         }
     }
 
     /// A list reads well from a list's width; a page read as a column needs the column's; the
-    /// secretary beside a page, the width it had as the window's panel.
+    /// secretary beside a page, the width of a window's panel.
     fn shape(&self) -> Shape {
         let least = match self {
-            Route::Aside { .. } => measure::BESIDE,
+            Route::Aside | Route::Talk { .. } => measure::BESIDE,
             Route::Todos
             | Route::Add { .. }
             | Route::Typst { .. }
@@ -403,28 +399,11 @@ impl Page for Route {
         Shape::Flows { least: Px(least) }
     }
 
-    fn pin(&self) -> Pin {
-        match self.kind() {
-            Kind::Aside => Pin::Pinned,
-            Kind::Todos
-            | Kind::Todo
-            | Kind::Inbox
-            | Kind::Mail
-            | Kind::About
-            | Kind::Settings
-            | Kind::Briefings
-            | Kind::Calendar
-            | Kind::Secretary
-            | Kind::Conversation => Pin::Free,
-        }
-    }
-
-    /// A list and the secretary beside a page take one share; a page read as a column, two.
+    /// A page read as a column takes two shares; a list and the secretary beside a page, one.
     fn share(&self) -> Share {
-        match (self.kind(), self.shape()) {
-            (Kind::Aside, _) => Share::ONE,
-            (_, Shape::Flows { least }) if least == Px(measure::LIST) => Share::ONE,
-            (_, Shape::Flows { .. } | Shape::Paged { .. }) => Share::TWO,
+        match self.shape() {
+            Shape::Flows { least } if least == Px(measure::COLUMN) => Share::TWO,
+            Shape::Flows { .. } | Shape::Paged { .. } => Share::ONE,
         }
     }
 
@@ -436,23 +415,30 @@ impl Page for Route {
 }
 
 impl Home for Route {
+    /// The page this one is opened from; an application's first page answers itself.
     fn home(&self) -> Route {
-        match self.kind() {
-            Kind::Conversation => Route::Conversations,
-            // The secretary is opened from the page it is about, so a bare address of it stands
-            // beside that page, in its workspace, and a hide goes back to it.
-            Kind::Aside => self
-                .subject()
-                .unwrap_or_else(|| crate::destination::of(self).route),
-            Kind::Todos
-            | Kind::Todo
-            | Kind::Inbox
-            | Kind::Secretary
-            | Kind::Briefings
-            | Kind::Mail
-            | Kind::Calendar
-            | Kind::Settings
-            | Kind::About => crate::destination::of(self).route,
+        match self {
+            Route::Briefing { date } if date != destination::TODAY => Route::Briefings,
+            Route::Conversation { .. } => Route::Conversations,
+            Route::Talk { about } => page_of(about).map_or(Route::Aside, |h| Route::parse(&h)),
+            Route::Aside => Route::Aside,
+            Route::Todos
+            | Route::Add { .. }
+            | Route::Todo { .. }
+            | Route::Typst { .. }
+            | Route::Inbox { .. }
+            | Route::Mail { .. }
+            | Route::Message { .. }
+            | Route::Thread { .. }
+            | Route::About
+            | Route::Settings { .. }
+            | Route::Briefings
+            | Route::Briefing { .. }
+            | Route::Calendar { .. }
+            | Route::Secretary { .. }
+            | Route::Conversations
+            | Route::Memory
+            | Route::Unknown { .. } => destination::of(self).route,
         }
     }
 }

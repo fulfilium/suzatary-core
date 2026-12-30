@@ -47,17 +47,6 @@ export namespace address {
     window.history.back()
   }
 
-  // To `href`, the place the reader came from: Back where the log's entry before is that place, else in its stead.
-  // Resolves once the address has moved, Back's when the browser says it moved.
-  export const close = (to: string): Promise<void> => {
-    const log = app.now().log
-    const previous = log.entries[log.at - 1]
-    if (previous !== to) return Promise.resolve(replaced(to))
-    const moved = new Promise<void>(done => window.addEventListener("popstate", () => done(), { once: true }))
-    window.history.back()
-    return moved
-  }
-
   // A document load, so the box answers the path (a consent it sends on).
   export const leave = (href: string): void => {
     window.location.assign(href)

@@ -4,7 +4,7 @@ import { byId, el } from "../view/dom";
 import marks from "../view/marks";
 import leaving from "../prosopon/leaving";
 import names from "../prosopon/names";
-import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
+import type { NavItem, NavPick, NavView, TabStanding } from "../wire/generated/pages";
 import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
@@ -48,16 +48,19 @@ export namespace nav {
     );
   }
 
+  const STANDS: { readonly [K in TabStanding]: string } = { Focused: " active", Shown: " shown", Away: "" };
+
   function tabLink(l: NavItem, kind: "tab" | "morelink"): HTMLElement {
+    const said = [l.label, ...(l.count === 0 ? [] : [`${l.count} waiting`]), ...(l.stands === "Shown" ? ["also on the screen"] : [])];
     return el(
       "a",
       {
-        class: l.active ? `${kind} active` : kind,
+        class: `${kind}${STANDS[l.stands]}`,
         href: l.href,
-        "aria-current": l.active ? "page" : null,
-        "aria-label": l.count === 0 ? null : `${l.label}, ${l.count} waiting`,
+        "aria-current": l.stands === "Focused" ? "page" : null,
+        "aria-label": said.length === 1 ? null : said.join(", "),
       },
-      l.active ? marks.diamond() : null,
+      l.stands === "Focused" ? marks.diamond() : null,
       el("span", { class: "tablabel" }, l.label),
       l.count === 0 ? null : el("span", { class: "tabbadge", "aria-hidden": "true" }, String(l.count)),
     );

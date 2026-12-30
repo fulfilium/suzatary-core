@@ -1,5 +1,4 @@
-// What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk, its pages are the table's,
-// and a row draws no crumbs, since the way back stands in the strip (`app/pages/src/strip.rs`).
+// What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk and its pages are the table's.
 
 import type { DeskLeaf } from "../wire/generated/pages"
 import type { tiles } from "../prosopon/tiles"
@@ -7,12 +6,30 @@ import desk from "./desk"
 import pages from "../pages/table"
 import address from "./address"
 import tokens from "../view/tokens"
+import names from "../prosopon/names"
+import { el } from "../view/dom"
 
 export namespace spec {
-  type Around = desk.Around & {
+  type Around = {
+    // The desk as this device last kept it.
+    readonly kept: () => string | null
     readonly moved: () => void
     readonly arrived: (desk: desk.T) => void
-    readonly release: (key: number) => void
+  }
+
+  // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it.
+  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>): (() => void) => {
+    const link = el("a", { class: names.of("button") })
+    const head = el("div", { class: "tilehead" }, link)
+    const draw = (): void => {
+      const closes = place.closes()
+      if (closes === null) return head.remove()
+      link.textContent = `Close ${closes.app.label}`
+      link.setAttribute("href", closes.to)
+      if (!head.isConnected) root.prepend(head)
+    }
+    draw()
+    return place.hear(draw)
   }
 
   export const of = (view: HTMLElement, module: () => Promise<desk.Glue>, around: Around): tiles.Spec<DeskLeaf, desk.T> => {
@@ -20,17 +37,23 @@ export namespace spec {
     return {
       start: async (url, room) => {
         glue = await module()
-        return desk.start(glue, { url, ...room, dock: { type: "Absent" } }, view, address.navigate, around)
+        return desk.start(glue, { url, ...room, kept: around.kept() }, view, address.navigate)
       },
       arrived: around.arrived,
       moved: around.moved,
-      release: around.release,
       kept: json => {
         if (glue === null) throw new Error("the desk keeps pages only once it has started")
         return glue.running_kept(json)
       },
-      load: (leaf, mount) => pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer }),
-      crumbs: () => [],
+      load: async (leaf, mount) => {
+        const draw = await pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer })
+        return root => {
+          const page = draw(root)
+          const unhear = closing(root, mount.place)
+          return { destroy: () => (unhear(), page.destroy()) }
+        }
+      },
+      crumbs: row => row.crumbs.map(c => el("a", { href: c.to, "aria-current": c.at === "Drawn" ? "page" : null }, c.leaf.label)),
       links: (on, open) => {
         on.addEventListener("click", e => {
           const href = address.followed(e)
