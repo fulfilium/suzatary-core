@@ -66,7 +66,8 @@ impl InstanceEdits {
     }
 }
 
-/// The bundle each of `manifests` pins, with the setup its files declare. A table whose files are not the ones it pins admits nothing.
+/// The bundle each of `manifests` pins, with the setup its files declare. A table whose files are
+/// not the ones it pins admits nothing.
 fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<Shipped> {
     manifests
         .iter()
