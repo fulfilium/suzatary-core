@@ -257,10 +257,15 @@ export const drawMissing: () => Promise<void> = serial.of(async (): Promise<void
 export async function followFold(): Promise<void> {
   const chain = app.now().chain
   const named = boxHeads().get(chain) ?? null
-  const landed = await foldHeld()
-  const on = store.state()
+  const holds = async (): Promise<boolean> => {
+    const on = store.state()
+    return app.now().chain === chain && on.type === "Shown" && on.by.type === "Now" && (await covers(chain, on.by.heads, named))
+  }
+  // The pull moved the chain, which already has a reading of the device's fold on its way.
+  await landing
+  const held = (await holds()) || ((await foldHeld()) && (await holds()))
   if (app.now().chain !== chain) return
-  if (!landed || on.type !== "Shown" || on.by.type !== "Now" || !(await covers(chain, on.by.heads, named))) return refetchFold()
+  if (!held) return refetchFold()
   await drawMissing()
   const shown = store.state()
   if (app.now().chain === chain && shown.type === "Shown") keep(shown, time.now())
