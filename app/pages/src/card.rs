@@ -21,7 +21,7 @@ use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
 use viewtree::node::slot;
 use viewtree::state::ObjectKey;
-use viewtree::{Node, view};
+use viewtree::{Node, Sealed, view};
 
 use crate::chrome::{Chips, link, para, prose};
 use crate::digest;
@@ -1539,18 +1539,43 @@ impl Cards {
         }
     }
 
-    /// What this tab still waits on for the cards it tapped, counted among a page's unanswered
-    /// writes so the reading that ends one is drawn at once: a card it said yes to while the row is
-    /// as it was at the tap or the box is at it, the tap itself until the page's own Inbox has heard
-    /// what became of it, and one more card among those `drawn` naming a tapped card, as a card its
-    /// tap made does.
-    pub(crate) fn unended<'a>(
+    /// The writes of the cards this tab said yes to, as a page says them. It still waits on a card
+    /// while the row is as it was at the tap or the box is at it, on the tap itself until the
+    /// page's own Inbox has heard what became of it, and on one more card among those `drawn`
+    /// naming a tapped card, as a card its tap made does. A reading that ends one rewrites the rows
+    /// the page draws at once; a row it brings waits where it would move what is in view.
+    /// A tap the box says no to, and a try the box ends without the whole act, refuses the write,
+    /// so that reading is shown whole. A tap this device could not make is waited on no more
+    /// (`unmade`).
+    pub(crate) fn sealed<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
         drawn: impl IntoIterator<Item = &'a ProposalRow>,
-    ) -> impl Iterator<Item = ObjectKey> {
+    ) -> Sealed {
         let drawn: Vec<&'a ProposalRow> = drawn.into_iter().collect();
-        self.said_yes.iter().flat_map(move |(key, awaits)| {
+        let refused = self.said_yes.iter().filter_map(|(key, awaits)| {
+            let Awaits::Yes { tries, .. } = *awaits else {
+                return None;
+            };
+            let r = row(key)?;
+            let ended = matches!(
+                r.state,
+                ProposalState::Failed
+                    | ProposalState::Refused
+                    | ProposalState::Unfinished
+                    | ProposalState::Unknown
+            );
+            // A try that ended takes the card back only once this device's own lines say so.
+            let no = match self.shared.stance(r) {
+                Stance::Refused(_) => true,
+                Stance::Undecided => r.tries > tries && ended,
+                Stance::Waits | Stance::Unkept(_) | Stance::Held { .. } | Stance::Going => false,
+            };
+            let card = key.reference();
+            no.then(|| ObjectKey(format!("no:{card}:{}", r.tries)))
+        });
+        let refused = refused.collect();
+        let unanswered = self.said_yes.iter().flat_map(|(key, awaits)| {
             let card = key.reference();
             let naming = drawn
                 .iter()
@@ -1574,7 +1599,11 @@ impl Cards {
                 Awaits::Fix => None,
             };
             brought.chain(ends.into_iter().flatten().flatten())
-        })
+        });
+        Sealed {
+            unanswered: unanswered.collect(),
+            refused,
+        }
     }
 
     /// The cards this tab said yes to.

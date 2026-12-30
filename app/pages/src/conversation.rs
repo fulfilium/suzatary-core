@@ -24,8 +24,7 @@ use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::el;
-use viewtree::state::ObjectKey;
-use viewtree::{Node, Program, Tag, view};
+use viewtree::{Node, Program, Sealed, Tag, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
@@ -596,9 +595,9 @@ impl Program for Conversation {
 
     crate::runtime::holds_input!();
 
-    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+    fn sealed(m: &Model) -> Sealed {
         let drawn = payload(m).into_iter().flat_map(|p| &p.proposals);
-        m.cards.unended(|k| row(m, k), drawn).collect()
+        m.cards.sealed(|k| row(m, k), drawn)
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {

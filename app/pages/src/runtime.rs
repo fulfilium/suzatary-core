@@ -111,25 +111,6 @@ pub type Opened<A> = prosopon::Opened<Context, A>;
 /// An input as the host prints it, each ask a handle.
 pub type Wire = Input<Handle, Handle, Handle, Beside>;
 
-/// [`Wire`], with the surroundings heard as the person's own: whether this device may write is a fact about it, so it
-/// is drawn at once and does not wait with the news behind an open row.
-pub struct Heard(pub Wire);
-
-impl FromJson for Heard {
-    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
-        Wire::read(at).map(Self)
-    }
-}
-
-impl viewtree::Frontier for Heard {
-    fn at(&self) -> viewtree::ReadAt {
-        match &self.0 {
-            prosopon::Input::Context(_) => viewtree::ReadAt::Own,
-            input => input.at(),
-        }
-    }
-}
-
 pub type Sub = prosopon::Sub<Local, KeyKind>;
 
 /// The sources of a page at one model.

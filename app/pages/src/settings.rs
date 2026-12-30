@@ -14,7 +14,7 @@ use viewtree::Attr::{Class, Data, Disabled, Href, Type};
 use viewtree::kit::{Reading, button, disclosure};
 use viewtree::node::slot;
 use viewtree::state::ObjectKey;
-use viewtree::{Node, Program, view};
+use viewtree::{Node, Program, Sealed, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, inline_wait, para};
@@ -384,7 +384,7 @@ impl Program for Settings {
     /// The reading that says the chain trusts this key answers the person's own ask, and so does one
     /// that ends a try of a card this tab said yes to, drops that card from its line, or brings a
     /// card its tap made.
-    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+    fn sealed(m: &Model) -> Sealed {
         let pairing = match &m.pairing {
             Pairing::Asked {
                 trust: Trust::Code(name) | Trust::Key(name),
@@ -400,11 +400,12 @@ impl Program for Settings {
         let drawn = cards
             .filter(|(conv, row)| listed.contains(&card::Key::of(conv, row).reference()))
             .map(|(_, row)| row);
-        let unended = m.cards.unended(|k| m.rows.card(k), drawn);
+        let mut sealed = m.cards.sealed(|k| m.rows.card(k), drawn);
         let tapped = m.cards.tapped().map(card::Key::reference);
         let on_lines = tapped.filter(|card| listed.contains(card));
         let on_lines = on_lines.map(|card| ObjectKey(format!("line:{card}")));
-        unended.chain(on_lines).chain(pairing).collect()
+        sealed.unanswered.extend(on_lines.chain(pairing));
+        sealed
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {

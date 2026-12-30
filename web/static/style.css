@@ -1597,18 +1597,6 @@ footer {
 /* --- tiles ------------------------------------------------------------------
    The library's style places the tiles and draws their dividers; what follows is this application's own. */
 
-/* The library's handle is as wide as its bar; a finger needs a tap target, so a clear border stands around the bar. */
-.prosopon-tileline::after {
-  box-sizing: content-box;
-  border: 0 solid transparent;
-  border-inline-width: calc((var(--tap) - var(--s-near)) / 2);
-  background-clip: padding-box;
-}
-
-.prosopon-tileline[data-axis="Down"]::after {
-  border-width: calc((var(--tap) - var(--s-near)) / 2) 0;
-}
-
 /* A tile IS its column; a second max-width inside it would strand the page
    against the left edge of a wide window. */
 .prosopon-tiled .column {

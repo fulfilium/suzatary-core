@@ -672,10 +672,12 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
     }
 }
 
-/// The card that takes a sign-in's code is drawn at once on the page whose yes started the sign-in,
-/// whichever comes first of the open proposals and the card's rows. A page that said no yes holds it.
+/// Law: the code a sign-in asks for, which goes above the sign-in and would move it, waits
+/// above the page and is counted as one new row, whether the person tapped the sign-in here or
+/// not, whichever comes first of the open proposals and the card's rows.
 #[test]
-fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
+fn the_code_a_sign_in_brings_waits_above_and_is_counted() {
+    use viewtree::News;
     use viewtree::program::{Covered, Hearing};
     let row = |act: Value, index: usize, state: &str, tries: u32| {
         let mut row = secret_card(state);
@@ -749,8 +751,8 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
                 rt.hear(reading, Hearing::Reading, &Covered::default());
             }
             assert_eq!(
-                rt.waiting() == 0,
-                own,
+                (rt.waiting(), rt.news()),
+                (1, News::New { rows: 1 }),
                 "own: {own}, rows first: {rows_first}"
             );
         }

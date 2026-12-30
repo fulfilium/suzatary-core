@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use clocked::{Events, Machine, Readout, Tick};
+use clocked::{Circuit, Events, Readout, Tick};
 use prodrome_fpl::observe::Observation;
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{FoldPayload, NextChange, Order};
@@ -147,7 +147,7 @@ impl Wake {
     }
 }
 
-impl Machine for Fold {
+impl Circuit for Fold {
     type Clock = Events;
     type In<'t> = Event;
     /// `None` when nothing changes, so the host wakes nobody.

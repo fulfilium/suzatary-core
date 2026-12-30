@@ -97,13 +97,12 @@ macro_rules! hosted {
             ) -> Self::Told {
                 prosopon::told(effect, ask)
             }
-            type Input = runtime::Heard;
+            type Input = runtime::Wire;
             fn input(
                 input: Self::Input,
                 ask: impl FnOnce(viewtree::Handle) -> Option<<Self as viewtree::Program>::Slot>,
             ) -> Option<$page::Msg> {
                 input
-                    .0
                     .resolve(ask)
                     .map(|i| $page::Msg::Host(Box::new(i.bare())))
             }
@@ -144,13 +143,12 @@ impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> viewtree::Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
-    type Input = runtime::Heard;
+    type Input = runtime::Wire;
     fn input(
         input: Self::Input,
         ask: impl FnOnce(viewtree::Handle) -> Option<Self::Slot>,
     ) -> Option<reading::Msg> {
         input
-            .0
             .resolve(ask)
             .map(|i| reading::Msg::Host(Box::new(i.bare())))
     }
@@ -207,18 +205,51 @@ viewtree::export_element!(SheetPage = sheet::Sheet);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_application!(Desk = desk::Desk);
 
+/// The desk's lines, beside the application's own door: `by` is JSON of `tileshost.ts`'s `Pull`.
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(
+#[wasm_bindgen::prelude::wasm_bindgen]
+impl Desk {
+    /// Moves a line.
+    /// # Errors
+    /// A bad `by`.
+    pub fn pull(
+        &mut self,
+        before: u32,
+        after: u32,
+        by: &str,
+    ) -> Result<Vec<u8>, wasm_bindgen::JsError> {
+        let line = (before.into(), after.into());
+        let by = serde_json::from_str(by)?;
+        Ok(self.host.sent(desk::Msg::Pull { line, by }))
+    }
+
+    /// Draws a held line.
+    /// # Errors
+    /// A bad `by`.
+    pub fn pulling(
+        &self,
+        before: u32,
+        after: u32,
+        by: &str,
+    ) -> Result<String, wasm_bindgen::JsError> {
+        let line = (before.into(), after.into());
+        let by = serde_json::from_str(by)?;
+        Ok(serde_json::to_string(&self.host.model().pulling(line, by))?)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+viewtree::export_circuit!(
     Onscreen = onscreen::Fold,
     wake(ask: onscreen::WakeAsk),
     banner(ask: onscreen::BannerAsk)
 );
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle, shown(at: u64));
+viewtree::export_circuit!(Settling = components::Settle, shown(at: u64));
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Editor = sourcefield::SourceField);
+viewtree::export_circuit!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Stacking = layers::Sheets);
+viewtree::export_circuit!(Stacking = layers::Sheets);
 
 /// The boundary's types that only this crate names.
 pub fn boundary(visit: &mut impl ts_rs::TypeVisitor) {
@@ -230,8 +261,8 @@ pub fn boundary(visit: &mut impl ts_rs::TypeVisitor) {
     visit.visit::<onscreen::Wake>();
     visit.visit::<onscreen::BannerAsk>();
     visit.visit::<onscreen::Banner>();
-    visit.visit::<<layers::Sheets as clocked::Machine>::In<'static>>();
-    visit.visit::<<layers::Sheets as clocked::Machine>::Out>();
+    visit.visit::<<layers::Sheets as clocked::Circuit>::In<'static>>();
+    visit.visit::<<layers::Sheets as clocked::Circuit>::Out>();
 }
 
 #[cfg(target_arch = "wasm32")]
