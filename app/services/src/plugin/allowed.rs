@@ -316,6 +316,13 @@ impl Allowed {
         self.grants.values()
     }
 
+    /// Whether a grant of `other` has the name of one declared here: the two tables then use one
+    /// account.
+    #[must_use]
+    pub fn shares_a_grant(&self, other: &Self) -> bool {
+        (self.grants()).any(|grant| other.granted(grant.name().as_str()).is_some())
+    }
+
     /// The one grant a browser signs in, which no slot names.
     #[must_use]
     pub fn auth_code_grant(&self) -> Option<(&Grant, &AuthCode)> {

@@ -278,8 +278,8 @@ impl<K: Ord + Clone> Healths<K> {
         Self(joined)
     }
 
-    /// The register of the sources `keep` holds. A reader of what is declared now reads this;
-    /// the whole register forgets nothing, so it also holds sources that are gone.
+    /// The register of the sources `keep` holds. A reader of what is declared now reads this,
+    /// since the whole register holds a source that is gone until the next clean-up.
     #[must_use]
     pub fn only(mut self, keep: impl Fn(&K) -> bool) -> Self {
         self.0.retain(|source, _| keep(source));

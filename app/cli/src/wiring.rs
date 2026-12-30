@@ -267,7 +267,7 @@ impl Opened {
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
             sync,
-            health: DeclaredHealth::of(instance, chains),
+            health: DeclaredHealth::of(instance, InstanceEdits::of(instance), chains),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),
             upload_index: chosen::upload_index(instance),
