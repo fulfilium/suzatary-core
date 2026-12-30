@@ -1,5 +1,5 @@
 // `each` keeps a success for its key and forgets a failure, so the next call asks again; `of` is `each` of one key. `shared` keeps a run only while it is in
-// flight, so a call during it joins it and a call after it starts another.
+// flight, so a call during it joins it and a call after it starts another; `sharedEach` is that by key.
 
 export namespace once {
   export type T<A> = { readonly get: () => Promise<A>; readonly forget: () => void }
@@ -32,16 +32,22 @@ export namespace once {
     return { get: () => one.get("", run), forget: one.forget }
   }
 
-  export const shared = <A>(run: () => Promise<A>): (() => Promise<A>) => {
-    let running: Promise<A> | null = null
-    return () => {
-      if (running !== null) return running
+  export const sharedEach = <A>(): ((key: string, run: () => Promise<A>) => Promise<A>) => {
+    const running = new Map<string, Promise<A>>()
+    return (key, run) => {
+      const known = running.get(key)
+      if (known !== undefined) return known
       const p = start(run)
-      running = p
-      const done = (): void => void (running === p && (running = null))
+      running.set(key, p)
+      const done = (): void => void (running.get(key) === p && running.delete(key))
       p.then(done, done)
       return p
     }
+  }
+
+  export const shared = <A>(run: () => Promise<A>): (() => Promise<A>) => {
+    const one = sharedEach<A>()
+    return () => one("", run)
   }
 }
 export default once

@@ -143,6 +143,9 @@ export namespace content {
       .catch(() => NONE)
   }
 
+  // Whether the device's store keeps every one of `names`, so that a fetch of them asks the box for none.
+  export const keeps = async (at: idb.Db, names: readonly string[]): Promise<boolean> => (await stored(at, "Ahead", names)).present.length === new Set(names).size
+
   // Rows of the device's store, each under its object's name: a literal as itself, a husk as its own shape.
   const put = async (at: idb.Db, literals: readonly Row[], husks: readonly Husk[]): Promise<void> => {
     if (idb.available() && literals.length + husks.length > 0)

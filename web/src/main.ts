@@ -53,7 +53,7 @@ import type { MePayload, StoreName } from "./wire/generated/wire";
 import type { BarLine } from "./wire/generated/core";
 import { percent } from "./view/format";
 import desk from "./shell/desk";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
+import { elsewhere, drawMissing, ensureFold, followFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import copies from "./stores/copies";
 import http from "./wire/http";
@@ -306,7 +306,7 @@ function connect(): void {
     opened: () => {
       app.dispatch({ type: "Opened" });
       asked.reached();
-      void sync();
+      void sync().then(drawMissing).catch(() => {});
       void builds.check().catch(() => {});
       askWhoAndWhere();
     },
@@ -323,16 +323,17 @@ function heardTip(data: string): void {
   if (frame.type !== "Val" || heads.same(heads.of(frame.v.heads), was)) return;
   const now = heads.of(frame.v.heads);
   app.dispatch({ type: "Heard", heads: now });
-  void sync().catch(() => {});
+  const pulled = sync();
   if (was.length === 0) return;
   // A decision is a todo, so a move of the chain may move the badge.
   void refreshWaiting();
   // The box's answers are read of the chain that moved, whoever wrote: each is what says it holds a write of this tab.
   asked.moved();
-  const reread = (): void => void refetchFold().catch(() => {});
+  const reread = (): void => void pulled.then(followFold).catch(() => {});
   // This tab's own writes were answered in their own words; a move it cannot judge is read unsaid.
   void elsewhere(chain, was, now).then((news) => {
-    if (news.length === 0) return;
+    // The box holds the writes now, so it can draw the texts this tab wrote.
+    if (news.length === 0) return void pulled.then(drawMissing).catch(() => {});
     aside("updated with changes made elsewhere");
     reread();
   }, reread);

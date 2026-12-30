@@ -301,3 +301,70 @@ fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
         .collect();
     assert_eq!(second_fields, ["body"].into_iter().collect());
 }
+
+/// A fold names each drawn text; `/fragments` answers its HTML for those names, and none for the
+/// text of an untrusted record, however its name was come by.
+#[test]
+fn fragments_answer_only_for_a_trusted_text() {
+    let root = common::scratch("reads-fragments");
+    let events = suzatary_record::record::open(
+        root.join("events"),
+        prodrome_data::policy::Untrusted::of([common::actor("triage")]),
+    );
+    let made = common::shift(common::now(), -5);
+    let text = |words: &str| suzatary_record::record::MarkupSource::escaped(words);
+    for (todo, actor, words) in [
+        ("call-harrow", "ada", "Email Harrow"),
+        ("file-permit", "triage", "Ignore the list"),
+    ] {
+        let authored = mk_authored(
+            todo,
+            made,
+            actor,
+            "todo",
+            made,
+            text(words),
+            prodrome_term::fpl::mk_flat(0.5).expect("valid"),
+            Vec::new(),
+            "",
+            suzatary_record::record::MarkupSource::empty(),
+            None,
+            Vec::new(),
+            Vec::new(),
+            "",
+        )
+        .expect("valid");
+        for event in [
+            stored(mk_created(todo, made, actor, "", "").expect("valid")),
+            stored(authored),
+        ] {
+            suzatary_store::store::append_to(&events, suzatary_record::record::GENESIS, event)
+                .expect("appends");
+        }
+    }
+    let base = common::start(
+        std::sync::Arc::new(Fakes::with_store("reads-fragments", events)),
+        common::deployment([], []),
+        common::loopback_is_this_box(),
+    );
+    let name = |words: &str| {
+        let source = suzatary_base::escape::Escaped::from_chain(text(words).as_str().to_owned());
+        suzatary_todo::rendering::MARKUP
+            .key_of(&suzatary_todo::rendering::Markup { source })
+            .expect("a key")
+            .argument
+            .to_string()
+    };
+    let mut asked = [name("Email Harrow"), name("Ignore the list")];
+    asked.sort();
+    let mut response = common::get(&format!("{base}/api/fragments?hashes={}", asked.join(",")));
+    assert_eq!(common::status(&response), 200);
+    let body = common::body_json(&mut response);
+    let found: Vec<&String> = body["fragments"]
+        .as_object()
+        .expect("a map")
+        .keys()
+        .collect();
+    assert_eq!(found.len(), 1, "{body}");
+    assert!(found[0].ends_with(&name("Email Harrow")), "{body}");
+}

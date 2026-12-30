@@ -4,7 +4,9 @@ use components::{Disclosure, Fold};
 use prosopon::ToastKind;
 use suzatary_base::spelling::clip;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
-use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
+use suzatary_todo::wire::todo::{
+    Authored, Block, Entry, EntryState, FieldDrawing, Fulfillment, Loop, Neighbour,
+};
 use viewtree::Attr::{Class, Href};
 use viewtree::kit::button;
 use viewtree::{Node, view};
@@ -415,13 +417,20 @@ pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
 /// What stands before the todo that waits on this one and gives it its place in the list.
 pub(crate) const NEEDED_FIRST: &str = "needed first for: ";
 
-/// Its title: the box's block once the row carries the HTML, so one reading draws one list; else
-/// its words, or the id with no record.
+/// The name a row places a text's block under: the block shows the words until its HTML is held.
+pub(crate) fn place(d: &FieldDrawing) -> Option<&str> {
+    match d {
+        FieldDrawing::Awaited { name } | FieldDrawing::Drawn { name, .. } => Some(name),
+        FieldDrawing::Source | FieldDrawing::Failed { .. } => None,
+    }
+}
+
+/// Its title: the box's block under its name, else its words, or the id with no record.
 #[must_use]
 pub(crate) fn title<M>(e: Option<&Entry>, id: &str) -> Node<M> {
     match e.and_then(|e| e.authored.as_ref().map(|a| (e, a))) {
-        Some((e, a)) => match a.rich.body.drawn().filter(|_| !e.unconfirmed) {
-            Some((k, _)) => view! { Span "rowtitle" [viewtree::node::block(k, headline(e))] },
+        Some((e, a)) => match place(&a.rich.body).filter(|_| !e.unconfirmed) {
+            Some(k) => view! { Span "rowtitle" [viewtree::node::block(k, headline(e))] },
             None => view! { Span "rowtitle assource" [headline(e)] },
         },
         None => view! { Span "rowtitle" [id] },

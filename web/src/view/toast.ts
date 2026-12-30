@@ -66,8 +66,10 @@ const host = notices.host({
 /** The answer to what the person just did, in the tile `within` when it came from one. */
 export const toast = host.act;
 
-/** What moved without the person. */
-export const aside = host.aside;
+/** What moved without the person. Not said where the line waits on a page: it says the same, and its Show is not to be covered. */
+export function aside(message: string): void {
+  if (![...waiting.keys()].some(root => root.isConnected)) host.aside(message);
+}
 
 /** What waits on the page at `within`. */
 export function news(news: News, show: () => void, within: HTMLElement): void {

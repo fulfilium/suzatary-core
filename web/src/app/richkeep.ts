@@ -45,9 +45,15 @@ export namespace richkeep {
             : { ...e, authored: { ...a, rich: mine.reduce((r, f) => ({ ...r, [f.field]: { kind: "drawn", name: f.k, html: f.html } }), a.rich) } }
         })
 
+  /** The names of the texts `es` shows as source for want of HTML, each once. */
+  export const lacking = (es: readonly Entry[]): string[] => [...new Set(wanted(es).map(w => w.k))]
+
   // The box's pairs joined into this device's: what it already held, again, changes nothing.
-  export const keep = async (es: readonly Entry[], fx: Effects = live): Promise<void> =>
-    void (await fx.store.join(rendered.unslotted(given(es).map((w): rendered.Pair => [w.k, w.html]))))
+  export const keepPairs = async (pairs: readonly rendered.Pair[], fx: Effects = live): Promise<void> =>
+    void (await fx.store.join(rendered.unslotted(pairs)))
+
+  export const keep = (es: readonly Entry[], fx: Effects = live): Promise<void> =>
+    keepPairs(given(es).map((w): rendered.Pair => [w.k, w.html]), fx)
 
   export const fill = async (es: readonly Entry[], fx: Effects = live): Promise<Entry[]> => {
     const ws = wanted(es)

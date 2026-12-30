@@ -23,7 +23,7 @@ pub(crate) const MAX_MAIL: usize = 200;
 /// A notmuch query is a query and not a document.
 pub const MAX_QUERY_CHARS: usize = 500;
 /// The most rows a limited `/api/fold` will answer with.
-pub const MAX_FOLD_ROWS: usize = 200;
+const MAX_FOLD_ROWS: usize = 200;
 
 /// An ISO instant, or the default when absent or empty.
 pub fn moment(name: &str, raw: Option<&str>, default: Datetime) -> Result<Datetime, Refusal> {

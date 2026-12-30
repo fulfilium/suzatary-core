@@ -4326,6 +4326,20 @@
       ]
     }
   ],
+  "FragmentsPayload": [
+    {
+      "value": {
+        "fragments": {
+          "a1 b2": "<p>Email Harrow</p>"
+        }
+      },
+      "maps": [
+        [
+          "fragments"
+        ]
+      ]
+    }
+  ],
   "Frame": [
     {
       "value": {

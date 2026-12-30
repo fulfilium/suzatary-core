@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
+import { PHONE, WRITE_BASE, addTodo, atTheTerminal, chainKept, letIn, shownTodos, statePicture, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
 
@@ -113,5 +113,33 @@ app.scene("an opening asks for each fold at most once, also when the heads arriv
   await release();
   await quiet();
   const asked = stop().flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? []);
-  assert.deepEqual(asked.sort(), ["life", "suzatary"]);
+  // The second chain's decisions are read from what the device holds.
+  assert.deepEqual(asked, ["life"]);
+});
+
+app.scene("a change made elsewhere draws its new text without downloading the fold", async () => {
+  await app.page.viewport(...PHONE);
+  // The fold is asked by the worker, which a capture hears only of a page loaded after this.
+  await app.page.navigate("about:blank");
+  await app.page.attachWorkers();
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page, "life");
+  const id = await addTodo(app.page, "Water the *landing* fern");
+  // Long enough for the box to hear the write and name its heads back.
+  await new Promise((done) => setTimeout(done, 3000));
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden]) .prosopon-toastact")?.textContent ?? ""`), "", "no update line after the person's own act");
+  await app.page.waitFor(`document.querySelector('${row(id)} strong')?.textContent === "landing"`, { timeout: 15000 });
+  const stop = await app.page.wire();
+  const release = await app.page.holdRequests(["/api/life/fragments"]);
+  atTheTerminal(["todo", "update", id, "--body", "Water the *kitchen* fern"]);
+  await app.page.waitFor(letIn(`document.querySelector('${row(id)}')?.textContent.includes("kitchen")`), { timeout: 15000 });
+  await app.page.untilHeld();
+  await statePicture(app.page, "drawn-text", "on-its-way");
+  await release();
+  await app.page.waitFor(`document.querySelector('${row(id)} strong')?.textContent === "kitchen"`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden]) .prosopon-toastact")?.textContent ?? ""`), "", "the text came with no second update line");
+  await statePicture(app.page, "drawn-text", "come");
+  const asked = stop().map((w) => w.url);
+  assert.deepEqual(asked.filter((u) => u.endsWith("/fold")), []);
+  assert.ok(asked.some((u) => u.includes("/api/life/fragments?")), "the new text's HTML was asked by name");
 });

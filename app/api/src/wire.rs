@@ -546,6 +546,15 @@ pub struct ContentPayload {
     pub objects: Vec<Content>,
 }
 
+/// `GET /api/<chain>/fragments?hashes=<names>`: the HTML of the texts asked for by name, the
+/// argument half of the key a fold names them by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FragmentsPayload {
+    /// Each found, under its whole key; a name of nothing this chain draws is left out.
+    #[ts(type = "Record<string, string>")]
+    pub fragments: BTreeMap<String, String>,
+}
+
 /// `POST /api/objects` and `POST /api/stores/<store>/objects`: literals, and what travels beside
 /// them; a name is what the bytes are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -599,7 +608,7 @@ pub struct DeviceReport {
     /// The device's clock, as every `at` is: UTC.
     pub at: String,
     pub holding: Holding,
-    /// Oldest first, at most [`DeviceReport::MOST_UNMADE`].
+    /// Oldest first, at most eight.
     pub unmade: Vec<UnmadeEntry>,
     pub app: PhoneApp,
 }
@@ -654,7 +663,7 @@ pub struct UnmadeEntry {
     /// When the first try failed, in the device's clock.
     pub since: String,
     pub tries: u32,
-    /// The core's error text, cut to [`DeviceReport::MOST_ERROR`] characters.
+    /// The core's error text, cut to 300 characters.
     pub error: String,
 }
 
@@ -1304,6 +1313,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<WatchesPayload>();
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();
+    visit.visit::<FragmentsPayload>();
     visit.visit::<SkeletonPayload>();
     visit.visit::<suzatary_signatures::chain_skeleton::ChainSkeleton>();
     visit.visit::<WaitingPayload>();

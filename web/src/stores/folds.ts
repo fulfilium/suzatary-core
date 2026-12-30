@@ -1,9 +1,9 @@
-// The box's fold of each chain, kept while nothing it read has moved (the box's heads of every chain, as the tab knows
+// A fold of each chain, kept while nothing it read has moved (the box's heads of every chain, as the tab knows
 // them, and the fold's own next change): a fold prices through every chain, so any chain moving is news to each. A fold
 // asked while its answer is on its way waits on that ask when both asks name the same heads, or neither can. An ask made
 // while a chain was unheard names none: a later reader that can waits for it, then judges it by what it read.
 // A reader (`of`) takes a fold that has landed where nothing the tab was told differs from what it read: a chain the tab has
-// not heard stands where the fold read it. A reread (`again`) asks the box unless every chain is heard where the fold read it.
+// not heard stands where the fold read it. A reread (`again`) asks its source unless every chain is heard where the fold read it.
 
 import type { FoldPayload } from "../wire/generated/wire"
 import type heads from "../prodrome/heads"
