@@ -107,6 +107,10 @@ fn fcm() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("fcm")
 }
 
+fn pager_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/pager").expect("a bundle in the data repository"))
+}
+
 fn fcm_pin() -> Pin {
     Pin::of_nothing(Whence::parse("data:plugins/fcm").expect("a bundle in the data repository"))
 }
@@ -174,7 +178,11 @@ fn fixture_release() -> Release {
         world: Some(suzatary_services::plugin::World::Sink),
         setup: None,
     };
-    Release::new([shipped, gmail_shipped, fcm_shipped])
+    let pager_shipped = suzatary_services::plugin::Shipped {
+        pin: pager_pin(),
+        ..fcm_shipped.clone()
+    };
+    Release::new([shipped, gmail_shipped, fcm_shipped, pager_shipped])
 }
 
 /// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
@@ -623,7 +631,8 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
                 .append(true)
                 .open(root.join("instance.toml"))?;
             std::io::Write::write_all(&mut file, gmail_tables().as_bytes())?;
-            an_office_account(root)
+            an_office_account(root)?;
+            a_refused_pager(root)
         }
     }
 }
@@ -1031,6 +1040,29 @@ fn an_office_account(root: &Path) -> anyhow::Result<()> {
         Outcome::Succeeded,
         "",
     ))?;
+    Ok(())
+}
+
+/// A second sink `--connected gmail` appends, whose last delivery its server refused.
+fn a_refused_pager(root: &Path) -> anyhow::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("instance.toml"))?;
+    std::io::Write::write_all(
+        &mut file,
+        format!(
+            "\n[[plugins]]\nname = \"pager\"\n{}origins = [\"https://pager.example.test\"]\n",
+            spelled(&pager_pin())
+        )
+        .as_bytes(),
+    )?;
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    read.source_health()
+        .join(&suzatary_services::plugin::delivered(
+            &suzatary_health::health::plugin::PluginName::known("pager"),
+            prodrome_data::instant::instant_of(SystemClock.now()),
+            Err("its server answered 503 to the last message"),
+        ))?;
     Ok(())
 }
 
