@@ -1129,11 +1129,10 @@ pub(crate) mod tests {
         proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink])
     }
 
-    fn world() -> impl Strategy<Value = World> {
-        let jobs = proptest::sample::subsequence(jobs(), 0..=2);
-        let accounts =
-            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
-        let plugins = proptest::collection::btree_map(
+    /// Up to two tables, each with its links and what its store holds, by its name.
+    fn tables() -> impl Strategy<Value = BTreeMap<&'static str, (Vec<&'static str>, u8, Option<u8>)>>
+    {
+        proptest::collection::btree_map(
             proptest::sample::select(vec!["ics", "due", "rota"]),
             (
                 proptest::sample::subsequence(vec!["HOME", "WORK", "TOKEN"], 0..=3),
@@ -1141,11 +1140,17 @@ pub(crate) mod tests {
                 proptest::option::of(0u8..4),
             ),
             0..3,
-        );
+        )
+    }
+
+    fn world() -> impl Strategy<Value = World> {
+        let jobs = proptest::sample::subsequence(jobs(), 0..=2);
+        let accounts =
+            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
         (
             jobs,
             accounts,
-            plugins,
+            tables(),
             any::<bool>(),
             any::<bool>(),
             proptest::collection::vec(state(), 16),
