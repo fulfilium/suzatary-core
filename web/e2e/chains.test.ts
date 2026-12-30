@@ -1,8 +1,8 @@
 /**
  * Switching chains shows the other chain's list, a todo added there lands at the box on that chain and not on `life`,
  * and IndexedDB keeps one replica row per chain. The second chain has no open todo, so a switcher that only changed a label
- * would still show six todos. It drives `E2E_BASE_WRITE`, because a scene moves a tip and the read-only files share
- * the other server.
+ * would still show six todos. An opening asks the box for each chain's fold at most once. It drives `E2E_BASE_WRITE`,
+ * because a scene moves a tip and the read-only files share the other server.
  */
 
 import assert from "node:assert/strict";
@@ -87,4 +87,31 @@ app.scene("the two replicas are independent rows", async () => {
   assert.ok((await app.page.evaluate<number>(chainKept("life"))) > 0, "life's replica is still held")
   assert.ok((await app.page.evaluate<number>(chainKept("suzatary"))) > 0, "and the one being read")
   await switchChain(app.page, "life");
+});
+
+// A device that has everything opens the Inbox while the box holds the open chain's fold: the heads of every chain reach
+// the tab with that fold still on its way, as on a slow network. A window too short can hide a repeat; it cannot fail a
+// good opening.
+app.scene("an opening asks for each fold at most once, also when the heads arrive before the fold", async () => {
+  const inbox = `${WRITE_BASE}/#/inbox`;
+  const kept = async (): Promise<void> => {
+    await untilReplica(app.page, "life");
+    await untilReplica(app.page, "suzatary");
+  };
+  const quiet = (): Promise<void> => new Promise((done) => setTimeout(done, 3000));
+  await app.page.viewport(...PHONE);
+  await app.page.navigate(inbox);
+  await kept();
+  await app.page.navigate("about:blank");
+  await app.page.attachWorkers();
+  const stop = await app.page.wire();
+  const release = await app.page.holdRequests(["/api/life/fold"]);
+  await app.page.navigate(inbox);
+  await app.page.untilHeld();
+  await kept();
+  await quiet();
+  await release();
+  await quiet();
+  const asked = stop().flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? []);
+  assert.deepEqual(asked.sort(), ["life", "suzatary"]);
 });
