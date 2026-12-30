@@ -119,6 +119,9 @@ app.scene("an opening asks for each fold at most once, also when the heads arriv
 
 app.scene("a change made elsewhere draws its new text without downloading the fold", async () => {
   await app.page.viewport(...PHONE);
+  // The fold is asked by the worker, which a capture hears only of a page loaded after this.
+  await app.page.navigate("about:blank");
+  await app.page.attachWorkers();
   await app.open(WRITE_BASE);
   await untilReplica(app.page, "life");
   const id = await addTodo(app.page, "Water the landing fern");
