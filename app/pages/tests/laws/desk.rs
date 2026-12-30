@@ -142,7 +142,8 @@ fn the_secretary_s_button_keeps_the_page_beside_it() {
 }
 
 /// Two pages stand beside the secretary, and the second had the focus last: after Back from a
-/// message opened in it, the secretary is about the second again, also once that pane is closed.
+/// message opened in it, the secretary is about the second again, also once that pane is closed. The
+/// second is a search, which took the place of its application's first page.
 #[test]
 fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
     let wide = Viewport {
@@ -156,8 +157,11 @@ fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
         .find(|to| to.contains("mail") && to.contains('~'));
     let mail = mail.expect("mail fits beside the list").to_owned();
     host.press(Origin::Outside, &mail);
+    let mail = host.here();
+    let tile = host.tile(&mail).expect("mail is drawn");
+    host.press(tile, "#/mail?q=a");
     let page = host.here();
-    assert_eq!(page, Route::parse("#/mail"));
+    assert_eq!(page, Route::parse("#/mail?q=a"));
     host.press(Origin::Outside, &Route::Aside.href());
     assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
     let was = host.at.clone();
@@ -169,7 +173,7 @@ fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
     assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
     let tiles = host.desk.drawing(wide).drawing.tiles;
     let mut closes = tiles.iter().filter_map(|t| t.closes.as_ref());
-    let close = closes.find(|c| c.app.href() == page.href());
+    let close = closes.find(|c| c.app.href() == mail.href());
     let close = close.expect("mail's pane closes");
     host.close(close.app.href());
     assert!(host.tile(&page).is_none());

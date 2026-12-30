@@ -347,7 +347,7 @@ impl Model {
     /// The desk without the pane of `app`. A press of a pane another press closed asks for nothing.
     fn closed(&mut self, app: &Route) -> Option<Navigate<String>> {
         let mut panes = self.tiles.panes().paths().into_iter();
-        let pane = panes.find(|path| path.first().page() == app)?;
+        let pane = panes.find(|path| tiles::application(path.first().page()) == *app)?;
         let left = Act::Leave(pane.focused().id());
         Some(self.moved(tiles::act(self.tiles.clone(), left)))
     }
