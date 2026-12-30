@@ -18,7 +18,7 @@ use suzatary_connect::settings::Help;
 use suzatary_connect::settings::Settables;
 use suzatary_connect::settings::remote::Pushed;
 use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::PluginName;
+use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_health::health::{Health, Healths};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
@@ -26,7 +26,7 @@ use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::FCM;
 use suzatary_services::plugin::Release;
-use suzatary_services::plugin::{Manifest, Role};
+use suzatary_services::plugin::{Does, Manifest, Role};
 
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -681,9 +681,7 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
         .map(|account| {
             let detail = match MailCredential::of(account) {
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
-                MailCredential::Plugin => {
-                    "Read by its mail plugin, under the grants its table declares.".to_owned()
-                }
+                MailCredential::Plugin => "Read with the account's own sign-in.".to_owned(),
             };
             let (checked, read) = observed.read(&SourceKey::Mail(account.email.clone()));
             Overview::line(
@@ -710,90 +708,115 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
         .fold(Overview::default(), Overview::join)
 }
 
+/// One line to draw of a `[[plugins]]` table: of one credential, or of the table itself where it
+/// has none.
+struct Drawn<'a> {
+    table: &'a Manifest,
+    role: Role,
+    does: Does,
+    credential: Option<&'a CredentialName>,
+}
+
+impl<'a> Drawn<'a> {
+    /// The lines of `table`. The Mail group draws a reader's account, and its health is the
+    /// account's, so a reader has a line per credential alone.
+    fn of(table: &'a Manifest, declared: &Declared<'_>) -> Vec<Self> {
+        let role = Role::of(table, declared.accounts, declared.release);
+        let does = (declared.release.does(table.pin()).cloned())
+            .unwrap_or_else(|| Does::by_use(table.name(), &role));
+        let mut credentials: Vec<_> = table.allowed().credentials().map(Some).collect();
+        if credentials.is_empty() {
+            match role {
+                Role::Reader(_) => {}
+                Role::Source | Role::Sink | Role::Unread => credentials.push(None),
+            }
+        }
+        credentials
+            .into_iter()
+            .map(|credential| Self {
+                table,
+                role: role.clone(),
+                does: does.clone(),
+                credential,
+            })
+            .collect()
+    }
+
+    /// What it does for the person, and its label where `all` holds another line of these words.
+    fn called(&self, all: &[Self]) -> String {
+        let named = all.iter().filter(|line| line.does == self.does).count();
+        match (named, self.does.alone()) {
+            (1, Some(words)) => words.to_owned(),
+            _ => self.does.labelled(&self.credential.map_or_else(
+                || self.table.name().to_string(),
+                |credential| Label::read(credential.label()),
+            )),
+        }
+    }
+}
+
 /// Lines per plugin credential; an unreadable store says so on each.
 fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
-    declared
-        .plugins
+    let drawn: Vec<Drawn<'_>> = (declared.plugins.iter())
+        .flat_map(|table| Drawn::of(table, declared))
+        .collect();
+    drawn
         .iter()
-        .flat_map(|manifest| {
-            let name = manifest.name();
-            let role = Role::of(manifest, declared.accounts, declared.release);
-            let standing_of = |source: Option<SourceKey>| {
-                source.map_or(Standing::Unobserved, |source| observed.read(&source).1)
-            };
-            let (group, store) = match observed
-                .registers
-                .plugins
-                .get(name)
-                .cloned()
-                .unwrap_or_default()
-            {
-                Store::Calendar => (Group::Calendar, Standing::Kept),
-                Store::Other => (Group::Plugins, Standing::Kept),
-                Store::Unreadable(why) => (
-                    Group::Plugins,
-                    Standing::Unreadable {
-                        words: format!("its store could not be read: {why}"),
-                    },
-                ),
-            };
-            let through = (group == Group::Plugins).then(|| format!("Through the {name} plugin."));
-            let credentials: Vec<Overview> = manifest
-                .allowed()
-                .credentials()
-                .map(|credential| {
-                    let read = standing_of(role.key_of(manifest.allowed(), credential));
-                    let standing = observed
-                        .secret(credential.as_str(), declared.release)
-                        .join(read)
-                        .join(store.clone());
-                    Overview::line(
-                        group,
-                        Slot::Credential(name.clone(), credential.label().to_lowercase()),
-                        needing(
-                            line(
-                                Label::of_suffix(credential.label()).map_or_else(
-                                    |_| credential.label().to_owned(),
-                                    |label| label.shown(),
-                                ),
-                                through.clone(),
-                                standing,
-                            ),
-                            [secret(credential.as_str())]
-                                .into_iter()
-                                // Only a link not yet stored was refused for its origin.
-                                .chain(
-                                    (observed.secrets.get(credential.as_str())
-                                        != Some(&SecretState::Set))
-                                    .then(|| Need::Grant(name.clone())),
-                                )
-                                .chain(
-                                    Label::of_suffix(credential.label())
-                                        .map(|label| removal(Group::Calendar, label.as_str())),
-                                ),
-                        ),
-                    )
-                })
-                .collect();
-            if credentials.is_empty() {
-                match role {
-                    // The Mail group draws a reader's account, and its health is the account's.
-                    Role::Reader(_) => Vec::new(),
-                    Role::Source | Role::Sink | Role::Unread => vec![Overview::line(
-                        group,
-                        Slot::Plugin(name.clone()),
-                        line(
-                            name.as_str(),
-                            through,
-                            standing_of(role.key(name)).join(store),
-                        ),
-                    )],
-                }
-            } else {
-                credentials
-            }
-        })
+        .map(|line| plugin(line, line.called(&drawn), declared, observed))
         .fold(Overview::default(), Overview::join)
+}
+
+fn plugin(
+    drawn: &Drawn<'_>,
+    called: String,
+    declared: &Declared<'_>,
+    observed: &Observed<'_>,
+) -> Overview {
+    let name = drawn.table.name();
+    let (group, store) = match (observed.registers.plugins.get(name).cloned()).unwrap_or_default() {
+        Store::Calendar => (Group::Calendar, Standing::Kept),
+        Store::Other => (Group::Plugins, Standing::Kept),
+        Store::Unreadable(why) => (
+            Group::Plugins,
+            Standing::Unreadable {
+                words: format!("its store could not be read: {why}"),
+            },
+        ),
+    };
+    let standing_of = |source: Option<SourceKey>| {
+        source.map_or(Standing::Unobserved, |source| observed.read(&source).1)
+    };
+    let Some(credential) = drawn.credential else {
+        let standing = standing_of(drawn.role.key(name)).join(store);
+        return Overview::line(
+            group,
+            Slot::Plugin(name.clone()),
+            line(called, None, standing),
+        );
+    };
+    let standing = observed
+        .secret(credential.as_str(), declared.release)
+        .join(standing_of(
+            drawn.role.key_of(drawn.table.allowed(), credential),
+        ))
+        .join(store);
+    // Only a link not yet stored was refused for its origin.
+    let grant = (observed.secrets.get(credential.as_str()) != Some(&SecretState::Set))
+        .then(|| Need::Grant(name.clone()));
+    let removed = Label::of_suffix(credential.label())
+        .map(|label| removal(Group::Calendar, label.as_str()))
+        .ok();
+    Overview::line(
+        group,
+        Slot::Credential(name.clone(), credential.label().to_lowercase()),
+        needing(
+            line(called, None, standing),
+            [secret(credential.as_str())]
+                .into_iter()
+                .chain(grant)
+                .chain(removed),
+        ),
+    )
 }
 
 /// The Drive's line; a failure no sign-in mends replaces the step.
