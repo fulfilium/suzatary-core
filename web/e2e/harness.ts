@@ -120,8 +120,14 @@ export function shuffled<T>(items: readonly T[], seed: string): T[] {
   return out;
 }
 
+const FORGET_DESK = `try { localStorage.removeItem("suzatary.ui.desk/") } catch {}`;
 /** The tab's session storage emptied and the desk the device keeps forgotten, so no draft and no open page of an earlier document is read; a blank page has none. */
-export const NEW_DESK = `try { sessionStorage.clear(); localStorage.removeItem("suzatary.ui.desk/") } catch {}`;
+export const NEW_DESK = `${FORGET_DESK}; try { sessionStorage.clear() } catch {}`;
+/** The page left for a blank one and its desk forgotten: a page goes on running behind the one in view, and the next one opened stands alone. */
+export const nothingOpen = async (page: Page): Promise<void> => {
+  await page.evaluate(FORGET_DESK);
+  await page.navigate("about:blank");
+};
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
