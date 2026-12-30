@@ -308,7 +308,7 @@ function lineStanding(r: Rng): LineStanding {
     () => ({ kind: "kept" }),
     () => ({ kind: "synced", at }),
     () => ({ kind: "answered", at }),
-    () => ({ kind: "sent", at }),
+    () => ({ kind: "used", at }),
     () => ({ kind: "unobserved" }),
     () => ({ kind: "ready" }),
     () => ({ kind: "locked" }),

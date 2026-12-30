@@ -1086,7 +1086,7 @@ pub(crate) mod tests {
     use super::world::{World, account, roster};
     use super::*;
     use suzatary_health::health::{Failure, Outcome};
-    use suzatary_services::plugin::World as Exports;
+    use suzatary_services::plugin::{Answer, Came, LastRun, World as Exports, delivered};
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
         let credentials: Vec<String> = links
@@ -1322,12 +1322,26 @@ pub(crate) mod tests {
         Healths::one(key, noon(), Outcome::Failed(Failure::Unclassified), &words)
     }
 
+    /// A run of `table` as a source that failed, and so did each fetch of its links.
+    fn read(table: &Manifest) -> Healths<SourceKey> {
+        let run = LastRun {
+            at: noon(),
+            came: Came::Failed {
+                why: "not read".to_owned(),
+            },
+        };
+        let fetches: Vec<_> = (table.allowed().credentials())
+            .map(|credential| (credential.clone(), Answer::Status(500)))
+            .collect();
+        run.health(table.allowed(), &fetches)
+    }
+
     fn standing() -> impl Strategy<Value = Standing> {
         prop_oneof![
             Just(Standing::Kept),
             "2026-10-0[1-3]".prop_map(|at| Standing::Synced { at }),
             "2026-10-0[1-3]".prop_map(|at| Standing::Answered { at }),
-            "2026-10-0[1-3]".prop_map(|at| Standing::Sent { at }),
+            "2026-10-0[1-3]".prop_map(|at| Standing::Used { at }),
             Just(Standing::Unobserved),
             Just(Standing::Ready),
             Just(Standing::Locked),
@@ -1435,42 +1449,52 @@ pub(crate) mod tests {
             }
         }
 
-        /// A table's line, whichever its role, says what the last use in that role came to: a
-        /// failure recorded under each other use of the table is not in it, and a sink nothing was
-        /// delivered through is ready.
+        /// A table's line says what the last use of its bundle's own kind came to, recorded as a
+        /// run of the timer and as a delivery record it: a failure of the other kind is not in
+        /// it, and a sink with no delivery recorded is ready.
         #[test]
         fn a_tables_line_reads_the_register_of_its_present_use(world in world(), used in any::<bool>()) {
             let mut world = world.clone();
-            let release = world.release();
-            let roles: Vec<(Manifest, Role)> = world.plugins.iter()
-                .map(|table| (table.clone(), Role::of(table, &world.accounts, &release)))
+            world.links = Healths::default();
+            for state in world.secrets.values_mut() {
+                *state = SecretState::Set;
+            }
+            world.seen.retain(|_, store| !matches!(store, Store::Unreadable(_)));
+            let readers: Vec<String> = world.accounts.plugins().map(str::to_owned).collect();
+            let tables: Vec<(Manifest, Exports)> = world.plugins.iter()
+                .filter(|table| !readers.iter().any(|reader| reader == table.name().as_str()))
+                .map(|table| (table.clone(), world.exports[table.name()]))
                 .collect();
-            world.links = roles.iter()
-                .flat_map(|(table, role)| {
-                    let own = role.key(table.name());
-                    [SourceKey::Plugin(table.name().clone()), SourceKey::Delivery(table.name().clone())]
-                        .into_iter()
-                        .filter(move |key| used || Some(key) != own.as_ref())
-                })
-                .map(failed)
-                .fold(Healths::default(), |sum, one| sum.join(&one));
-            let (overview, _) = world.read();
-            for (table, role) in roles.iter().filter(|(table, _)| table.allowed().credentials().next().is_none()) {
-                let line = overview.0.iter()
-                    .find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()))
-                    .map(|(_, line)| &line.standing);
-                if matches!(world.seen.get(table.name()), Some(Store::Unreadable(_))) {
-                    continue;
+            for (table, exports) in &tables {
+                if used || *exports != Exports::Source {
+                    world.links = world.links.join(&read(table));
                 }
-                let says = match (role, used) {
-                    (Role::Reader(_), _) => None,
-                    (Role::Unread, _) | (Role::Source, false) => Some(Standing::Unobserved),
-                    (Role::Sink, false) => Some(Standing::Ready),
-                    (Role::Source | Role::Sink, true) => role.key(table.name())
-                        .and_then(|key| failed(key.clone()).reading(&key))
-                        .map(|reading| Standing::of_health(Some(reading))),
-                };
-                prop_assert_eq!(line, says.as_ref(), "{}, {:?}", table.name(), role);
+                if used || *exports != Exports::Sink {
+                    world.links = world.links.join(&delivered(table.name(), noon(), Err("not delivered")));
+                }
+            }
+            let (overview, _) = world.read();
+            for (table, exports) in &tables {
+                let lines = overview.0.iter().filter(|((_, slot), _)| match slot {
+                    Slot::Plugin(name) | Slot::Credential(name, _) => name == table.name(),
+                    _ => false,
+                });
+                for (_, line) in lines {
+                    let says = match &line.standing {
+                        Standing::Failing { words, .. } if words == "not delivered" => "delivery",
+                        Standing::Failing { .. } => "run",
+                        Standing::Ready => "ready",
+                        Standing::Unobserved => "unobserved",
+                        other => return Err(TestCaseError::fail(format!("{other:?}"))),
+                    };
+                    let expected = match (exports, used) {
+                        (Exports::Sink, true) => "delivery",
+                        (Exports::Sink, false) => "ready",
+                        (Exports::Source, true) => "run",
+                        (Exports::Source, false) | (Exports::Mailbox, _) => "unobserved",
+                    };
+                    prop_assert_eq!(says, expected, "{}, {:?}", table.name(), exports);
+                }
             }
         }
 

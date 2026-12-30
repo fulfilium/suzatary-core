@@ -1662,7 +1662,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
     base: WRITE_BASE,
   },
-  // How the connections did when last used: an account's syncs, and a sink nothing was sent with yet.
+  // How the connections did when last used: an account's syncs, a sink with no delivery recorded and one whose last failed.
   ...(["mail", "plugins"] as const).map((group) => ({
     name: `settings-${group}`,
     hash: "#/settings",

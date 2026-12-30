@@ -1082,9 +1082,9 @@ fn health<'a>(
         Standing::Kept => return None,
         Standing::Synced { at: t } => format!("Synced {}.", at(t)),
         Standing::Answered { at: t } => format!("Answered {}.", at(t)),
-        Standing::Sent { at: t } => format!("Last sent {}.", at(t)),
+        Standing::Used { at: t } => format!("Last used {}.", at(t)),
         Standing::Unobserved => "Nothing has checked it yet.".to_owned(),
-        Standing::Ready => "Ready. Nothing has been sent with it yet.".to_owned(),
+        Standing::Ready => "Ready. No delivery is recorded yet.".to_owned(),
         Standing::Locked => {
             "The secret store is locked, so whether it is stored is not known.".to_owned()
         }

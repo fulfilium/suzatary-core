@@ -23,13 +23,13 @@ pub enum Standing {
         /// ISO 8601, UTC.
         at: String,
     },
-    /// A delivery went through.
-    Sent {
+    /// The other end answered the last delivery.
+    Used {
         /// ISO 8601, UTC.
         at: String,
     },
     Unobserved,
-    /// In place, and nothing has been delivered through it yet.
+    /// In place, and the register holds no delivery through it.
     Ready,
     Locked,
     StoreFailed,
@@ -68,7 +68,7 @@ impl Standing {
             Standing::Kept
             | Standing::Synced { .. }
             | Standing::Answered { .. }
-            | Standing::Sent { .. }
+            | Standing::Used { .. }
             | Standing::Unobserved
             | Standing::Ready => false,
             Standing::Locked
@@ -142,13 +142,13 @@ impl Standing {
     }
 
     /// What the last use of `source` came to, in the words of that use: nothing checks a sink, so
-    /// one never delivered through is ready, not unobserved.
+    /// one with no delivery recorded is ready, not unobserved.
     #[must_use]
     pub fn of_use(source: &SourceKey, reading: Option<Reading>) -> Self {
         match source {
             SourceKey::Delivery(_) => match reading {
                 None => Self::Ready,
-                Some(Reading::Ok { at }) => Self::Sent { at: stamp(at) },
+                Some(Reading::Ok { at }) => Self::Used { at: stamp(at) },
                 Some(failing @ Reading::Failing { .. }) => Self::of_health(Some(failing)),
             },
             SourceKey::Mail(_)
