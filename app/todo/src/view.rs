@@ -205,6 +205,31 @@ pub fn renderable<'a>(
         .collect()
 }
 
+/// The HTML of each of `sources` whose key's argument `wanted` names, by its printed key, compiled
+/// if unseen. A name of no source answers nothing, and neither does a text typst refuses.
+pub fn fragments<R: Render + ?Sized>(
+    render: &R,
+    sources: &[Escaped],
+    wanted: &BTreeSet<String>,
+) -> BTreeMap<String, String> {
+    let named: BTreeMap<String, &Escaped> = sources
+        .iter()
+        .filter_map(|source| {
+            let markup = crate::rendering::Markup {
+                source: source.clone(),
+            };
+            let key = crate::rendering::MARKUP.key_of(&markup).ok()?;
+            wanted
+                .contains(&key.argument.to_string())
+                .then(|| (crate::template::printed(&key), source))
+        })
+        .collect();
+    named
+        .into_iter()
+        .filter_map(|(key, source)| Some((key, render.html(source).ok()?.as_str().to_owned())))
+        .collect()
+}
+
 fn rich<R: Render + ?Sized>(render: &R, record: &Authored, untrusted: &Untrusted) -> wire::Rich {
     let sources = if renders(record, untrusted) {
         rich_sources(record)

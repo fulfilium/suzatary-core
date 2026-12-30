@@ -180,6 +180,21 @@ pub(crate) fn fold(call: &Call<Reader, Folding, ()>) -> Result<Json<wire::FoldPa
     .map(Json)
 }
 
+/// `GET …/fragments?hashes=`: the HTML of the texts a fold names, for a tab that folds its own.
+pub(crate) fn fragments(
+    call: &Call<Reader, Wanted, ()>,
+) -> Result<Json<wire::FragmentsPayload>, Refusal> {
+    let caps = call.chain.caps.secretary;
+    routes::fragments(
+        caps.render,
+        caps.chain,
+        &call.chain.policy.untrusted,
+        caps.clock.now(),
+        &call.params.0,
+    )
+    .map(Json)
+}
+
 /// `GET …/prices`: the price of each open todo that moves an objective its store holds.
 pub(crate) fn prices(
     call: &Call<Reader, Pricing, ()>,
