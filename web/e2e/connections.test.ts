@@ -305,7 +305,7 @@ app.scene("the end of a sign-in started on Settings is drawn there with nothing 
   await trustThisDevice(app.page, CONNECT, INSTANCE);
   await app.page.colorScheme("light");
   await app.page.navigate(`${CONNECT}/#/settings`);
-  const card = ".settingsbody .proposal-act-auth_code";
+  const card = `.settingsline[data-line="account:${MAIL}"] .proposal-act-auth_code`;
   const inView = `[...document.querySelectorAll(".settingsbody *")].find((e) => e.childElementCount === 0 && e.textContent.includes("${MAIL}"))`;
   const picture = async (state: string): Promise<void> => {
     await app.page.evaluate(`(() => { ${inView}?.scrollIntoView({ block: "start" }); scrollBy(0, -90); })()`);
