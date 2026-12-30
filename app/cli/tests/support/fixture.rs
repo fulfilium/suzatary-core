@@ -95,15 +95,20 @@ fn settings_calendar() -> String {
     )
 }
 
-/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender: the
-/// offer asks for a table of that name and nothing the table holds.
+/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender.
 fn settings_fcm() -> String {
     format!(
-        "\n[[plugins]]\nname = \"fcm\"\nfrom = \"data:plugins/fcm\"\ncomponent = \"sha256:{}\"\n\
-         schema = \"sha256:{}\"\norigins = [\"https://fcm.example.test\"]\n",
-        "0".repeat(64),
-        "1".repeat(64)
+        "\n[[plugins]]\nname = \"fcm\"\n{}origins = [\"https://fcm.example.test\"]\n",
+        spelled(&fcm_pin())
     )
+}
+
+fn fcm() -> suzatary_health::health::plugin::PluginName {
+    suzatary_health::health::plugin::PluginName::known("fcm")
+}
+
+fn fcm_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/fcm").expect("a bundle in the data repository"))
 }
 
 fn ics() -> suzatary_health::health::plugin::PluginName {
@@ -134,19 +139,21 @@ steps = [
 /// The two Gmail tables `--connected gmail` appends: one named as its bundle and one named
 /// otherwise, both signing in as the bundle's one client.
 fn gmail_tables() -> String {
-    let pin = Pin::of_nothing(Whence::Release(gmail()));
     ["gmail", "gmail2"]
-        .map(|name| {
-            let grant = name.to_ascii_uppercase();
-            format!(
-                "\n[[plugins]]\nname = \"{name}\"\n{}\
-                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
-                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
-                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
-                spelled(&pin)
-            )
-        })
+        .map(|name| gmail_table(name, "\"read\", \"send\""))
         .concat()
+}
+
+/// A table of the Gmail bundle whose grant is for `purpose`; the bundle's setup asks for both.
+fn gmail_table(name: &str, purpose: &str) -> String {
+    let grant = name.to_ascii_uppercase();
+    format!(
+        "\n[[plugins]]\nname = \"{name}\"\n{}\
+         origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+         flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+         purpose = [{purpose}]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
+        spelled(&Pin::of_nothing(Whence::Release(gmail())))
+    )
 }
 
 fn fixture_release() -> Release {
@@ -164,7 +171,19 @@ fn fixture_release() -> Release {
         world: suzatary_services::plugin::World::Mailbox,
         setup: gmail_bundle.setup().cloned(),
     };
-    Release::new([(ics(), shipped), (gmail(), gmail_shipped)].into())
+    let fcm_shipped = suzatary_services::plugin::Shipped {
+        pin: fcm_pin(),
+        world: suzatary_services::plugin::World::Sink,
+        setup: None,
+    };
+    Release::new(
+        [
+            (ics(), shipped),
+            (gmail(), gmail_shipped),
+            (fcm(), fcm_shipped),
+        ]
+        .into(),
+    )
 }
 
 /// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
@@ -612,10 +631,8 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
             let mut file = std::fs::OpenOptions::new()
                 .append(true)
                 .open(root.join("instance.toml"))?;
-            Ok(std::io::Write::write_all(
-                &mut file,
-                gmail_tables().as_bytes(),
-            )?)
+            std::io::Write::write_all(&mut file, gmail_tables().as_bytes())?;
+            an_office_account(root)
         }
     }
 }
@@ -978,6 +995,51 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
     read.source_health()
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
+    a_sink_once_read_as_a_source(read)
+}
+
+/// The `fcm` sink as a box holds it whose timer once ran it as a source: that failure stands in
+/// the register, and nothing was delivered.
+fn a_sink_once_read_as_a_source(read: &crate::instance::Instance) -> anyhow::Result<()> {
+    use suzatary_health::health::{Failure, Healths, Outcome, SourceKey};
+    let at = chrono::NaiveDate::from_ymd_opt(2026, 9, 14)
+        .and_then(|day| day.and_hms_opt(9, 0, 0))
+        .context("the fixture's instant")?;
+    read.source_health().join(&Healths::one(
+        SourceKey::Plugin(fcm()),
+        at,
+        Outcome::Failed(Failure::Unclassified),
+        "the component exports no source",
+    ))?;
+    Ok(())
+}
+
+const OFFICE_EMAIL: &str = "office@example.test";
+
+/// The account `--connected gmail` appends beside the two tables of the bundle's setup: its table's
+/// grant reads and never sends, as the setup's does not, and its last sync succeeded.
+fn an_office_account(root: &Path) -> anyhow::Result<()> {
+    use suzatary_health::health::{Healths, Outcome, SourceKey};
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("instance.toml"))?;
+    std::io::Write::write_all(
+        &mut file,
+        format!(
+            "\n[[mail.accounts]]\nemail = \"{OFFICE_EMAIL}\"\nsubdir = \"office\"\nsync = \"plugin\"\n\
+             plugin = \"office\"\ninbox_folders = [\"INBOX\"]\n\
+             {}",
+            gmail_table("office", "\"read\"")
+        )
+        .as_bytes(),
+    )?;
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    read.source_health().join(&Healths::one(
+        SourceKey::Mail(AccountEmail::new(OFFICE_EMAIL)?),
+        prodrome_data::instant::instant_of(SystemClock.now()),
+        Outcome::Succeeded,
+        "",
+    ))?;
     Ok(())
 }
 
