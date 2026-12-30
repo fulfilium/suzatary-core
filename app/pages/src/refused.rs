@@ -82,6 +82,14 @@ pub(crate) fn question(waiting: &[Waiting]) -> Option<(String, composer::Sent)> 
     })
 }
 
+/// The line, why and words of a refused question.
+pub(crate) fn asked(w: &Waiting) -> Option<(&str, &str, composer::Sent)> {
+    match &w.ruling {
+        Ruling::Refused { why, words } => Some((&w.line, why, sent(words)?)),
+        Ruling::Declined { .. } | Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => None,
+    }
+}
+
 /// A question taken back, as the composer holds what was sent.
 fn sent(words: &GivenBack) -> Option<composer::Sent> {
     match words {

@@ -15,10 +15,10 @@ use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_held::held_value::described;
 use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::ErasureList;
-use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
+use suzatary_topics::secretary::rounds::{About, Grouped, Round};
 use suzatary_topics::wire::topics::{
     Attempt, ConversationPayload, Doing, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow,
-    VerbOutcome,
+    VerbOutcome, Waiting,
 };
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
@@ -39,12 +39,15 @@ use crate::places::Place;
 use crate::refused;
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Window};
+use crate::said::{self, Said};
 use crate::slices::Slices;
 use crate::worded::Worded;
 use crate::zone;
-use components::{Count, Disclosure, Fold, Folds, Label};
+use components::{By, Count, Disclosure, Fold, Folds, Go, Label, Message, button};
 use prosopon::{Slot, answered, frames, hold, read, stream, watch};
-use viewtree::{Answer, Scroll};
+use viewtree::{Answer, Moment, Scroll};
+
+const SECRETARY: &str = "Secretary";
 
 /// How many turns the core's window holds when asked for none (its `DEFAULT_TURN_WINDOW`).
 const WINDOW: u32 = 60;
@@ -120,6 +123,8 @@ pub struct Spoken {
     pub references: Vec<String>,
     pub files: Vec<String>,
     pub mode: composer::Mode,
+    /// The refused line these words are sent again from, let go once they are sealed.
+    pub resent: Option<String>,
 }
 
 impl From<&composer::Sent> for Spoken {
@@ -129,6 +134,7 @@ impl From<&composer::Sent> for Spoken {
             references: sent.references.clone(),
             files: sent.files.iter().map(|f| f.id.clone()).collect(),
             mode: sent.mode.clone(),
+            resent: None,
         }
     }
 }
@@ -403,6 +409,8 @@ pub enum Msg {
     Named(Option<String>),
     Copy(String),
     Dismissed(String),
+    /// Try again on a message the box refused, by the talk's name for it.
+    Resend(String),
     Hide,
     Flip(Folded),
 }
@@ -748,6 +756,7 @@ impl Program for Conversation {
             Msg::Named(Some(title)) => vec![rename(m, title)],
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Dismissed(line) => vec![acted(vec![line])],
+            Msg::Resend(name) => resend(m, &name),
             Msg::Hide => vec![Effect::Release],
             Msg::Flip(fold) => {
                 m.folds
@@ -819,7 +828,7 @@ fn composed(m: &mut Model, outs: Vec<composer::Out>) -> Vec<Effect> {
         match t {
             composer::Then::Stop => effects.extend(stop(m)),
             composer::Then::Up => effects.extend(edit(m)),
-            composer::Then::Send(sent) => effects.extend(say(m, &sent)),
+            composer::Then::Send(sent) => effects.extend(say(m, &sent, None)),
         }
     }
     effects
@@ -840,12 +849,15 @@ fn rename(m: &mut Model, title: String) -> Effect {
     })
 }
 
-fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
+fn say(m: &mut Model, sent: &composer::Sent, resent: Option<String>) -> Vec<Effect> {
     m.anchor = match m.anchor {
         Anchor::Asking(n) => Anchor::Asking(n + 1),
         Anchor::Newest | Anchor::Question(_) | Anchor::Drifted => Anchor::Asking(1),
     };
-    let spoken = Spoken::from(sent);
+    let spoken = Spoken {
+        resent,
+        ..Spoken::from(sent)
+    };
     m.sent = Some(match m.held {
         Held::Loaded { .. } => JustSent::Awaited(sent.text.clone()),
         Held::Loading | Held::Unheard | Held::Failed(_) | Held::NotHere(..) | Held::Refused(_) => {
@@ -1619,7 +1631,7 @@ fn words<'a>(m: &Model, t: &'a TurnRow) -> std::borrow::Cow<'a, str> {
 fn speaker(m: &Model, t: &TurnRow) -> String {
     match &t.who {
         Speaker::Person { .. } => "You".to_owned(),
-        Speaker::Model { .. } => "Secretary".to_owned(),
+        Speaker::Model { .. } => SECRETARY.to_owned(),
         Speaker::Act { by, .. } if reader(m, by) => "You".to_owned(),
         Speaker::Act { by, .. } => suzatary_base::spelling::capitalised(by),
         Speaker::Box { .. } => "The box".to_owned(),
@@ -1790,9 +1802,52 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-fn refusals(m: &Model) -> Node<Msg> {
+/// Each question the box refused, as the message it was, and why.
+fn refusals(m: &Model) -> impl Iterator<Item = (Draft, String)> + '_ {
     let waiting = payload(m).map_or(&[][..], |p| p.waiting.as_slice());
-    refused::view(waiting, Msg::Copy, Msg::Dismissed)
+    waiting.iter().filter_map(|w| {
+        let (line, why, sent) = refused::asked(w)?;
+        let turn = view! { Div "turnheld ownrefusal" {Data("who") => "person"} [
+            view! { P "ownwords" [sent.text.as_str()] },
+            view! { Div "turncontrols" [
+                button("Copy", Go::Act(Msg::Copy(sent.text.clone()))),
+                button("Dismiss", Go::Act(Msg::Dismissed(line.to_owned()))),
+            ] },
+        ] };
+        let draft = Draft {
+            key: said::Key::Refused(line.to_owned()),
+            by: said::reached(None),
+            at: None,
+            field: None,
+            parts: vec![("opening".to_owned(), turn)],
+            growing: false,
+        };
+        Some((draft, format!("The box refused what you wrote: {why}")))
+    })
+}
+
+/// What else the box refused: a title, or an act on a turn.
+fn other_refusals(m: &Model) -> Node<Msg> {
+    let waiting: Vec<Waiting> = payload(m).map_or_else(Vec::new, |p| {
+        p.waiting
+            .iter()
+            .filter(|w| refused::asked(w).is_none())
+            .cloned()
+            .collect()
+    });
+    refused::view(&waiting, Msg::Copy, Msg::Dismissed)
+}
+
+/// The refused question the talk names `name`, sent again in its words; its line is let go once
+/// the tab has sealed the new one.
+fn resend(m: &mut Model, name: &str) -> Vec<Effect> {
+    let found = payload(m)
+        .into_iter()
+        .flat_map(|p| p.waiting.iter())
+        .filter_map(refused::asked)
+        .find(|(line, _, _)| said::Key::Refused((*line).to_owned()).name() == name)
+        .map(|(line, _, sent)| (line.to_owned(), sent));
+    found.map_or_else(Vec::new, |(line, sent)| say(m, &sent, Some(line)))
 }
 
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
@@ -1842,21 +1897,20 @@ fn turn_body(
     }
 }
 
+/// What a turn holds, below who said it and when; `speaker` names one inside an answer's fold, and
+/// `waits` is what the box has not yet done with its words.
 fn turn(
     m: &Model,
     names: Names<'_>,
     t: &TurnRow,
     reply: bool,
     tucked: Option<Node<Msg>>,
+    speaker: Option<String>,
+    waits: Option<String>,
 ) -> Node<Msg> {
-    // Pressed and not read erased yet, or read erased on this device while the box has not heard.
-    let erasing = match t.gone {
-        None => line_of(m, t.index).is_some_and(|l| m.pressed.erased.contains(&l)),
-        Some(_) => ruling(m, t).is_some_and(|ruling| !ruling.is_final()),
-    };
+    let erasing = erasing(m, t);
     let class = format!(
-        "turn turn-{}{}{}",
-        Who::of(&t.who).name(),
+        "turnheld{}{}",
         if refused(t) { " refused" } else { "" },
         if t.gone.is_some() && !erasing {
             " gone"
@@ -1905,7 +1959,7 @@ fn turn(
         && !erasing
         && t.gone.is_none()
         && matches!(t.who, Speaker::Model { .. } | Speaker::Person { .. });
-    let reply = replies.then(|| view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(t.text.clone())) ["Reply"] });
+    let reply = replies.then(|| reply_to(&t.text));
     let erasable = writes(m) && t.gone.is_none() && !erasing && !queued(t);
     let at_rest = !erasable || m.erasing != Some(t.index);
     let folding = |fold: Folded, prefix: &str| answer::Folding {
@@ -1930,24 +1984,37 @@ fn turn(
     let menu = answer::more(items, folding(Folded::More(t.index), "turnmenu"), !at_rest);
     let controls =
         (reply.is_some() || menu.is_some()).then(|| view! { Div "turncontrols" [reply, menu] });
-    let waits = ruling(m, t)
-        .and_then(|ruling| {
-            let connection = reach(m, t);
-            if t.gone.is_some() {
-                erase_words(ruling, connection)
-            } else {
-                own_words(ruling, connection)
-            }
-        })
-        .map(|words| para("turnwaits", words));
     view! { Div {Class => class, Data("who") => Who::of(&t.who).name()} [
-        view! { Div "turnwho" [speaker(m, t)] },
+        speaker.map(|name| view! { Div "stepname" [name] }),
         body,
         photos,
         refs,
-        waits,
+        waits.map(|words| para("turnnote", words)),
         controls,
     ] }
+}
+
+fn reply_to(text: &str) -> Node<Msg> {
+    view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(text.to_owned())) ["Reply"] }
+}
+
+/// Pressed and not read erased yet, or read erased on this device while the box has not heard.
+fn erasing(m: &Model, t: &TurnRow) -> bool {
+    match t.gone {
+        None => line_of(m, t.index).is_some_and(|l| m.pressed.erased.contains(&l)),
+        Some(_) => ruling(m, t).is_some_and(|ruling| !ruling.is_final()),
+    }
+}
+
+/// What this device says of a turn's line the box does not hold: of its words, or of their erasure.
+fn waits(m: &Model, t: &TurnRow) -> Option<String> {
+    let ruling = ruling(m, t)?;
+    let connection = reach(m, t);
+    if t.gone.is_some() {
+        erase_words(ruling, connection)
+    } else {
+        own_words(ruling, connection)
+    }
 }
 
 fn family(verb: &str) -> &str {
@@ -2053,8 +2120,72 @@ fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
     m.cards.view(d, Vec::new(), Msg::Card)
 }
 
-/// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
-fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, Node<Msg>)> {
+/// A message while its parts are gathered. Each part keeps its own key, so an answer's HTML
+/// arriving keeps the cards beneath it.
+struct Draft {
+    key: said::Key,
+    by: By,
+    at: Option<i64>,
+    /// The round it answers or asks, where an edit or a send places the page.
+    field: Option<String>,
+    parts: Vec<(String, Node<Msg>)>,
+    growing: bool,
+}
+
+impl Draft {
+    fn item(self, before: &mut i64) -> said::Item {
+        *before = self.at.unwrap_or(*before);
+        let held = el(Tag::Div).set(Class, "turnparts");
+        let held = match self.field {
+            Some(field) => held.set(Data("field"), field),
+            None => held,
+        }
+        .named(self.parts)
+        .node();
+        said::Item {
+            key: self.key,
+            message: Message {
+                by: self.by,
+                at: Moment(*before),
+                said: if self.growing {
+                    Said::Growing(held)
+                } else {
+                    Said::Whole(held)
+                },
+            },
+            refused: None,
+        }
+    }
+}
+
+/// The question of a round, as the message of whoever opened it.
+fn question_message(m: &Model, names: Names<'_>, key: usize, t: &TurnRow) -> Draft {
+    let waits = waits(m, t);
+    let mine = match &t.who {
+        Speaker::Person { .. } => true,
+        Speaker::Act { by, .. } => reader(m, by),
+        Speaker::Model { .. } | Speaker::Verb { .. } | Speaker::Box { .. } => false,
+    };
+    // How far a message got is said of the reader's own words, by the talk.
+    let (by, waits) = match (mine, t.gone.is_none()) {
+        (true, true) => (said::reached(waits), None),
+        (true, false) => (said::reached(None), waits),
+        (false, _) => (By::Other(speaker(m, t)), waits),
+    };
+    let turn = turn(m, names, t, writes(m), None, None, waits);
+    Draft {
+        key: said::Key::Asked(key.to_string()),
+        by,
+        at: zone::ms(&t.at),
+        field: Some(format!("round/{key}")),
+        parts: vec![("opening".to_owned(), turn)],
+        growing: false,
+    }
+}
+
+/// What a round's question was answered with: its earlier attempt, what was checked, what was
+/// remembered, the answer and its cards.
+fn answer_message(m: &Model, p: &ConversationPayload, s: &Round) -> Draft {
     let names = names(m);
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
@@ -2062,20 +2193,21 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
     let trace: Vec<&TurnRow> = s.trace.iter().filter_map(|i| at(*i)).collect();
     let answer = s.answer.and_then(at);
     let earlier: Vec<&TurnRow> = s.earlier.iter().filter_map(|i| at(*i)).collect();
+    let step =
+        |t: &TurnRow, reply: bool| turn(m, names, t, reply, None, Some(speaker(m, t)), waits(m, t));
     let mut parts: Vec<(String, Node<Msg>)> = Vec::new();
-    if let Some(o) = opening.filter(|t| !silent(t)) {
-        parts.push(("opening".to_owned(), turn(m, names, o, reply, None)));
-    }
     if !earlier.is_empty() {
         let key = Folded::Earlier(s.key.to_string());
         let open = m.folds.of(&key, Fold::Shut);
         parts.push(("earlier".to_owned(), view! { Div "roundfold earlierattempt" [
             Disclosure::new("Earlier attempt", open, format!("earlier-{}", s.key)).drawn("", Msg::Flip(key), || vec![
-                view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, false, None)).collect::<Vec<_>>()] },
+                view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| step(t, false)).collect::<Vec<_>>()] },
             ]),
         ] }));
     }
-    let calls = fold_line(&trace, opening, answer).map(|(words, refused_any)| {
+    let checked = fold_line(&trace, opening, answer);
+    let refused_any = checked.as_ref().is_some_and(|(_, r)| *r);
+    let calls = checked.map(|(words, refused_any)| {
         let key = Folded::Trace(s.key.to_string());
         let label = if refused_any {
             Label::counted(words, Count { shown: "refused".to_owned(), said: "a call was refused".to_owned() })
@@ -2084,11 +2216,10 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
         };
         view! { Div "roundfold" [
             Disclosure::new(label, m.folds.of(&key, Fold::Shut), format!("trace-{}", s.key)).drawn("", Msg::Flip(key), || vec![
-                view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, reply, None)).collect::<Vec<_>>()] },
+                view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| step(t, reply)).collect::<Vec<_>>()] },
             ]),
         ] }
     });
-    let refused_any = fold_line(&trace, opening, answer).is_some_and(|(_, r)| r);
     let tuck = calls.is_some() && !refused_any && answer.is_some();
     let (trace_part, tucked) = if tuck { (None, calls) } else { (calls, None) };
     if let Some(c) = trace_part {
@@ -2104,7 +2235,10 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
         }
     }
     if let Some(a) = answer.filter(|t| !silent(t)) {
-        parts.push(("answer".to_owned(), turn(m, names, a, reply, tucked)));
+        parts.push((
+            "answer".to_owned(),
+            turn(m, names, a, reply, tucked, None, waits(m, a)),
+        ));
     }
     let above = subject(m, p).map(|row| row.index);
     for index in s.proposals.iter().filter(|i| Some(**i) != above) {
@@ -2112,36 +2246,86 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
             parts.push((format!("p{index}"), card(m, p, row)));
         }
     }
-    parts
+    let when = answer.or(trace.first().copied()).or(opening);
+    Draft {
+        key: said::Key::Answered(s.key.to_string()),
+        by: By::Other(SECRETARY.to_owned()),
+        at: when.and_then(|t| zone::ms(&t.at)),
+        field: opening.is_none().then(|| format!("round/{}", s.key)),
+        parts,
+        growing: false,
+    }
 }
 
-/// The rounds are parts and not rows: an answer changes a round in place, and the page has its own line for a new one.
-fn rounds(m: &Model, p: &ConversationPayload, shapes: &[Round]) -> Node<Msg> {
-    let round = |s: &Round| {
-        let day = match &s.above {
-            Above::Continues => None,
-            Above::Day { label } => Some((
-                "day".to_owned(),
-                view! { Div "dayseparator" [label.as_str()] },
-            )),
-        };
-        let round = el(Tag::Div)
-            .set(Class, "round")
-            .set(Data("field"), format!("round/{}", s.key))
-            .named(round_parts(m, p, s))
-            .node();
-        let parts = day
-            .into_iter()
-            .chain(std::iter::once(("round".to_owned(), round)));
-        (
-            s.key.to_string(),
-            el(Tag::Div).set(Class, "roundwrap").named(parts).node(),
-        )
-    };
-    el(Tag::Div)
-        .set(Class, "rounds")
-        .named(shapes.iter().map(round))
-        .node()
+/// The talk the page holds: its rounds, a question sent that no window holds, what the box refused,
+/// and the answer on its way, which grows in the round that asked for it.
+fn messages(m: &Model) -> Vec<said::Item> {
+    let names = names(m);
+    let mut drafts = Vec::new();
+    let mut unanswered = false;
+    let mut stays = m.sent.as_ref();
+    if let Held::Loaded { grouped, .. } = &m.held {
+        let p = &grouped.payload;
+        let at = |i: usize| p.turns.iter().find(|t| t.index == i);
+        let shown = &grouped.rounds[grouped.rounds.len().saturating_sub(m.shown.shown())..];
+        for s in shown {
+            let opening = s.opening.and_then(at);
+            if let Some(o) = opening.filter(|t| !silent(t)) {
+                drafts.push(question_message(m, names, s.key, o));
+            }
+            let answer = answer_message(m, p, s);
+            if !answer.parts.is_empty() {
+                drafts.push(answer);
+            }
+        }
+        unanswered = shown
+            .last()
+            .is_some_and(|s| s.opening.is_some() && s.answer.is_none());
+        stays = stays.filter(|just| just.stays().is_some());
+    }
+    let mut landing = landing(m);
+    let into = |draft: &Draft, key: usize| draft.key == said::Key::Answered(key.to_string());
+    if let (Some(live), true, None, Held::Loaded { grouped, .. }) =
+        (&landing, unanswered, stays, &m.held)
+        && let Some(last) = grouped.rounds.last()
+    {
+        match drafts.iter_mut().find(|d| into(d, last.key)) {
+            Some(draft) => {
+                draft.parts.push(("live".to_owned(), live.clone()));
+                draft.growing = true;
+            }
+            None => drafts.push(Draft {
+                key: said::Key::Answered(last.key.to_string()),
+                by: By::Other(SECRETARY.to_owned()),
+                at: asked_at(m),
+                field: None,
+                parts: vec![("live".to_owned(), live.clone())],
+                growing: true,
+            }),
+        }
+        landing = None;
+    }
+    let mut before = 0;
+    let mut items: Vec<said::Item> = drafts.into_iter().map(|d| d.item(&mut before)).collect();
+    if let Some(just) = stays {
+        items.push(sending(just.words()).item(&mut before));
+    }
+    items.extend(refusals(m).map(|(draft, why)| said::Item {
+        refused: Some(why),
+        ..draft.item(&mut before)
+    }));
+    items.extend(landing.map(|live| {
+        Draft {
+            key: said::Key::Landing,
+            by: By::Other(SECRETARY.to_owned()),
+            at: asked_at(m),
+            field: None,
+            parts: vec![("live".to_owned(), live)],
+            growing: true,
+        }
+        .item(&mut before)
+    }));
+    items
 }
 
 fn label(l: &Landing) -> String {
@@ -2187,35 +2371,37 @@ fn asked_at(m: &Model) -> Option<i64> {
         .and_then(|t| zone::ms(&t.at))
 }
 
-fn place(m: &Model) -> Node<Msg> {
+/// The answer while it is thought about or written, before any window holds it.
+fn landing(m: &Model) -> Option<Node<Msg>> {
     let names = names(m);
+    let landing = match &m.landing {
+        Landing::Thinking | Landing::Working(..) => {
+            let since = asked_at(m)?;
+            vec![view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing), since)] }]
+        }
+        Landing::Streaming(blocks, tail) => vec![view! { Div "turnanswer streaming" [
+            blocks.iter().map(|(sha, source)| {
+                answer::block(match m.blocks.get(sha) {
+                    Some(Reading::Val { v }) => Worded::drawn(source, v, names),
+                    Some(Reading::Loading | Reading::Error { .. }) | None => Worded::source(source, names),
+                })
+            }).collect::<Vec<_>>(),
+            (!tail.is_empty()).then(|| view! { Div "answertail" [described(tail)] }),
+        ] }],
+        Landing::Done => return None,
+    };
+    Some(view! { Div "answerlanding" [landing] })
+}
+
+/// Stop while the box answers, and the last answer asked again once it has.
+fn place(m: &Model) -> Node<Msg> {
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
     let offered = editable(m);
-    let landing = match &m.landing {
-        Landing::Thinking | Landing::Working(..) => asked_at(m)
-            .map(
-                |since| view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing), since)] },
-            )
-            .into_iter()
-            .collect(),
-        Landing::Streaming(blocks, tail) => vec![
-            view! { Div "turnwho" ["Secretary"] },
-            view! { Div "turnanswer streaming" [
-                blocks.iter().map(|(sha, source)| {
-                    answer::block(match m.blocks.get(sha) {
-                        Some(Reading::Val { v }) => Worded::drawn(source, v, names),
-                        Some(Reading::Loading | Reading::Error { .. }) | None => Worded::source(source, names),
-                    })
-                }).collect::<Vec<_>>(),
-                (!tail.is_empty()).then(|| view! { Div "answertail" [described(tail)] }),
-            ] },
-        ],
-        Landing::Done => vec![view! { Div "answerdone" }],
-    };
-    let hidden = m.landing == Landing::Done && !stop && !offered;
+    let done = (m.landing == Landing::Done).then(|| view! { Div "answerdone" });
+    let hidden = !stop && !offered;
     view! { Div "answerplace" {Hidden => hidden} [
-        view! { Div "answerlanding" [landing] },
+        done,
         view! { Div "answercontrols" [
             stop.then(|| match m.pressed.stopping {
                 Stopping::Free => view! { Button "stopanswer" {Type => "button"} @click(Msg::Stop) ["Stop"] },
@@ -2230,47 +2416,40 @@ fn place(m: &Model) -> Node<Msg> {
 }
 
 /// The question just sent, drawn from what the page itself sent (a conversation the device is still
-/// pulling): the person's turn is on the page from the tap, and the window's own turn takes its place.
-fn sending(words: &str) -> Node<Msg> {
-    view! { Div "rounds" [
-        view! { Div {Class => "turn turn-person", Data("who") => "person"} [
-            view! { Div "turnwho" ["You"] },
-            view! { Div "turntext" [words] },
-            para("turnwaits", "Sending…"),
-            view! { Div "turncontrols" [
-                view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(words.to_owned())) ["Reply"] },
-            ] },
-        ] },
-    ] }
+/// pulling): the person's message is on the page from the tap, and the window's own turn takes its place.
+fn sending(words: &str) -> Draft {
+    let turn = view! { Div "turnheld" {Data("who") => "person"} [
+        view! { Div "turntext" [words] },
+        view! { Div "turncontrols" [reply_to(words)] },
+    ] };
+    Draft {
+        key: said::Key::Sent,
+        by: said::reached(Some("Sending…".to_owned())),
+        at: None,
+        field: None,
+        parts: vec![("opening".to_owned(), turn)],
+        growing: false,
+    }
 }
 
 fn transcript(m: &Model) -> Node<Msg> {
-    type Parts = (
+    let (problem, nothere, unplaced, earlier): (
         Option<String>,
         Option<String>,
         Vec<Node<Msg>>,
         bool,
-        Option<Node<Msg>>,
-    );
-    let (problem, nothere, unplaced, earlier, rounds_node): Parts = match &m.held {
+    ) = match &m.held {
         Held::Loading | Held::Unheard if away(m) => {
-            (None, Some(AWAY.to_owned()), Vec::new(), false, None)
+            (None, Some(AWAY.to_owned()), Vec::new(), false)
         }
-        Held::Loading | Held::Unheard => (
-            None,
-            None,
-            Vec::new(),
-            false,
-            m.sent.as_ref().map(|just| sending(just.words())),
-        ),
-        Held::Failed(e) => (Some(e.clone()), None, Vec::new(), false, None),
-        Held::NotHere(lines, why) => (None, Some(not_here(*lines, why)), Vec::new(), false, None),
+        Held::Loading | Held::Unheard => (None, None, Vec::new(), false),
+        Held::Failed(e) => (Some(e.clone()), None, Vec::new(), false),
+        Held::NotHere(lines, why) => (None, Some(not_here(*lines, why)), Vec::new(), false),
         Held::Refused(why) => (
             Some(format!("The box refused this topic: {why}.")),
             None,
             Vec::new(),
             false,
-            None,
         ),
         Held::Loaded {
             grouped, problem, ..
@@ -2291,42 +2470,28 @@ fn transcript(m: &Model) -> Node<Msg> {
                     )
                 })
                 .collect();
-            (
-                problem.clone(),
-                None,
-                unplaced,
-                older(m, p),
-                Some(rounds(
-                    m,
-                    p,
-                    &grouped.rounds[grouped.rounds.len().saturating_sub(m.shown.shown())..],
-                )),
-            )
+            (problem.clone(), None, unplaced, older(m, p))
         }
     };
+    let loaded = matches!(m.held, Held::Loaded { .. });
+    let messages = messages(m);
     // A conversation that is not coming, which `nothere` then says, draws no loading picture.
     let coming =
         (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none() && nothere.is_none())
             .then(|| chrome::placeholder(Shape::Turns));
     let held = matches!(m.anchor, Anchor::Question(_));
-    let stays = payload(m)
-        .and(m.sent.as_ref())
-        .and_then(JustSent::stays)
-        .map(sending);
+    let talk = (loaded || !messages.is_empty()).then(|| said::view(&messages));
     view! { Div "transcriptcontent" [
         coming,
         view! { P "problem" {Hidden => problem.is_none()} [problem] },
         view! { P "nothere" {Hidden => nothere.is_none()} [nothere] },
         view! { Div "unplaced" [unplaced] },
         earlier.then(|| view! { Button "earlierbtn" {Type => "button", Disabled => m.keep} @click(Msg::Earlier) ["Earlier…"] }),
-        view! { Div "turns" [
-            rounds_node.unwrap_or_else(|| view! { Div "rounds" }),
-            stays,
-            refusals(m),
-            clock_off(m),
-            place(m),
-            view! { Div "answerroom" {Data("room") => if held { "held" } else { "free" }} },
-        ] },
+        talk,
+        other_refusals(m),
+        clock_off(m),
+        place(m),
+        view! { Div "answerroom" {Data("room") => if held { "held" } else { "free" }} },
         view! { Button "newanswerpill" {Type => "button", Hidden => !m.pill} @click(Msg::Pill) ["↓ new answer"] },
     ] }
 }
@@ -2341,7 +2506,11 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
             Anchor::Asking(_) => Anchor::Newest,
             a @ (Anchor::Newest | Anchor::Question(_) | Anchor::Drifted) => a,
         };
-        let outs = m.composer.failed(spoken.into());
+        let outs = match spoken.resent {
+            None => m.composer.failed(spoken.into()),
+            // The refused message still holds them.
+            Some(_) => Vec::new(),
+        };
         let mut effects = composed(m, outs);
         effects.push(Effect::Toast {
             words: e,
@@ -2349,8 +2518,13 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         });
         return effects;
     }
-    let outs = m.composer.sealed();
-    let mut effects = composed(m, outs);
+    let mut effects = match spoken.resent {
+        None => {
+            let outs = m.composer.sealed();
+            composed(m, outs)
+        }
+        Some(line) => vec![acted(vec![line])],
+    };
     match payload_turn(m, &spoken.text) {
         Some(turn) if m.sent.as_ref().map(JustSent::words) == Some(&spoken.text) => {
             m.sent = None;
@@ -2934,7 +3108,7 @@ mod tests {
         assert!(drawn.contains("Sending…"), "{drawn}");
         for read_before_the_line_was_kept in [window(0), window(2)] {
             rt.step(read_before_the_line_was_kept);
-            let drawn = format!("{:?}", transcript(rt.model()));
+            let drawn = transcript(rt.model()).words();
             assert!(drawn.contains("Is the permit due?"), "{drawn}");
         }
     }

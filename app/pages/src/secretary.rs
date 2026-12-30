@@ -1207,6 +1207,7 @@ mod tests {
             references: Vec::new(),
             files: Vec::new(),
             mode: composer::Mode::Asking,
+            resent: None,
         };
         let body = Text::printed(&json!({"conversation": "default"}));
         rt.step(Msg::Host(Box::new(Input::Answered {
@@ -1337,6 +1338,7 @@ mod tests {
             references: Vec::new(),
             files: Vec::new(),
             mode: composer::Mode::Asking,
+            resent: None,
         };
         let (_, effects) = rt.step(Msg::Host(Box::new(Input::Answered {
             ask: Ask::Said(Box::new(spoken)),

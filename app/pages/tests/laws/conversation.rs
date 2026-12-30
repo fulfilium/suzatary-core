@@ -126,7 +126,8 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
                 text: "hello".to_owned(),
                 references: Vec::new(),
                 files: Vec::new(),
-                mode: composer::Mode::Asking
+                mode: composer::Mode::Asking,
+                resent: None,
             })),
             answer
         })),
