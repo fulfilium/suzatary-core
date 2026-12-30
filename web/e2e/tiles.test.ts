@@ -112,11 +112,14 @@ const drawnAside = `document.querySelector("#view > .prosopon-tile .panelbody") 
 const offered = `!(${drawnAside}) && ${doorShown}`;
 // The desk the device keeps forgotten, so a scene of the secretary's starts from no page of another.
 let loads = 0;
-const fresh = async (hash: string, size: readonly [number, number]): Promise<void> => {
+const fresh = async (hash: string, size: readonly [number, number], base = WRITE_BASE): Promise<void> => {
   await app.resize(size);
-  await app.page.evaluate(NO_PRESSES);
   loads += 1;
-  await app.page.navigate(`${WRITE_BASE}/?scene=${loads}${hash}`);
+  // In the new document, before the app reads: the page left behind keeps its desk until it goes, and may be another
+  // origin's.
+  const forgets = await app.page.beforeEveryDocument(NO_PRESSES);
+  await app.page.navigate(`${base}/?scene=${loads}${hash}`);
+  await forgets();
 };
 const panelOpen = async (open: boolean): Promise<void> => {
   if (open) {
@@ -428,8 +431,7 @@ app.scene("at 390 to 1,920 px, with the secretary hidden and open, the tiles obe
     // Where the room holds the secretary beside the todo; the scene of 840 to 1,010 px reads it narrower.
     const fits = w >= tokens.measure.wide;
     for (const open of fits ? [false, true] : [false]) {
-      await app.resize([w, 900]);
-      await app.page.navigate(`${BASE}/#/todo/${todos.agents.id}`);
+      await fresh(`#/todo/${todos.agents.id}`, [w, 900], BASE);
       await app.page.waitFor(`${todoDrawn} && document.querySelector(".prosopon-tile .todoview .sourcelink") !== null`, { timeout: 20000 });
       if (open) await panelOpen(true);
       await app.page.evaluate(SETTLED);
@@ -550,7 +552,7 @@ app.scene("at a phone's width and under a phone's chrome, a message opened from 
 });
 
 // The bar's button of an application, by its name: in the bar itself, or in its list of the ones that do not fit.
-const tab = (name: string): string => `[...document.querySelectorAll(".tabbar a")].find((a) => a.textContent.trim() === ${JSON.stringify(name)})`;
+const tab = (name: string): string => `[...document.querySelectorAll(".tabbar .tab")].find((a) => a.querySelector(".tablabel")?.textContent === ${JSON.stringify(name)})`;
 const WIDTHS = [[412, 915], [1440, 900]] as const;
 const wayPicture = async (w: number, state: string): Promise<void> => {
   await app.page.evaluate(SETTLED);
@@ -586,6 +588,44 @@ app.scene("an item, its message, the talk about it, and Back twice: the item sta
     await app.page.evaluate(SETTLED);
     assert.equal(await scrolled(".todoview"), left, `${w} px: the item is where it was left`);
     await wayPicture(w, "back");
+  }
+  await app.resize(PHONE);
+});
+
+app.scene("an application opens where it was left, another stands beside it and is closed again, and an address of the desk before this one opens its page", async () => {
+  const words = (inside: string): string => `(document.querySelector("${inside}")?.textContent ?? "")`;
+  for (const size of WIDTHS) {
+    const [w] = size;
+    await fresh("#/", size);
+    await app.page.waitFor(listed, { timeout: 20000 });
+    await openTodo(app.page, todos.agents.id);
+    await app.page.waitFor(`document.querySelector("#view .todoview") !== null`, { timeout: 20000 });
+    await app.page.evaluate(`(window.__left = document.querySelector("#view .todoview"), ${tab("Inbox")}.click())`);
+    await app.page.waitFor(`document.querySelector("#view .inboxpage") !== null && document.querySelector("#view .todoview") === null`, { timeout: 20000 });
+    await wayPicture(w, "opened");
+    await app.page.evaluate(`${tab("Todos")}.click()`);
+    await app.page.waitFor(`window.__left.isConnected`, { timeout: 20000 });
+    await wayPicture(w, "opened-again");
+    if (w === 1440) {
+      await app.page.click(".besides > button");
+      await app.page.waitFor(`document.querySelector("#beside-body a") !== null`, { timeout: 20000 });
+      await wayPicture(w, "beside-asked");
+      await app.page.evaluate(`[...document.querySelectorAll("#beside-body a")].find((a) => a.textContent.trim() === "Inbox").click()`);
+      await app.page.waitFor(`document.querySelector("#view .inboxpage") !== null && window.__left.isConnected`, { timeout: 20000 });
+      await wayPicture(w, "beside");
+      await app.page.evaluate(`[...document.querySelectorAll(".tilehead a")].find((a) => a.textContent.trim() === "Close Inbox").click()`);
+      await app.page.waitFor(`document.querySelector("#view .inboxpage") === null && window.__left.isConnected`, { timeout: 20000 });
+      await wayPicture(w, "closed");
+    }
+    await fresh("#/", size);
+    await app.page.waitFor(`${listed} && ${doorShown}`, { timeout: 20000 });
+    await app.page.click(DOOR);
+    await app.page.waitFor(`${words("#view .panelbody .frameheader")} !== ""`, { timeout: 20000 });
+    await wayPicture(w, "secretary-alone");
+    await fresh(`#/todo/${todos.agents.id}~|!(|(%2F,*),,,,,,,)`, size);
+    await app.page.waitFor(`document.querySelector("#view .todoview") !== null`, { timeout: 20000 });
+    assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.agents.id}`, `${w} px: the address is its page's`);
+    await wayPicture(w, "old-address");
   }
   await app.resize(PHONE);
 });
@@ -888,8 +928,6 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
   await app.page.waitFor(`window.__pages[0].isConnected`, { timeout: 20000 });
 });
 
-// The secretary is the pinned tile: a press holds for its page in this tab at any width, beside the todo where the room
-// holds both and behind it where it does not, and what was half typed in it survives every move.
 const composer = `#view > .prosopon-tile .panelbody #compose`;
 // Beside the todo where the room holds both and over it where it does not, what was half typed in the secretary survives every move.
 app.scene("the secretary at 412, 960, 1,280 and 1,440 px, shown, behind and closed, keeps a half-typed question", async () => {
@@ -1109,8 +1147,9 @@ app.scene("a show pressed during a move is the page's the move draws", async () 
   await app.resize(PHONE);
 });
 
-// The door pressed with Enter focuses the secretary's region, from which Tab reaches its composer; leaving it focuses the door.
-const region = `document.activeElement?.matches("#view .panelbody") === true`;
+// The door pressed with Enter focuses the secretary's pane, from which Tab reaches its composer; closing it focuses the page that
+// stays, and so does the phone's bar, which keeps the focus where its button stays on the screen.
+const region = `(document.activeElement?.closest("#view > .prosopon-tile")?.querySelector(".panelbody") ?? null) !== null && document.activeElement?.matches("input, textarea, button, a") === false`;
 const byKeyboard = async (hash: string, size: readonly [number, number], ready: string): Promise<void> => {
   const where = `${hash} at ${size[0]} px`;
   await fresh(hash, size);
@@ -1133,7 +1172,8 @@ const byKeyboard = async (hash: string, size: readonly [number, number], ready: 
   await app.page.press("a");
   await app.page.evaluate(`(document.querySelector("${CLOSE}") ?? ${tab("Todos")}).focus()`);
   await app.page.press("Enter");
-  await app.page.waitFor(`${doorShown} && document.activeElement === document.querySelector("${DOOR}") && !(${drawnAside}) && ${ready}`, { timeout: 20000 });
+  await app.page.waitFor(`${doorShown} && document.activeElement?.closest("#view, #tabbar") != null && !(${drawnAside}) && ${ready}`, { timeout: 20000 });
+  await app.page.evaluate(`document.querySelector("${DOOR}").focus()`);
   await app.page.press("Enter");
   await app.page.waitFor(`${drawnAside} && ${region}`, { timeout: 20000 });
   await app.page.evaluate(`(() => { const c = document.querySelector("#view .panelbody #compose"); c.value = ""; c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
