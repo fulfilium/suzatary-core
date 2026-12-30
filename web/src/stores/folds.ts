@@ -1,7 +1,8 @@
 // The box's fold of each chain, kept while nothing it read has moved (the box's heads of every chain, as the tab knows
 // them, and the fold's own next change): a fold prices through every chain, so any chain moving is news to each. A fold
 // asked while its answer is on its way waits on that ask, whoever asks and whether or not the tab has heard every chain's heads.
-// A fold that has landed stands for a chain the tab has not heard: nothing says that chain moved from where the fold read it.
+// A reader (`of`) takes a fold that has landed where nothing the tab was told differs from what it read: a chain the tab has
+// not heard stands where the fold read it. A reread (`again`) asks the box unless every chain is heard where the fold read it.
 
 import type { FoldPayload } from "../wire/generated/wire"
 import type heads from "../prodrome/heads"
@@ -29,25 +30,22 @@ export namespace folds {
     | { readonly type: "Landed"; readonly read: Known; readonly named: string; readonly until: number | null }
   type Kept = { readonly standing: Standing; readonly payload: Promise<FoldPayload> }
 
-  const fits = (k: Kept, known: Known, key: Key, now: number): boolean => {
+  const fits = (k: Kept, asked: string | undefined, named: (read: Known) => string | undefined, now: number): boolean => {
     switch (k.standing.type) {
       case "Flying":
-        return k.standing.asked === key(known)
-      case "Landed": {
-        const { read, named, until } = k.standing
-        const heardOr = new Map([...known].map(([chain, h]) => [chain, h ?? read.get(chain) ?? null]))
-        return named === key(heardOr) && (until === null || now < until)
-      }
+        return k.standing.asked === asked
+      case "Landed":
+        return k.standing.named === named(k.standing.read) && (k.standing.until === null || now < k.standing.until)
     }
   }
 
   export type Cache = {
     readonly of: (chain: string) => Promise<FoldPayload>
-    // Drops what has landed: for a switch of chain, after which what was heard of a chain is no longer being heard.
-    readonly forget: () => void
+    readonly again: (chain: string) => Promise<FoldPayload>
   }
 
-  export const cache = (known: () => Known, key: Key, until: Until, ask: (chain: string) => Promise<FoldPayload>, now: () => number): Cache => {
+  // `known` is where the tab hears each chain now; `told` is what else has said a chain's heads, for a chain `known` lacks.
+  export const cache = (known: () => Known, told: () => Known, key: Key, until: Until, ask: (chain: string) => Promise<FoldPayload>, now: () => number): Cache => {
     const kept = new Map<string, Kept>()
     const keep = (chain: string, asked: string | undefined, payload: Promise<FoldPayload>): void => {
       kept.set(chain, { standing: { type: "Flying", asked }, payload })
@@ -63,17 +61,25 @@ export namespace folds {
         () => still() && kept.delete(chain),
       )
     }
+    const take = (chain: string, heard: Known, named: (read: Known) => string | undefined): Promise<FoldPayload> => {
+      const asked = key(heard)
+      const k = kept.get(chain)
+      if (k !== undefined && fits(k, asked, named, now())) return k.payload
+      const payload = ask(chain)
+      keep(chain, asked, payload)
+      return payload
+    }
     return {
       of: chain => {
         const heard = known()
-        const k = kept.get(chain)
-        if (k !== undefined && fits(k, heard, key, now())) return k.payload
-        const payload = ask(chain)
-        keep(chain, key(heard), payload)
-        return payload
+        return take(chain, heard, read => {
+          const said = told()
+          return key(new Map([...heard].map(([name, h]) => [name, h ?? said.get(name) ?? read.get(name) ?? null])))
+        })
       },
-      forget: () => {
-        for (const [chain, k] of kept) if (k.standing.type === "Landed") kept.delete(chain)
+      again: chain => {
+        const heard = known()
+        return take(chain, heard, () => key(heard))
       },
     }
   }

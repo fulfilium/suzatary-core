@@ -12,8 +12,8 @@ pub enum Heard {
     Unheard(()),
 }
 
-/// `Unheard` while the tab has not heard the box's heads of some chain: such a fold is never
-/// kept, since nothing would say when it went stale.
+/// `Unheard` while the tab has not heard the box's heads of some chain: nothing then names what a
+/// fold asked now would read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FoldKey {
     Read(String),

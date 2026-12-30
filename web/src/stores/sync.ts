@@ -155,7 +155,6 @@ export const readHeld = serial.of(async (): Promise<void> => {
 export function forgetChainReplica(): void {
   unsentNow.dispatch(NOTHING)
   store.dispatch({ type: "Reset" })
-  boxFolds.forget()
 }
 
 /**
@@ -177,7 +176,7 @@ async function fetchFold(chain: string): Promise<FoldPayload> {
 }
 
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
-export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, folds.untilOf, fetchFold, time.now)
+export const boxFolds: folds.Cache = folds.cache(boxHeads, () => heard.state().box, folds.keyOf, folds.untilOf, fetchFold, time.now)
 
 /** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
 export const sync: () => Promise<void> = serial.of(() =>
@@ -303,7 +302,7 @@ export const restoreChain = (): Promise<void> => Promise.all([foldHeld(), readUn
 export function refetchFold(): Promise<void> {
   const on = app.now().chain
   return boxFolds
-    .of(on)
+    .again(on)
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()

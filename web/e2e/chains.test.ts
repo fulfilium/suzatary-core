@@ -90,7 +90,8 @@ app.scene("the two replicas are independent rows", async () => {
   await switchChain(app.page, "life");
 });
 
-// The chain of each fold the box answered in one opening of `hash`, waited on until the replica has heard every chain.
+// The chain of each fold the box answered in one opening of `hash`: until both chains are on the device, then a window in
+// which a second ask would show. A window too short hides a repeat; it cannot fail a good opening.
 const foldsOfOpening = async (page: Page, hash: string): Promise<string[]> => {
   await page.navigate("about:blank");
   await page.attachWorkers();
