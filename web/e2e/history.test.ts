@@ -74,6 +74,8 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.waitFor(listed);
     const pick = (await everyTodo(app.page)).at(-2) ?? "";
     await openInPlace(app.page, pick);
+    // The row shows its text as source until its HTML is held, and the source is a line higher.
+    await app.page.waitFor(`document.querySelector(".rowdetail > .assource") === null`);
     const link = `${rowActs(pick)} a[href^="#/todo/"]`;
     await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
     await app.page.evaluate(SETTLED);
