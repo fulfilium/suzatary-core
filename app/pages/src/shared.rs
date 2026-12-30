@@ -10,7 +10,7 @@ use serde::Serialize;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_taps::opening::{Begun, Held, Read};
+use suzatary_taps::opening::{Begun, Held, Opens, Read};
 use suzatary_taps::{Asks, Stand, Tap, Taps};
 use suzatary_topics::wire::topics::ProposalRow;
 use viewtree::gap::pinned;
@@ -126,7 +126,7 @@ enum Inbox {
     Away,
     /// It could not be read, in these words.
     Unread(String),
-    Open(Box<Live<State>>),
+    Open(Opens, Box<Live<State>>),
 }
 
 /// The Inbox's shared part, with the taps that are not in it yet.
@@ -154,16 +154,31 @@ impl Shared {
     fn live(&self) -> Option<&Live<State>> {
         match &self.inbox {
             Inbox::Away | Inbox::Unread(_) => None,
-            Inbox::Open(live) => Some(live),
+            Inbox::Open(_, live) => Some(live),
         }
     }
 
-    /// Takes the device's copy, at the page's opening and again when the device's key or the box's changes.
+    /// Takes what the host opens the Inbox with. The host gives it again each time that the box moves, with what the device
+    /// kept when the tab opened. A talk that this would begin again stays as it is: it holds that and what came since, the
+    /// person's taps among it.
     pub(crate) fn opened(&mut self, begun: Begun) {
+        if self.talks(begun.opens()) {
+            self.coming = None;
+        } else if self.coming.as_ref().map(Begun::opens) != Some(begun.opens()) {
+            self.reads(begun);
+        }
+    }
+
+    /// Whether the page is in the talk that `opens` begins. One that failed is over.
+    fn talks(&self, opens: &Opens) -> bool {
+        matches!(&self.inbox, Inbox::Open(of, live) if of == opens && live.known().is_ok())
+    }
+
+    fn reads(&mut self, begun: Begun) {
         self.coming = None;
         match begun.more() {
             Ok(Read::Part(begun)) => self.coming = Some(begun),
-            Ok(Read::Whole(store)) => self.whole(store),
+            Ok(Read::Whole(opens, store)) => self.whole(opens, store),
             Err(words) => self.unread(words),
         }
     }
@@ -177,26 +192,27 @@ impl Shared {
     /// Reads more of the device's copy.
     pub(crate) fn more(&mut self) {
         if let Some(begun) = self.coming.take() {
-            self.opened(begun);
+            self.reads(begun);
         }
     }
 
-    fn whole(&mut self, store: Held) {
+    fn whole(&mut self, opens: Opens, store: Held) {
         let live = Live::start(StateReplica {
             store,
             taps: Computes::tab(),
         });
-        self.inbox = Inbox::Open(Box::new(match self.live() {
+        let live = match self.live() {
             None => live,
             Some(before) => live.on_the_device_of(before),
-        }));
+        };
+        self.inbox = Inbox::Open(opens, Box::new(live));
         self.offer();
     }
 
     pub(crate) fn unread(&mut self, words: String) {
         match self.inbox {
             Inbox::Away | Inbox::Unread(_) => self.inbox = Inbox::Unread(words),
-            Inbox::Open(_) => {}
+            Inbox::Open(..) => {}
         }
     }
 
@@ -206,7 +222,7 @@ impl Shared {
         match &self.inbox {
             Inbox::Away => true,
             Inbox::Unread(_) => false,
-            Inbox::Open(live) => live.known().is_ok_and(|known| known.taps.at.is_none()),
+            Inbox::Open(_, live) => live.known().is_ok_and(|known| known.taps.at.is_none()),
         }
     }
 
@@ -349,7 +365,7 @@ impl Shared {
     }
 
     fn step(&mut self, msg: live::Msg<State>) {
-        if let Inbox::Open(live) = &mut self.inbox {
+        if let Inbox::Open(_, live) = &mut self.inbox {
             live.step(msg);
         }
     }
@@ -384,7 +400,7 @@ impl Shared {
         let words = match &self.inbox {
             Inbox::Away => None,
             Inbox::Unread(words) => Some(words.as_str()),
-            Inbox::Open(live) => match live.known() {
+            Inbox::Open(_, live) => match live.known() {
                 Err(words) => Some(words),
                 Ok(known) if known.taps.network == Network::Offline && self.unwritten() => {
                     Some(viewtree::gap::OFFLINE_UNKEPT)
