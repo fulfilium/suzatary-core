@@ -9,8 +9,7 @@ use suzatary_topics::wire::topics::{ProposalState, UnplacedProposal};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
 use viewtree::node::slot;
-use viewtree::state::ObjectKey;
-use viewtree::{Node, Program, view};
+use viewtree::{Node, Program, Sealed, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para};
@@ -25,7 +24,6 @@ use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone::{self, Today};
 use components::{Disclosure, Fold, Folds};
 use prosopon::{Slot, watch};
-use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
@@ -155,10 +153,10 @@ impl Program for Inbox {
 
     crate::runtime::holds_input!();
 
-    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+    fn sealed(m: &Model) -> Sealed {
         let rows = m.readings.rows();
         let drawn = rows.iter().filter_map(|r| r.card().map(|(_, row)| row));
-        m.cards.unended(|k| m.readings.card(k), drawn).collect()
+        m.cards.sealed(|k| m.readings.card(k), drawn)
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {

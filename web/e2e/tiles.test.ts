@@ -242,7 +242,10 @@ app.scene("the same drawing changes nothing on the page, and a resize that keeps
   await app.resize([1400, 900]);
   const wrote = await app.page.evaluate<string[][]>(taken);
   assert.ok(wrote.length > 0, "the tiles were placed again");
-  assert.deepEqual(wrote.filter(([type, , attr]) => type !== "attributes" || attr !== "style"), [], "a resize that keeps the tiles writes only their styles");
+  // A divider also says where its line now is, in pixels.
+  const places = ([type, cls, attr]: string[]): boolean =>
+    type === "attributes" && (attr === "style" || (cls === "prosopon-tileline" && /^(data-axis|aria-)/.test(attr ?? "")));
+  assert.deepEqual(wrote.filter((m) => !places(m)), [], "a resize that keeps the tiles writes only their places");
   assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".todoview #note")`), true, "the note keeps the keyboard");
   await app.resize(PHONE);
 });
@@ -556,71 +559,77 @@ app.scene("at a phone's width and under a phone's chrome, a message opened from 
   await app.resize(PHONE);
 });
 
-type Divider = { x: number; y: number; w: number; h: number; now: number; max: number; list: number; todo: number };
+type Divider = { x: number; y: number; w: number; h: number; now: number; min: number; max: number; told: string; list: number; todo: number };
 const DIVIDER = `(() => {
   const d = document.querySelector(".prosopon-tileline");
   const r = d.getBoundingClientRect();
   const tiles = [...document.querySelectorAll("#view > .prosopon-tile")].map((t) => t.getBoundingClientRect().width);
-  return { x: r.x, y: r.y, w: r.width, h: r.height, now: Number(d.getAttribute("aria-valuenow")), max: Number(d.getAttribute("aria-valuemax")), list: tiles[0], todo: tiles[1] };
+  return { x: r.x, y: r.y, w: r.width, h: r.height, now: Number(d.getAttribute("aria-valuenow")), min: Number(d.getAttribute("aria-valuemin")), max: Number(d.getAttribute("aria-valuemax")), told: d.getAttribute("aria-valuetext"), list: tiles[0], todo: tiles[1] };
 })()`;
 const divider = (): Promise<Divider> => app.page.evaluate<Divider>(DIVIDER);
 
-app.scene("a divider dragged with a mouse and with a finger snaps to its stops, never under a least width, and the keyboard steps it", async () => {
+app.scene("a divider dragged with a mouse and with a finger is never under a least width, and the keyboard puts it on a quarter, third or half", async () => {
   await app.resize([1440, 900]);
   await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`);
   await app.page.waitFor(beside, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   const first = await divider();
-  assert.ok(first.max >= 2, `the divider has ${first.max + 1} stops`);
+  assert.ok(first.min < first.max, `the divider goes from ${first.min} to ${first.max}`);
   const least = { list: tokens.measure.list, todo: tokens.measure.column };
   const held = (d: Divider, how: string): void => {
     assert.ok(d.list + 0.5 >= least.list && d.todo + 0.5 >= least.todo, `${how}: the list is ${d.list} px and the todo ${d.todo} px`);
   };
   const middle = (d: Divider): [number, number] => [d.x + d.w / 2, d.y + d.h / 2];
+  const now = `Number(document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow"))`;
+  const at = async (test: string, how: string): Promise<Divider> => {
+    await app.page.waitFor(`${now} ${test}`, { timeout: 5000 }).catch(async () => assert.fail(`${how}: ${test}, at ${JSON.stringify(await divider())}`));
+    return divider();
+  };
+  const named = /^At (a quarter|a third|half|two thirds|three quarters) of the width$/;
   for (const by of ["Mouse", "Finger"] as const) {
     // As far right as the window goes: the divider stops where the todo keeps its least.
     let d = await divider();
     const [x, y] = middle(d);
     await app.page.drag([[x, y], [x + 60, y], [x + 200, y], [1430, y]], by);
-    const last = `(() => { const d = document.querySelector(".prosopon-tileline"); return d.getAttribute("aria-valuenow") === d.getAttribute("aria-valuemax"); })()`;
-    await app.page.waitFor(last, { timeout: 5000 }).catch(async () => assert.fail(`${by}: the last stop, from ${JSON.stringify(d)} to ${JSON.stringify(await divider())}`));
-    const right = await divider();
+    const right = await at(`=== ${first.max}`, `${by} to the right`);
     held(right, `${by} to the right`);
-    // A stop is felt: the divider stands where a stop is, never between.
     await app.page.drag([[...middle(right)], [middle(right)[0] - 37, y]], by);
-    await app.page.evaluate(SETTLED);
-    d = await divider();
+    d = await at(`< ${first.max}`, `${by} a little to the left`);
     held(d, `${by} a little to the left`);
     // As far left as the window goes: the list keeps its least.
     await app.page.drag([[...middle(d)], [middle(d)[0] - 200, y], [5, y]], by);
-    await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "0"`, { timeout: 5000 }).catch(async () => assert.fail(`${by}: the first stop, from ${JSON.stringify(d)} to ${JSON.stringify(await divider())}`));
-    const left = await divider();
-    held(left, `${by} to the left`);
+    held(await at(`=== ${first.min}`, `${by} to the left`), `${by} to the left`);
     await app.page.screenshot(join(OUT, `divider-1440-${by.toLowerCase()}.png`));
   }
-  // 8 px beside the gap, at its middle, the pointer meets the handle, not the tile.
+  // A mouse takes the handle in the gap alone; a finger also takes it 8 px beside.
   const tapped = await divider();
   const nearby = [tapped.x + tapped.w + 8, tapped.y + tapped.h / 2] as const;
-  assert.equal(await app.page.evaluate<boolean>(`document.elementFromPoint(${nearby[0]}, ${nearby[1]})?.classList.contains("prosopon-tileline") === true`), true, "8 px beside the gap is the handle");
+  const onHandle = `document.elementFromPoint(${nearby[0]}, ${nearby[1]})?.classList.contains("prosopon-tileline") === true`;
+  assert.equal(await app.page.evaluate<boolean>(onHandle), false, "a mouse 8 px beside the gap meets the tile");
+  await app.page.viewport(1440, 900, "Finger");
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<boolean>(onHandle), true, "a finger 8 px beside the gap meets the handle");
   await app.page.drag([[middle(tapped)[0], tapped.y + 60]], "Mouse");
   await app.page.evaluate(SETTLED);
-  assert.equal((await divider()).now, tapped.now, "a tap away from the handle steps nothing");
+  assert.equal((await divider()).now, tapped.now, "a tap away from the handle moves nothing");
   await app.page.drag([nearby], "Finger");
-  await app.page.waitFor(`Number(document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow")) === ${tapped.now + 1}`);
-  assert.match(await app.page.evaluate<string>(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuetext")`), /^The left page takes /);
+  assert.match((await at(`> ${tapped.now}`, "a tap on the handle")).told, named);
+  await app.page.viewport(1440, 900);
   await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus()`);
   await app.page.press("Home");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "0"`);
+  await at(`=== ${first.min}`, "Home");
   await app.page.press("ArrowRight");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "1"`);
+  assert.match((await at(`> ${first.min}`, "ArrowRight")).told, named);
   await app.page.press("End");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "${first.max}"`);
-  held(await divider(), "End");
-  // A key steps round the ends as a tap does.
+  held(await at(`=== ${first.max}`, "End"), "End");
+  // An arrow stops at an end; a tap goes round from the last place to the first.
   await app.page.press("ArrowRight");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "0"`);
-  await app.page.press("ArrowLeft");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "${first.max}"`);
+  await app.page.evaluate(SETTLED);
+  assert.equal((await divider()).now, first.max, "ArrowRight at the end stays");
+  await app.page.drag([middle(await divider())], "Mouse");
+  await at(`< ${first.max}`, "a tap at the end");
+  await app.page.press("End");
+  await at(`=== ${first.max}`, "End again");
   // Under the phone's chrome a divider stands between the list and the todo too.
   for (const w of [960, 1920]) {
     await app.resize([w, 900]);
@@ -632,15 +641,15 @@ app.scene("a divider dragged with a mouse and with a finger snaps to its stops, 
   await app.resize([1440, 900]);
   await app.page.evaluate(SETTLED);
   assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".prosopon-tileline")`), true, "the divider keeps the keyboard");
-  // A resize outlives the address: another todo in the same room (no talk about it opens the secretary) keeps the stop.
+  // A moved line outlives the address: another todo in the same room (no talk about it opens the secretary) keeps its place.
   const kept = await divider();
   await app.page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
   await app.page.waitFor(`location.hash === "#/todo/${todos.high.id}" && document.querySelector(".prosopon-tile .todoview")?.textContent.includes("${todos.high.id}") === true`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   const next = await divider();
   assert.equal(next.list + next.todo, kept.list + kept.todo, "the same room");
-  assert.deepEqual([next.now, next.list], [kept.now, kept.list], "the stop is kept for the next todo");
-  assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.high.id}`, "the address carries no share");
+  assert.deepEqual([next.now, next.list], [kept.now, kept.list], "the place is kept for the next todo");
+  assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.high.id}`, "the address carries no place");
   await app.page.press("Home");
   await app.resize(PHONE);
 });
@@ -955,7 +964,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
 // The most processor time one task of the page's thread may take during the drag, as bigstore.test.ts judges a task.
 const DRAG_TASK_CPU_MS = 100;
 const DRAG_ENDED = "tiles:drag-ended";
-// Each frame's length while the divider is dragged across its stops at a fourfold throttle is printed, as the eye sees it. A
+// Each frame's length while the divider is dragged across the window at a fourfold throttle is printed, as the eye sees it. A
 // browser beside this one stretches a frame on the clock, so what is judged is the page's own work: its heaviest task by processor time.
 app.scene("a divider dragged with the secretary pinned keeps its frames short at a fourfold CPU throttle", async () => {
   await app.resize([1440, 900]);

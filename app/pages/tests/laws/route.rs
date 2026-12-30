@@ -9,12 +9,12 @@
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Face, Model};
-use tileshost::{Area, Drawing, Scroller};
+use tileshost::{Drawing, Scroller};
 
 use super::desk::Host;
 use suzatary_pages::route::Route;
 use suzatary_pages::settings::Section;
-use tiles::{Address, Home, Page, Pin, Policy, Px, Share, Viewport};
+use tiles::{Address, Home, Page, Pin, Policy, Px, Viewport};
 
 /// The end of `r`'s `home` chain, followed at most the default policy's `most` steps.
 fn end(r: &Route) -> Route {
@@ -31,11 +31,7 @@ fn end(r: &Route) -> Route {
 
 /// The leaves the desk's tree holds.
 fn leaves(desk: &Model) -> usize {
-    desk.tiles()
-        .root()
-        .parts()
-        .map(|p| p.tree.leaves().len())
-        .sum()
+    desk.tiles().root().iter().map(|p| p.leaves().len()).sum()
 }
 
 /// A word with bytes that need escaping, and some that are malformed escapes.
@@ -258,7 +254,7 @@ proptest! {
         let mut cold = Model::new().expect("the destinations are a home");
         cold.go(&r.href());
         prop_assert_eq!(desk.address(), cold.address());
-        let pages = |d: &Model| d.tiles().root().focus.tree.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
+        let pages = |d: &Model| d.tiles().root().focus.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
         prop_assert_eq!(pages(&desk), pages(&cold));
     }
 
@@ -282,7 +278,7 @@ proptest! {
         let d = desk.drawing(at).drawing;
         // Every leaf of the tree is drawn or behind, once.
         let mut keys: Vec<u64> = d.tiles.iter().map(|t| t.key).chain(d.behind.iter().map(|b| b.key)).collect();
-        let leaves = desk.tiles().root().parts().map(|p| p.tree.leaves().len()).sum::<usize>();
+        let leaves = desk.tiles().root().iter().map(|p| p.leaves().len()).sum::<usize>();
         keys.sort_unstable();
         keys.dedup();
         prop_assert_eq!(keys.len(), leaves);
@@ -321,23 +317,23 @@ proptest! {
     }
 
     /// Links followed in drawn tiles, through the desk: each address the desk prints, read by a
-    /// desk that never saw it, prints the same address and draws the same pages in the same
-    /// rectangles, at two rooms; and the address before an open draws again what was drawn before
-    /// it, which is Back.
+    /// desk that never saw it, prints the same address and draws the same pages, at two rooms;
+    /// and the address before an open draws again what was drawn before it, which is Back. No
+    /// address holds a line, so where the lines stand is the reading desk's.
     #[test]
     fn an_open_reads_back_from_its_address(first in hash(), opens in prop::collection::vec((any::<prop::sample::Index>(), link()), 1..6), at in viewport(), other in viewport()) {
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&first);
         for (i, h) in opens {
             let key = pick(&desk, at, i);
-            let (was, drawn) = (desk.address(), placed(&desk, at));
+            let (was, drawn) = (desk.address(), pages_drawn(&desk, at));
             desk.open(key, &h);
             let address = desk.address();
             let mut cold = Model::new().expect("the destinations are a home");
             cold.go(&address);
             prop_assert_eq!(cold.address(), address.clone());
             for room in [at, other] {
-                prop_assert_eq!(placed(&cold, room), placed(&desk, room));
+                prop_assert_eq!(pages_drawn(&cold, room), pages_drawn(&desk, room));
                 // Every leaf drawn or behind, once; and the host keeps pages by the addresses behind.
                 let d = desk.drawing(room).drawing;
                 prop_assert_eq!(d.tiles.len() + d.behind.len(), leaves(&desk));
@@ -347,37 +343,7 @@ proptest! {
             let mut back = Model::new().expect("the destinations are a home");
             back.go(&address);
             back.go(&was);
-            prop_assert_eq!(placed(&back, at), drawn);
-        }
-    }
-
-    /// A resize at a divider, over any opens, rooms and resizes before it: the divider then
-    /// stands at the stop asked, with its shares; the same tiles stand; and the same resize again
-    /// changes nothing.
-    #[test]
-    fn a_resize_holds_the_stop_asked(first in hash(), opens in prop::collection::vec((any::<prop::sample::Index>(), link()), 0..5), resizes in prop::collection::vec((viewport(), any::<prop::sample::Index>(), any::<prop::sample::Index>()), 1..8)) {
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.go(&first);
-        for (i, h) in opens {
-            let at = Viewport { w: Px(1920), h: Px(900) };
-            let key = pick(&desk, at, i);
-            desk.open(key, &h);
-        }
-        for (at, d, s) in resizes {
-            let was = desk.drawing(at).drawing;
-            let Some(line) = (!was.dividers.is_empty()).then(|| was.dividers[d.index(was.dividers.len())].clone()) else {
-                continue;
-            };
-            let stop = line.stops[s.index(line.stops.len())];
-            let shares = stop.shares.map(|w| Share::of(u8::try_from(w).expect("a small weight")).expect("a drawing's weights are shares"));
-            let (b, a) = (small(line.before), small(line.after));
-            desk.resize(b, a, shares);
-            let now = desk.drawing(at).drawing;
-            let held = now.dividers.iter().find(|l| (l.before, l.after) == (line.before, line.after));
-            prop_assert_eq!(held.and_then(|l| l.stops.get(l.now)).copied(), Some(stop));
-            prop_assert_eq!(keys(&now), keys(&was));
-            desk.resize(b, a, shares);
-            prop_assert_eq!(desk.drawing(at).drawing, now);
+            prop_assert_eq!(pages_drawn(&back, at), drawn);
         }
     }
 }
@@ -407,14 +373,8 @@ fn keys(d: &Drawing<Face>) -> Vec<(u64, String)> {
         .collect()
 }
 
-/// What a person sees of a drawing: each tile's page and rectangle, and the scroller.
-fn placed(desk: &Model, at: Viewport) -> (Scroller, Vec<(String, Area)>) {
+fn pages_drawn(desk: &Model, at: Viewport) -> (Scroller, Vec<String>) {
     let d = desk.drawing(at).drawing;
-    (
-        d.scroll,
-        d.tiles
-            .into_iter()
-            .map(|t| (t.leaf.href().to_owned(), t.rect))
-            .collect(),
-    )
+    let hrefs = d.tiles.iter().map(|t| t.leaf.href().to_owned());
+    (d.scroll, hrefs.collect())
 }

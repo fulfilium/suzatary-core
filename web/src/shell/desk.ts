@@ -7,8 +7,8 @@ import painter from "../prosopon/painter"
 import type { tiles } from "../prosopon/tiles"
 
 export namespace desk {
-  // The framework's machine, with the desk's own rules beside it.
-  export type T = tiles.Machine<DeskLeaf> & {
+  // The framework's circuit, with the desk's own rules beside it.
+  export type T = tiles.Circuit<DeskLeaf> & {
     // What the view carries now: the drawing, the bar and the focused leaf.
     readonly shown: () => Shown
     readonly said: (said: DeskSaid) => void
@@ -67,7 +67,11 @@ export namespace desk {
         said({ type: "Dock", dock: dock(shown.here.route, around.say()).dock })
       },
       room: ({ w, h }) => said({ type: "Room", w, h }),
-      resize: (before, after, shares) => said({ type: "Resize", before, after, shares: [shares[0], shares[1]] }),
+      pulling: (before, after, by) => {
+        const held: Shown = JSON.parse(made.pulling(before, after, JSON.stringify(by)))
+        return held.drawing
+      },
+      pull: (before, after, by) => step(made.pull(before, after, JSON.stringify(by))),
       requested: (from, to) => step(made.requested(JSON.stringify({ from: from === null ? { type: "Outside" } : { type: "Tile", key: from }, to }))),
       drawing: () => shown.drawing,
       shown: () => shown,

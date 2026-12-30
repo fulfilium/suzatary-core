@@ -29,20 +29,20 @@ export namespace parts {
   // The one worker every source field asks; it is made when the first field asks.
   const typesetter = away({ spawn: () => new Worker(new URL("./typstwork.js", import.meta.url), { type: "module" }), ...sourcework.waits })
 
-  // A step that changes nothing: the answer to an event the machine is not to hear.
+  // A step that changes nothing: the answer to an event the circuit is not to hear.
   const NOTHING = '{"reading":null,"effects":[]}'
   const PLACE = '"type":"Place"'
 
   // The field puts a taken completion in its text without an `input` event, so the page's own `@input` would not hear it.
-  // This raises one after the field has placed the text, and keeps the machine from hearing its own placement.
-  const hearing = (node: HTMLElement, machine: sourcefield.Machine): sourcefield.Machine => {
+  // This raises one after the field has placed the text, and keeps the circuit from hearing its own placement.
+  const hearing = (node: HTMLElement, circuit: sourcefield.Circuit): sourcefield.Circuit => {
     let raising = false
     return {
-      reading: () => machine.reading(),
-      free: () => machine.free(),
+      reading: () => circuit.reading(),
+      free: () => circuit.free(),
       step: event => {
         if (raising) return NOTHING
-        const out = machine.step(event)
+        const out = circuit.step(event)
         if (out.includes(PLACE))
           queueMicrotask(() => {
             raising = true
@@ -209,9 +209,9 @@ export namespace parts {
         return elapsed(p.lead, p.since)
       case "Editor": {
         const node = el("div")
-        const machine = new (loaded.views().Editor)()
+        const circuit = new (loaded.views().Editor)()
         // The field puts a taken completion in the text without an `input` event; the page hears it, as it hears a key.
-        const stop = sourcefield.mount(node, { machine: hearing(node, machine), worker: typesetter, source: p.text, preview: preview() })
+        const stop = sourcefield.mount(node, { circuit: hearing(node, circuit), worker: typesetter, source: p.text, preview: preview() })
         node.querySelector("textarea")?.setAttribute("data-field", p.field)
         stops.set(node, stop)
         return node
