@@ -1544,8 +1544,9 @@ impl Cards {
     /// page's own Inbox has heard what became of it, and on one more card among those `drawn`
     /// naming a tapped card, as a card its tap made does. A reading that ends one rewrites the rows
     /// the page draws at once; a row it brings waits where it would move what is in view.
-    /// A tap the box or the device says no to, and a try the box ends without the whole act,
-    /// refuses the write, so that reading is shown whole.
+    /// A tap the box says no to, and a try the box ends without the whole act, refuses the write,
+    /// so that reading is shown whole. A tap this device could not make is waited on no more
+    /// (`unmade`).
     pub(crate) fn sealed<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
@@ -1566,9 +1567,9 @@ impl Cards {
             );
             // A try that ended takes the card back only once this device's own lines say so.
             let no = match self.shared.stance(r) {
-                Stance::Refused(_) | Stance::Unkept(_) => true,
+                Stance::Refused(_) => true,
                 Stance::Undecided => r.tries > tries && ended,
-                Stance::Waits | Stance::Held { .. } | Stance::Going => false,
+                Stance::Waits | Stance::Unkept(_) | Stance::Held { .. } | Stance::Going => false,
             };
             let card = key.reference();
             no.then(|| ObjectKey(format!("no:{card}:{}", r.tries)))
