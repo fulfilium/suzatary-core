@@ -1607,6 +1607,11 @@ footer {
   max-width: none;
 }
 
+/* The row's crumbs start where the page under them does. */
+.prosopon-crumbs {
+  padding-inline: var(--s-near);
+}
+
 /* The link that closes a pane (`web/src/shell/spec.ts`), pinned at the head of the pane's first page. */
 .tilehead {
   position: sticky;
