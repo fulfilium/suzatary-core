@@ -29,9 +29,8 @@ import folds from "./folds"
 import once from "../algebra/once"
 import sources from "../algebra/source"
 import { fragments } from "../wire/api"
-import { listedIn } from "./core"
 
-/** The last fold that heard the box, kept on the device and dated, for the first paint of the next visit. */
+/** The last fold read at the box's heads, kept on the device and dated, for the first paint of the next visit. */
 function keep({ at, entries }: Pick<FoldPayload, "at" | "entries">, fetchedAt: number): void {
   const printed = printFold({ at, fetchedAt, entries })
   // A fold too big is not kept, rather than evicting the reader's remembered filter for it.
@@ -205,33 +204,30 @@ async function ownFold(chain: string): Promise<FoldPayload | null> {
   }
 }
 
-/** A chain's fold for a reader that shows no list: the device's own, else the box's. */
-export const readFolds: folds.Cache = folds.cache(boxHeads, () => heard.state().box, folds.keyOf, folds.untilOf, async chain => {
+/** A chain's decisions for a reader that shows no list, from the device's own fold, else the box's whole one. */
+export const decisionFolds: folds.Cache = folds.cache(boxHeads, () => heard.state().box, folds.keyOf, folds.untilOf, async chain => {
   const own = await ownFold(chain)
-  return own === null ? boxFolds.of(chain) : { ...own, entries: await drawn(chain, own.entries) }
+  return own === null ? boxFolds.of(chain) : { ...own, entries: await drawn(chain, own.entries.filter(e => e.authored?.block.kind === "decision")) }
 }, time.now)
 
-/** One ask for a set of names while it is on its way: the list and its other readers lack the same texts at once. */
+/** One ask for a set of names while it is on its way: the list and the decisions can lack the same texts at once. */
 const asking = once.sharedEach<boolean>()
 
-/**
- * `entries` of `chain` with the typst HTML this device has, what it lacks asked of the box by name. `Relist` stops at a
- * name the box does not answer, so a text it will not draw is asked once.
- */
+/** The names the box answered without, each under the heads it was asked at: none is asked again until they move. */
+const declined = new Set<string>()
+
+/** `entries` of `chain` with the typst HTML this device has, what it lacks asked of the box once, by name. */
 async function drawn(chain: string, entries: readonly Entry[]): Promise<Entry[]> {
-  const core = await remote.core()
-  const relist = new core.Relist()
-  try {
-    let filled = await richkeep.fill(entries)
-    for (let next = listedIn(relist, richkeep.lacking(filled)); next.type === "Fetch"; next = listedIn(relist, richkeep.lacking(filled))) {
-      const { need } = next
-      relist.fetched(await asking(`${chain} ${need.join(" ")}`, () => fragments(chain, need).then(richkeep.keepPairs).then(() => true, () => false)))
-      filled = await richkeep.fill(entries)
-    }
-    return filled
-  } finally {
-    relist.free()
-  }
+  const at = `${chain} ${boxHeads().get(chain) ?? ""}`
+  const held = await richkeep.fill(entries)
+  const need = richkeep.lacking(held).filter(name => !declined.has(`${at} ${name}`))
+  if (need.length === 0) return held
+  const came = await asking(`${chain} ${need.join(" ")}`, () => fragments(chain, need).then(richkeep.keepPairs).then(() => true, () => false))
+  if (!came) return held
+  const filled = await richkeep.fill(entries)
+  const still = new Set(richkeep.lacking(filled))
+  need.filter(name => still.has(name)).forEach(name => declined.add(`${at} ${name}`))
+  return filled
 }
 
 /** The texts of the rows on screen that have not come, fetched, and the fold read again where any did. */
@@ -250,12 +246,13 @@ export const drawMissing: () => Promise<void> = serial.of(async (): Promise<void
  */
 export async function followFold(): Promise<void> {
   const chain = app.now().chain
-  if ((await ownFold(chain)) === null) return refetchFold()
+  const own = await ownFold(chain)
   if (app.now().chain !== chain) return
-  await foldHeld()
+  if (own === null) return refetchFold()
+  const landed = await foldHeld()
   await drawMissing()
   const shown = store.state()
-  if (app.now().chain === chain && shown.type === "Shown") keep(shown, time.now())
+  if (landed && app.now().chain === chain && shown.type === "Shown") keep(shown, time.now())
 }
 
 /** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
