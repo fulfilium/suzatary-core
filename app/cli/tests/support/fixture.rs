@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use suzatary_inbox::secretary::addition::{Addition, Provenance};
-use suzatary_services::plugin::{Pin, Release, Whence};
+use suzatary_services::plugin::{Does, Pin, Release, Whence};
 
 use anyhow::Context as _;
 use chrono::{Duration, Timelike};
@@ -166,6 +166,7 @@ fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 4] {
         pin: calendar_pin(),
         world: Some(suzatary_services::plugin::World::Source),
         setup: bundle.setup().cloned(),
+        does: bundle.does().cloned(),
     };
     let gmail_bundle: suzatary_services::plugin::Bundle =
         toml::from_str(GMAIL_BUNDLE).expect("the gmail bundle");
@@ -173,14 +174,17 @@ fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 4] {
         pin: Pin::of_nothing(Whence::Release(gmail())),
         world: Some(suzatary_services::plugin::World::Mailbox),
         setup: gmail_bundle.setup().cloned(),
+        does: gmail_bundle.does().cloned(),
     };
     let fcm_shipped = suzatary_services::plugin::Shipped {
         pin: fcm_pin(),
         world: Some(suzatary_services::plugin::World::Sink),
         setup: None,
+        does: Some(Does::parse("Notifications on your phone").expect("words")),
     };
     let pager_shipped = suzatary_services::plugin::Shipped {
         pin: pager_pin(),
+        does: None,
         ..fcm_shipped.clone()
     };
     [shipped, gmail_shipped, fcm_shipped, pager_shipped]

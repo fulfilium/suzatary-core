@@ -2,18 +2,19 @@
 
 use serde::Deserialize;
 
-use super::{BundlePath, Setup};
+use super::{BundlePath, Does, Setup};
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 /// `plugin.toml`, parsed: the plugin's name, its component and its schema, each a path under the
-/// bundle's directory, and the setup Settings offers it by, if it declares one. It grants
-/// nothing: a deployment's `[[plugins]]` table does.
+/// bundle's directory, what it does for the person, and the setup Settings offers it by, each if it
+/// says so. It grants nothing: a deployment's `[[plugins]]` table does.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Raw")]
 pub struct Bundle {
     name: PluginName,
     component: BundlePath,
     schema: BundlePath,
+    does: Option<Does>,
     setup: Option<Setup>,
 }
 
@@ -24,6 +25,7 @@ struct Raw {
     name: String,
     component: String,
     schema: String,
+    does: Option<String>,
     setup: Option<toml::Table>,
 }
 
@@ -39,6 +41,7 @@ impl TryFrom<Raw> for Bundle {
         Ok(Self {
             component,
             schema,
+            does: raw.does.as_deref().map(Does::parse).transpose()?,
             setup: raw
                 .setup
                 .map(|table| Setup::parse(&name, table))
@@ -62,6 +65,11 @@ impl Bundle {
     #[must_use]
     pub fn schema(&self) -> &BundlePath {
         &self.schema
+    }
+
+    #[must_use]
+    pub fn does(&self) -> Option<&Does> {
+        self.does.as_ref()
     }
 
     #[must_use]

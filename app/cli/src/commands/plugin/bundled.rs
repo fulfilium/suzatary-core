@@ -57,6 +57,7 @@ impl Files {
         Shipped {
             pin,
             world: suzatary_plugin::world_of(&self.component),
+            does: self.bundle.does().cloned(),
             setup: self.bundle.setup().cloned(),
         }
     }
