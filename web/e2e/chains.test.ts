@@ -1,12 +1,13 @@
 /**
  * Switching chains shows the other chain's list, a todo added there lands at the box on that chain and not on `life`,
  * and IndexedDB keeps one replica row per chain. The second chain has no open todo, so a switcher that only changed a label
- * would still show six todos. It drives `E2E_BASE_WRITE`, because a scene moves a tip and the read-only files share
- * the other server.
+ * would still show six todos. An opening asks the box for each chain's fold at most once. It drives `E2E_BASE_WRITE`,
+ * because a scene moves a tip and the read-only files share the other server.
  */
 
 import assert from "node:assert/strict";
 
+import { launch, type Page } from "./cdp";
 import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
@@ -87,4 +88,30 @@ app.scene("the two replicas are independent rows", async () => {
   assert.ok((await app.page.evaluate<number>(chainKept("life"))) > 0, "life's replica is still held")
   assert.ok((await app.page.evaluate<number>(chainKept("suzatary"))) > 0, "and the one being read")
   await switchChain(app.page, "life");
+});
+
+// The chain of each fold the box answered in one opening of `hash`, waited on until the replica has heard every chain.
+const foldsOfOpening = async (page: Page, hash: string): Promise<string[]> => {
+  await page.navigate("about:blank");
+  await page.attachWorkers();
+  const stop = await page.wire();
+  await page.navigate(`${WRITE_BASE}/${hash}`);
+  await untilReplica(page, "life");
+  await untilReplica(page, "suzatary");
+  await new Promise((done) => setTimeout(done, 3000));
+  return stop()
+    .flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? [])
+    .sort();
+};
+
+app.scene("an opening asks for each fold at most once, on a new device and on one that has everything", async () => {
+  const fresh = await launch();
+  try {
+    await fresh.page.viewport(...PHONE);
+    for (const page of [fresh.page, app.page]) {
+      for (const hash of ["#/inbox", "#/"]) assert.deepEqual(await foldsOfOpening(page, hash), ["life", "suzatary"], hash);
+    }
+  } finally {
+    await fresh.close();
+  }
 });

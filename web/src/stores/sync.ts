@@ -155,6 +155,7 @@ export const readHeld = serial.of(async (): Promise<void> => {
 export function forgetChainReplica(): void {
   unsentNow.dispatch(NOTHING)
   store.dispatch({ type: "Reset" })
+  boxFolds.forget()
 }
 
 /**

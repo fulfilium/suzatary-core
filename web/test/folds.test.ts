@@ -1,5 +1,5 @@
 // The box's folds kept by what they read: one fetch per chain per heads, a fold past its next change asked again, and a
-// tab that has not heard a chain's heads never reusing a fold.
+// chain the tab has not heard taken to stand where the fold read it.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -73,13 +73,19 @@ test("a fold is asked again once the instant its numbers next move has come", as
   assert.equal(asked.length, 2)
 })
 
-test("a chain whose heads the tab has not heard is fetched again once the last fetch has landed", async () => {
-  const known: folds.Known = new Map([["life", null]])
-  const f = fetching(() => known)
+test("a chain the tab has not heard stands where the fold read it, until it is heard elsewhere or the chain is switched", async () => {
+  let known: folds.Known = new Map([["life", null], ["project", ["b"]]])
+  const f = fetching(() => new Map([["life", ["a"]], ["project", ["b"]]]))
   const c = folds.cache(() => known, key, until, f.ask, () => 0)
   await c.of("life")
   await c.of("life")
+  assert.equal(f.asked.length, 1)
+  known = new Map([["life", ["c"]], ["project", ["b"]]])
+  await c.of("life")
   assert.equal(f.asked.length, 2)
+  c.forget()
+  await c.of("life")
+  assert.equal(f.asked.length, 3)
 })
 
 test("a reader whose heads arrive after the ask takes the fold when its answer names those heads", async () => {
