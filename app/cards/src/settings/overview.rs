@@ -696,11 +696,7 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                     "Read by its mail plugin, under the grants its table declares.".to_owned()
                 }
             };
-            let sources = connected
-                .connection(Group::Mail, account.email.as_str())
-                .map(Connection::sources)
-                .unwrap_or_default();
-            let (checked, read) = observed.read(&sources);
+            let (checked, read) = observed.read(&[SourceKey::Mail(account.email.clone())]);
             Overview::line(
                 Group::Mail,
                 Slot::Account(account.email.to_string()),
@@ -1093,6 +1089,7 @@ pub(crate) mod tests {
 
     use super::world::{World, account, roster};
     use super::*;
+    use suzatary_health::health::{Failure, Outcome};
     use suzatary_services::plugin::World as Exports;
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
@@ -1304,6 +1301,12 @@ pub(crate) mod tests {
         (plugin, store, fetched)
     }
 
+    fn noon() -> suzatary_health::health::Instant {
+        chrono::NaiveDate::from_ymd_opt(2026, 10, 5)
+            .and_then(|day| day.and_hms_opt(12, 0, 0))
+            .expect("an instant")
+    }
+
     fn standing() -> impl Strategy<Value = Standing> {
         prop_oneof![
             Just(Standing::Kept),
@@ -1472,6 +1475,22 @@ pub(crate) mod tests {
                     }
                     (_, line) => prop_assert!(line.is_some(), "{} draws no line", table.name()),
                 }
+            }
+        }
+
+        /// An account's line says what its last sync came to, whatever its table grants.
+        #[test]
+        fn an_account_with_a_sync_never_reads_as_unchecked(world in world(), synced in any::<bool>()) {
+            let mut world = world.clone();
+            world.failing = Vec::new();
+            let outcome = if synced { Outcome::Succeeded } else { Outcome::Failed(Failure::Unclassified) };
+            world.links = world.accounts.accounts().iter()
+                .map(|account| Healths::one(SourceKey::Mail(account.email.clone()), noon(), outcome, ""))
+                .fold(Healths::default(), |sum, one| sum.join(&one));
+            let (overview, _) = world.read();
+            for account in world.accounts.accounts() {
+                let line = &overview.0[&(Group::Mail, Slot::Account(account.email.to_string()))];
+                prop_assert_ne!(&line.standing, &Standing::Unobserved, "{}", account.email);
             }
         }
 
