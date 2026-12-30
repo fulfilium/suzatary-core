@@ -2,6 +2,7 @@
 name = "ics"
 component = "ics.wasm"
 schema = "ics.schema"
+does = "Your {label} calendar"
 
 # What Settings offers it by: one link per label, set in its card's field.
 [setup]

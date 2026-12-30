@@ -56,7 +56,7 @@ pub struct Observed<'a> {
 pub struct Failing {
     /// The connection that failed, one the instance's tables hold.
     pub connection: Connection,
-    /// The source of the connection that failed: its mail, or its calendars.
+    /// The register that says so, of the use the tables make of the connection now.
     pub source: SourceKey,
     pub class: Failure,
     /// It has not succeeded since this instant.
@@ -174,27 +174,19 @@ fn said(class: Failure) -> String {
     }
 }
 
-/// Each declared connection one of whose sources reads as failing; of two failing sources, one
-/// whose class a tap mends is the one owed a card, so a calendar's outage never hides its
-/// account's sign-in; of two alike, the longer failing. A model that does not answer is the
+/// Each declared connection whose last use failed. A model that does not answer is the
 /// bootstrap's to ask for (`bootstrap::owed`), so its credential is not in this rule.
 #[must_use]
 pub fn failing(observed: &Observed<'_>) -> Vec<Failing> {
     observed
         .declared
         .connections()
-        .values()
+        .into_values()
         .filter_map(|connection| {
-            let (source, (class, since)) = connection
-                .sources()
-                .into_iter()
-                .filter_map(|key| {
-                    let failure = observed.health.health(&key).and_then(Health::remedial)?;
-                    Some((key, failure))
-                })
-                .min_by_key(|(_, (class, since))| (class.remedy() == Remedy::Retry, *since))?;
+            let source = connection.source(observed.declared)?;
+            let (class, since) = observed.health.health(&source).and_then(Health::remedial)?;
             Some(Failing {
-                connection: connection.clone(),
+                connection,
                 source,
                 class,
                 since,
@@ -228,19 +220,16 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
     };
     let accounts = failing.iter().filter_map(|failing| {
         let connection = &failing.connection;
-        let mail = connection.sources().into_iter().find(|key| match key {
-            SourceKey::Mail(_) => true,
-            SourceKey::Plugin(_)
+        match &failing.source {
+            SourceKey::Mail(_) if observed.now - failing.since >= abandoned() => {}
+            SourceKey::Mail(_)
+            | SourceKey::Plugin(_)
             | SourceKey::Link { .. }
             | SourceKey::Delivery(_)
             | SourceKey::Drive
             | SourceKey::Search
-            | SourceKey::Device(_) => false,
-        })?;
-        let since = match observed.health.reading(&mail)? {
-            Reading::Failing { since, .. } if observed.now - since >= abandoned() => since,
-            Reading::Failing { .. } | Reading::Ok { .. } => return None,
-        };
+            | SourceKey::Device(_) => return None,
+        }
         if mended(connection.key()) {
             return None;
         }
@@ -252,10 +241,10 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
                 format!(
                     "{} has not synced since {}, {ABANDONED} days or more.",
                     connection.called(),
-                    utc(since)
+                    utc(failing.since)
                 ),
             )
-            .since(prodrome_data::instant::datetime_of(since).ok()?),
+            .since(prodrome_data::instant::datetime_of(failing.since).ok()?),
         )
     });
     let calendars = match observed.heard {
@@ -290,12 +279,13 @@ fn quiet_calendar(
         | Table::Sender => return None,
     }
     let name = connection.secrets().into_iter().next()?;
-    let synced = (connection.sources().iter())
-        .filter_map(|key| match observed.health.reading(key)? {
-            Reading::Ok { at } => Some(at),
-            Reading::Failing { .. } => None,
-        })
-        .max()?;
+    let synced = match observed
+        .health
+        .reading(&connection.source(observed.declared)?)?
+    {
+        Reading::Ok { at } => at,
+        Reading::Failing { .. } => return None,
+    };
     if heard.iter().any(|calendar| calendar.as_str() == name) {
         return None;
     }

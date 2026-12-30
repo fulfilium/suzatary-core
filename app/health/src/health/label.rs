@@ -47,6 +47,13 @@ impl Label {
         Self::parse(&suffix.replace('_', " "))
     }
 
+    /// Any credential's suffix as a person reads it: its label shown, or a suffix no label names as
+    /// it is.
+    #[must_use]
+    pub fn read(suffix: &str) -> String {
+        Self::of_suffix(suffix).map_or_else(|_| suffix.to_owned(), |label| label.shown())
+    }
+
     /// The suffix it names, `WORK`.
     #[must_use]
     pub fn as_str(&self) -> &str {

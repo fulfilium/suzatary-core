@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Pin, Setup, World};
+use super::{Does, Pin, Setup, World};
 use suzatary_health::health::plugin::PluginName;
 
 /// Every bundle of the release's `.#suzatary-plugins`, by its directory's name, and every bundle
@@ -18,6 +18,8 @@ pub struct Shipped {
     pub pin: Pin,
     /// The world its component exports; `None` for one this host cannot run.
     pub world: Option<World>,
+    /// `None` for a bundle that does not say.
+    pub does: Option<Does>,
     /// `None` for a bundle Settings does not offer.
     pub setup: Option<Setup>,
 }
@@ -59,8 +61,25 @@ impl Release {
     /// or this host cannot run them.
     #[must_use]
     pub fn world(&self, pin: &Pin) -> Option<World> {
+        self.shipped(pin)?.world
+    }
+
+    /// What the bundle `pin` names says it does, or `None` when this release holds none of those
+    /// bytes or they do not say.
+    #[must_use]
+    pub fn does(&self, pin: &Pin) -> Option<&Does> {
+        self.shipped(pin)?.does.as_ref()
+    }
+
+    /// What the bundle named `bundle` says it does: the words for a table known by its name alone.
+    #[must_use]
+    pub fn does_of(&self, bundle: &PluginName) -> Option<&Does> {
+        self.0.get(bundle)?.first()?.does.as_ref()
+    }
+
+    fn shipped(&self, pin: &Pin) -> Option<&Shipped> {
         let named = self.0.get(pin.from.bundle())?;
-        named.iter().find(|shipped| shipped.pin == *pin)?.world
+        named.iter().find(|shipped| shipped.pin == *pin)
     }
 
     /// Each bundle that declares a setup, with it, in the bundles' order.
@@ -83,6 +102,7 @@ impl Release {
         Self::new(bundles.into_iter().map(|(name, world)| Shipped {
             pin: Pin::of_nothing(super::Whence::Release(name)),
             world: Some(world),
+            does: None,
             setup: None,
         }))
     }
@@ -106,6 +126,7 @@ impl Release {
         self.admitting([Shipped {
             pin: Pin::of_nothing(super::Whence::Release(bundle.name().clone())),
             world: Some(World::Source),
+            does: bundle.does().cloned(),
             setup: bundle.setup().cloned(),
         }])
     }
@@ -127,6 +148,7 @@ mod tests {
                 ..Pin::of_nothing(Whence::Release(ours.clone()))
             },
             world,
+            does: None,
             setup: None,
         };
         let (new, old, unread) = (
