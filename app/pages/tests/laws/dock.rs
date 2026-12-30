@@ -676,6 +676,20 @@ fn a_page_typed_with_a_tree_tail_is_erased_by_the_secretary() {
     erased("#/", &steps).expect("the secretary is erased by its absence");
 }
 
+/// An address kept from when each pane had a weight, a number before it, opens the pages it
+/// held, not its head alone.
+#[test]
+fn an_address_with_weights_opens_the_pages_it_held() {
+    let at = |address: &str| {
+        let mut desk = Model::new().expect("the destinations are a home");
+        desk.go(address);
+        (desk.address(), desk.drawing(WIDE).drawing)
+    };
+    let old = at("#/mail/m~|!(|(2%2F,3*),,,,,,,)");
+    assert_eq!(old, at("#/mail/m~|!(|(%2F,*),,,,,,,)"));
+    assert_eq!(old.1.tiles.len(), 2);
+}
+
 /// A bare secretary address stands beside the page it is about, in that page's workspace, and its
 /// Hide lands on that page; the whole conversation's lands on its workspace's home.
 #[test]

@@ -334,6 +334,7 @@ impl Model {
     /// The tree an address reads against these tiles, unless it is the address of the tree the
     /// desk holds, whose tiles then stay as they are.
     fn read(&self, url: &str) -> Tiles<Route> {
+        let url = &unweighted(url);
         let tiles = if *url == self.address() {
             self.tiles.clone()
         } else {
@@ -499,6 +500,25 @@ impl Model {
         };
         Some(Back { label, to, by })
     }
+}
+
+/// An address as it is read. One kept from when a part had a weight, in the browser's history, has
+/// digits after a `(` or `,` of its tree, which no address prints: a page's own print starts with
+/// none.
+fn unweighted(url: &str) -> String {
+    let Some((head, tree)) = url.split_once('~') else {
+        return url.to_owned();
+    };
+    let mut opens = false;
+    let tree: String = tree
+        .chars()
+        .filter(|c| {
+            let weight = opens && c.is_ascii_digit();
+            opens = weight || matches!(c, '(' | ',');
+            !weight
+        })
+        .collect();
+    format!("{head}~{tree}")
 }
 
 /// An address without its `#`, as the layout reads it.
