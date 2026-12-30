@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::EditError;
-use suzatary_health::health::plugin::PluginName;
 use suzatary_services::plugin::{Manifest, Release, Roots, Shipped};
 
 /// The lock every edit of the instance file holds from read to write, across processes
@@ -67,16 +66,14 @@ impl InstanceEdits {
     }
 }
 
-/// The bundle each of `manifests` pins, with the setup its files declare, by the bundle's own
-/// name. A table whose files are not the ones it pins admits nothing.
-fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<(PluginName, Shipped)> {
+/// The bundle each of `manifests` pins, with the setup its files declare. A table whose files are
+/// not the ones it pins admits nothing.
+fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<Shipped> {
     manifests
         .iter()
         .filter_map(|manifest| {
             let files = crate::commands::plugin::bundled::Files::pinned(manifest, roots).ok()?;
-            let pin = manifest.pin().clone();
-            let setup = files.bundle.setup().cloned();
-            Some((pin.from.bundle().clone(), Shipped { pin, setup }))
+            Some(files.shipped(manifest.pin().clone()))
         })
         .collect()
 }
@@ -148,7 +145,22 @@ mod tests {
     use super::*;
     use crate::commands::plugin::bundled::{Files, MANIFEST};
     use suzatary_connect::connect::{Connection, TemplateId, template};
-    use suzatary_services::plugin::Whence;
+    use suzatary_health::health::plugin::PluginName;
+    use suzatary_services::plugin::{Whence, World};
+
+    /// The bytes of a component that exports the source interface, as an empty instance.
+    fn a_source() -> Vec<u8> {
+        let name = format!("suzatary:plugin/sync@{}", suzatary_plugin::CONTRACT);
+        let length = u8::try_from(name.len()).expect("a short name");
+        [
+            b"\0asm\x0d\0\x01\0".as_slice(),
+            &[5, 3, 1, 1, 0],
+            &[11, length + 6, 1, 0, length],
+            name.as_bytes(),
+            &[5, 0, 0],
+        ]
+        .concat()
+    }
 
     /// A bundle an instance pins from the plugins repository is offered its setup, and a connect
     /// for it parses, with no copy of it in the release.
@@ -166,7 +178,7 @@ mod tests {
              label = \"your {label} key\", text = \"The key.\" }]\n",
         )
         .expect("a manifest");
-        std::fs::write(dir.join("weather.wasm"), b"component").expect("a component");
+        std::fs::write(dir.join("weather.wasm"), a_source()).expect("a component");
         std::fs::write(dir.join("weather.schema"), "schema").expect("a schema");
         let roots = Roots {
             release: scratch.path().join("release"),
@@ -181,6 +193,7 @@ mod tests {
 
         let weather = PluginName::known("weather");
         assert_eq!(release.pin(&weather), Some(table.pin()));
+        assert_eq!(release.world(table.pin()), Some(World::Source));
         template(&release, &TemplateId::Bundle(weather)).expect("its template is offered");
         Connection::parse("weather", &["home".to_owned()])
             .and_then(|connection| connection.shipped(&release))

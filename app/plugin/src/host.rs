@@ -156,8 +156,8 @@ impl Host {
         schema: &str,
     ) -> Result<Hosted, LoadError> {
         let compiled = self.compile(component)?;
-        let names = contract::names(&self.engine, &compiled);
-        match contract::world(names.iter().map(String::as_str)) {
+        let names = named(component)?;
+        match contract::world(names) {
             Some(World::Source) => self
                 .prepare_source(&compiled, allowed, schema)
                 .map(Hosted::Source),
@@ -204,8 +204,7 @@ impl Host {
     fn compile(&self, component: &[u8]) -> Result<Component, LoadError> {
         let compiled = Component::from_binary(&self.engine, component)
             .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
-        let names = contract::names(&self.engine, &compiled);
-        match contract::built(names.iter().map(String::as_str)) {
+        match contract::built(named(component)?) {
             Built::Current => Ok(compiled),
             Built::Refused(built) => Err(LoadError::Contract { built }),
             Built::Unnamed => Err(LoadError::NotASource(
@@ -213,6 +212,10 @@ impl Host {
             )),
         }
     }
+}
+
+fn named(component: &[u8]) -> Result<Vec<&str>, LoadError> {
+    contract::names(component).map_err(|e| LoadError::NotAComponent(e.to_string()))
 }
 
 /// A source and a mailbox reach no one but their owner, so a manifest that says otherwise is for

@@ -3,19 +3,21 @@
 
 use std::collections::BTreeMap;
 
-use super::{Pin, Setup};
+use super::{Pin, Setup, World};
 use suzatary_health::health::plugin::PluginName;
 
 /// Every bundle of the release's `.#suzatary-plugins`, by its directory's name, and every bundle
-/// the instance admits, by its own: what a template pins when it writes a plugin's first table,
-/// and the setup Settings offers it by.
+/// the instance admits, by its own. A name's first bundle is what a template pins when it writes a
+/// plugin's first table, and the setup Settings offers it by.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Release(BTreeMap<PluginName, Shipped>);
+pub struct Release(BTreeMap<PluginName, Vec<Shipped>>);
 
 /// One bundle of the release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shipped {
     pub pin: Pin,
+    /// The world its component exports; `None` for one this host cannot run.
+    pub world: Option<World>,
     /// `None` for a bundle Settings does not offer.
     pub setup: Option<Setup>,
 }
@@ -29,35 +31,41 @@ impl Release {
         &NONE
     }
 
+    /// These bundles, those of one name in their order here.
     #[must_use]
-    pub fn new(bundles: BTreeMap<PluginName, Shipped>) -> Self {
-        Self(bundles)
+    pub fn new(bundles: impl IntoIterator<Item = Shipped>) -> Self {
+        let mut held: BTreeMap<PluginName, Vec<Shipped>> = BTreeMap::new();
+        for shipped in bundles {
+            let name = shipped.pin.from.bundle().clone();
+            held.entry(name).or_default().push(shipped);
+        }
+        Self(held)
     }
 
-    /// This release and the bundles a deployment admits. Where both hold a bundle of one name,
-    /// the admitted one stays, since it is what the deployment runs, and of two admitted
-    /// bundles of one name the first stays.
+    /// This release and the bundles a deployment admits, which come first of their name, since
+    /// they are what the deployment runs.
     #[must_use]
-    pub fn admitting(mut self, admitted: impl IntoIterator<Item = (PluginName, Shipped)>) -> Self {
-        let mut first = BTreeMap::new();
-        for (name, shipped) in admitted {
-            first.entry(name).or_insert(shipped);
-        }
-        self.0.extend(first);
-        self
+    pub fn admitting(self, admitted: impl IntoIterator<Item = Shipped>) -> Self {
+        Self::new(admitted.into_iter().chain(self.0.into_values().flatten()))
     }
 
     /// The pin of the bundle named `bundle`, or `None` when the release ships none.
     #[must_use]
     pub fn pin(&self, bundle: &PluginName) -> Option<&Pin> {
-        self.0.get(bundle).map(|shipped| &shipped.pin)
+        Some(&self.0.get(bundle)?.first()?.pin)
+    }
+
+    /// The world of the bundle `pin` names, or `None` when this release holds none of those bytes
+    /// or this host cannot run them.
+    #[must_use]
+    pub fn world(&self, pin: &Pin) -> Option<World> {
+        let named = self.0.get(pin.from.bundle())?;
+        named.iter().find(|shipped| shipped.pin == *pin)?.world
     }
 
     /// Each bundle that declares a setup, with it, in the bundles' order.
     pub fn setups(&self) -> impl Iterator<Item = (&PluginName, &Setup)> {
-        self.0
-            .iter()
-            .filter_map(|(name, shipped)| Some((name, shipped.setup.as_ref()?)))
+        (self.0.iter()).filter_map(|(name, shipped)| Some((name, shipped.first()?.setup.as_ref()?)))
     }
 }
 
@@ -71,17 +79,12 @@ pub const ICS_BUNDLE: &str = include_str!("../../../plugin-ics/plugin.toml");
 #[cfg(any(test, feature = "nothing"))]
 impl Release {
     #[must_use]
-    pub fn of_nothing(bundles: &[&'static str]) -> Self {
-        Self(
-            bundles
-                .iter()
-                .map(|bundle| {
-                    let name = PluginName::known(bundle);
-                    let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
-                    (name, Shipped { pin, setup: None })
-                })
-                .collect(),
-        )
+    pub fn of_nothing(bundles: impl IntoIterator<Item = (PluginName, World)>) -> Self {
+        Self::new(bundles.into_iter().map(|(name, world)| Shipped {
+            pin: Pin::of_nothing(super::Whence::Release(name)),
+            world: Some(world),
+            setup: None,
+        }))
     }
 
     /// This release, and each bundle of `other` this one ships nothing by the name of.
@@ -93,17 +96,48 @@ impl Release {
         self
     }
 
-    /// This release, with `bundle` shipped as `plugin.toml`'s `text` declares it.
+    /// This release, with the source `plugin.toml`'s `text` declares.
     ///
     /// # Panics
     /// When `text` is no bundle manifest.
     #[must_use]
-    pub fn shipping(mut self, text: &str) -> Self {
+    pub fn shipping(self, text: &str) -> Self {
         let bundle: super::Bundle = toml::from_str(text).expect("a bundle manifest");
-        let name = bundle.name().clone();
-        let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
-        let setup = bundle.setup().cloned();
-        self.0.insert(name, Shipped { pin, setup });
-        self
+        self.admitting([Shipped {
+            pin: Pin::of_nothing(super::Whence::Release(bundle.name().clone())),
+            world: Some(World::Source),
+            setup: bundle.setup().cloned(),
+        }])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::{Digest, Whence};
+
+    /// Two tables may pin different bytes under one bundle's name: each is read by the bytes it
+    /// pins, and a template pins the bundle the deployment admits first.
+    #[test]
+    fn a_world_is_read_by_the_pin_and_not_by_the_bundles_name() {
+        let ours = PluginName::known("relay");
+        let shipping = |bytes: &[u8], world| Shipped {
+            pin: Pin {
+                component: Digest::of(bytes),
+                ..Pin::of_nothing(Whence::Release(ours.clone()))
+            },
+            world,
+            setup: None,
+        };
+        let (new, old, unread) = (
+            shipping(b"new", Some(World::Sink)),
+            shipping(b"old", Some(World::Source)),
+            shipping(b"unread", None),
+        );
+        let release = Release::new([unread.clone()]).admitting([old.clone(), new.clone()]);
+        assert_eq!(release.world(&new.pin), Some(World::Sink));
+        assert_eq!(release.world(&old.pin), Some(World::Source));
+        assert_eq!(release.world(&unread.pin), None);
+        assert_eq!(release.pin(&ours), Some(&old.pin));
     }
 }

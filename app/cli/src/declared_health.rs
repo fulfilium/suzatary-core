@@ -66,6 +66,7 @@ impl Register<SourceKey> for DeclaredHealth {
             SourceKey::Mail(_)
             | SourceKey::Plugin(_)
             | SourceKey::Link { .. }
+            | SourceKey::Delivery(_)
             | SourceKey::Drive => declared.contains(source),
         }))
     }

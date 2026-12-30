@@ -177,9 +177,9 @@ fn manifest(origin: &str) -> Manifest {
         from,
         component,
         schema,
-    } = (plugin::bundled::Files::read(&components().join("calendar")))
+    } = (plugin::bundled::Files::read(&components().join("ics")))
         .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))
-        .pin(Whence::Release(PluginName::known("calendar")));
+        .pin(Whence::Release(PluginName::known("ics")));
     toml::from_str::<Instance>(&format!(
         r#"
         [[plugins]]

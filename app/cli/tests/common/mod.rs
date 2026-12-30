@@ -1487,6 +1487,7 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
             suzatary_health::health::SourceKey::Plugin(plugin) => plugin.as_str().to_owned(),
             suzatary_health::health::SourceKey::Mail(_)
             | suzatary_health::health::SourceKey::Link { .. }
+            | suzatary_health::health::SourceKey::Delivery(_)
             | suzatary_health::health::SourceKey::Drive
             | suzatary_health::health::SourceKey::Search
             | suzatary_health::health::SourceKey::Device(_) => source.to_string(),

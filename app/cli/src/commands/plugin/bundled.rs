@@ -1,6 +1,5 @@
 //! A bundle's files, read from its directory, and the pins they are held to.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use suzatary_health::health::plugin::PluginName;
@@ -52,6 +51,16 @@ impl Files {
         }
     }
 
+    /// What a release holds of these files, declared by `pin`.
+    #[must_use]
+    pub(crate) fn shipped(&self, pin: Pin) -> Shipped {
+        Shipped {
+            pin,
+            world: suzatary_plugin::world_of(&self.component),
+            setup: self.bundle.setup().cloned(),
+        }
+    }
+
     /// `manifest`'s bundle under `roots`, refused when a file is not the one it pins.
     ///
     /// # Errors
@@ -82,16 +91,11 @@ impl Files {
 #[must_use]
 pub fn release(root: &Path) -> Release {
     let entries = std::fs::read_dir(root).into_iter().flatten().flatten();
-    let bundles: BTreeMap<PluginName, Shipped> = entries
-        .filter_map(|entry| {
-            let name = PluginName::parse(entry.file_name().to_str()?).ok()?;
-            let files = Files::read(&entry.path()).ok()?;
-            let pin = files.pin(Whence::Release(name.clone()));
-            let setup = files.bundle.setup().cloned();
-            Some((name, Shipped { pin, setup }))
-        })
-        .collect();
-    Release::new(bundles)
+    Release::new(entries.filter_map(|entry| {
+        let name = PluginName::parse(entry.file_name().to_str()?).ok()?;
+        let files = Files::read(&entry.path()).ok()?;
+        Some(files.shipped(files.pin(Whence::Release(name))))
+    }))
 }
 
 /// `relative` under `root`, once every link in it is followed: a manifest's path is plain

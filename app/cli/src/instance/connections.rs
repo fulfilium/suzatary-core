@@ -326,7 +326,8 @@ inbox_folders = ["Inbox"]
             toml::from_str(include_str!("../../../plugin-ics/plugin.toml"))
                 .expect("the ics bundle");
         let setup = bundle.setup().cloned();
-        Release::new([(ics, suzatary_services::plugin::Shipped { pin, setup })].into())
+        let world = Some(suzatary_services::plugin::World::Source);
+        Release::new([suzatary_services::plugin::Shipped { pin, world, setup }])
     }
 
     fn file() -> impl Strategy<Value = String> {

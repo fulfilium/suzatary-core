@@ -465,13 +465,13 @@
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
-            # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
+            # Its `emit` mode stands in for the calendar: `ics/` is that bundle, with no tape,
             # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
-            mkdir -p "$out/calendar"
-            cp "$out/fence.wasm" "$out/calendar/fence.wasm"
-            cp "$out/calendar.schema" "$out/calendar/calendar.schema"
-            printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
+            mkdir -p "$out/ics"
+            cp "$out/fence.wasm" "$out/ics/fence.wasm"
+            cp "$out/calendar.schema" "$out/ics/calendar.schema"
+            printf 'name = "ics"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/ics/plugin.toml"
           '';
           meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
