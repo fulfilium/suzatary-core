@@ -824,13 +824,7 @@ fn drive(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected
     if declared.drive.is_empty() {
         return Overview::default();
     }
-    let sources: BTreeSet<SourceKey> = declared
-        .drive
-        .iter()
-        .filter_map(|folder| connected.connection(Group::Drive, &folder.to_string()))
-        .flat_map(Connection::sources)
-        .collect();
-    let probed = (sources.iter()).find_map(|key| observed.registers.health.health(key));
+    let probed = observed.registers.health.health(&SourceKey::Drive);
     let reading = probed.map(suzatary_health::health::Health::reading);
     // A lapsed sign-in is the terminal step again.
     let steps = match &reading {

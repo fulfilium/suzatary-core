@@ -358,7 +358,7 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let settables = Settables::derive(MODEL_TOKEN, None, &declared.plugins);
     let link = work.secrets().into_iter().next().expect("a link's secret");
     let health = Healths::one(
-        work.sources().into_iter().next().expect("a link's source"),
+        work.source(&declared).expect("a link's source"),
         prodrome_data::instant::instant_of(at(0)),
         suzatary_health::health::Outcome::Failed(suzatary_health::health::Failure::of_status(401)),
         "it answered 401",

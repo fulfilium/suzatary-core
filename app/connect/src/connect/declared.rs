@@ -179,6 +179,12 @@ impl Declared {
             .collect()
     }
 
+    /// The table named `plugin`, with what runs it.
+    pub(super) fn running(&self, plugin: &PluginName) -> Option<(&Manifest, Role)> {
+        let table = self.manifest(plugin)?;
+        Some((table, Role::of(table, &self.accounts, &self.release)))
+    }
+
     fn manifest(&self, plugin: &PluginName) -> Option<&Manifest> {
         self.plugins
             .iter()
