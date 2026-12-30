@@ -27,7 +27,7 @@ import loaded from "../pages/loaded"
 import serial from "../algebra/serial"
 import folds from "./folds"
 import sources from "../algebra/source"
-import api from "../wire/api"
+import { fragments } from "../wire/api"
 import { listedIn } from "./core"
 
 /** The last fold that heard the box, kept on the device and dated, for the first paint of the next visit. */
@@ -220,7 +220,7 @@ async function drawn(chain: string, entries: readonly Entry[]): Promise<Entry[]>
   try {
     let filled = await richkeep.fill(entries)
     for (let next = listedIn(relist, richkeep.lacking(filled)); next.type === "Fetch"; next = listedIn(relist, richkeep.lacking(filled))) {
-      relist.fetched(await api.fragments(chain, next.need).then(richkeep.keepPairs).then(() => true, () => false))
+      relist.fetched(await fragments(chain, next.need).then(richkeep.keepPairs).then(() => true, () => false))
       filled = await richkeep.fill(entries)
     }
     return filled

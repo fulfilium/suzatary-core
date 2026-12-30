@@ -17,13 +17,13 @@ export const me = (): Promise<MePayload> => http.get(onChain("me"), payload.MePa
 export const about = (): Promise<AboutPayload> => http.get("/api/about", payload.AboutPayload);
 
 /** The HTML the box draws for the texts of `chain` named `names`, as the fold names them; one it will not draw is absent. */
-export const fragments = async (chain: string, names: readonly string[]): Promise<readonly (readonly [string, string])[]> => {
+export const fragments = async (chain: string, names: readonly string[]): Promise<[string, string][]> => {
   // The route takes each name's second word, ascending with none twice, and at most 64 of them.
   const hashes = [...new Set(names.map(n => n.slice(n.indexOf(" ") + 1)))].sort();
   const asked = Array.from({ length: Math.ceil(hashes.length / 64) }, (_, i) => hashes.slice(i * 64, i * 64 + 64));
   const answers = await Promise.all(asked.map(some =>
     http.get(`/api/${encodeURIComponent(chain)}/fragments?hashes=${some.join(",")}`, payload.FragmentsPayload)));
-  return answers.flatMap(a => a.fragments);
+  return answers.flatMap(a => Object.entries(a.fragments));
 };
 
 
