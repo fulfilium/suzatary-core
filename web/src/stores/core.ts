@@ -50,7 +50,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type thread from "../prosopon/thread";
-import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
+import type { Days, GroupedWindow } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -608,7 +608,7 @@ export const listingOf = (lines: Lines, inbox: InboxThread, drawn: readonly stri
 export const conversationOf = (lines: Lines, inbox: InboxThread, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
   orThrow("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
 
-/** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
+/** The window grouped into rounds; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
 export const windowOf = (
   lines: Lines,
@@ -616,11 +616,10 @@ export const windowOf = (
   id: string,
   asked: AskedWindow,
   memory: MemoryPayload | null,
-  offsets: readonly Offset[],
   whole: boolean,
   given: readonly Drawing[],
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), answers.WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ given }), whole), answers.WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

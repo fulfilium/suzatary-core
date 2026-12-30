@@ -13,7 +13,6 @@ import { watchOthers, watchReplica } from "../stores/sync"
 import pageBlocks from "../app/blocks"
 import type questions from "../stores/questions"
 import type { AnsweredBlock, AskedWindow, Drawing } from "../wire/generated/core"
-import type { Offset } from "../wire/generated/pages"
 import type lanes from "../prodrome/lanes"
 import { measure } from "../prosopon/measure"
 import text from "../wire/text"
@@ -110,17 +109,17 @@ export namespace dressed {
     return v === null ? null : { v: v.text, at }
   }
 
-  export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
+  export const window = async (id: string, w: AskedWindow, lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
     const start = performance.now()
-    const answer = await dressedWindow(id, w, offsets, lane)
+    const answer = await dressedWindow(id, w, lane)
     measure("read:Window", start, { bytes: answer.v.bytes.length })
     return answer
   }
 
-  const dressedWindow = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
+  const dressedWindow = async (id: string, w: AskedWindow, lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
     type Found = remote.Stood<Exclude<questions.Grouped, { readonly type: "Absent" }>>
     const at = (m: MemoryPayload | null, drawn: readonly questions.Drawn[] = drawnOf(id)): Promise<Found> =>
-      storesync.window(id, w, m, drawn, offsets, lane).then(s => remote.restood(s, one => (one.type === "Absent" ? storesync.absent(id) : one)))
+      storesync.window(id, w, m, drawn, lane).then(s => remote.restood(s, one => (one.type === "Absent" ? storesync.absent(id) : one)))
     const bare = await at(null)
     if (bare.v.type !== "Held") return { v: text.printed<Windowed>(bare.v), at: bare.at }
     const m = bare.v.receipts === 0 ? null : await asked()

@@ -18,7 +18,6 @@ import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload, StoreName } from "../wire/generated/wire"
-import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
 import text from "../wire/text"
@@ -132,15 +131,14 @@ export namespace storesync {
 
   const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 
-  // The same, read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
+  // The same, read back to the turn it must reach, grouped into rounds.
   export const window = (
     id: string,
     window: AskedWindow,
     memory: MemoryPayload | null,
     drawn: readonly questions.Drawn[],
-    offsets: readonly Offset[],
     lane: lanes.Lane,
-  ): Promise<remote.Stood<questions.Grouped>> => over({ type: "Window", id, window, memory, drawn, offsets }, false, lane)
+  ): Promise<remote.Stood<questions.Grouped>> => over({ type: "Window", id, window, memory, drawn }, false, lane)
 
   // A conversation read where the box holds none of it, in the words the core refuses one with.
   export const absent = (id: string): never => {

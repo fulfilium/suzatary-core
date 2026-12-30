@@ -862,7 +862,7 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
 /// round's first turn to its last.
 fn drawn(payload: wire::ConversationPayload) -> ConversationAnswer {
     let cards: Vec<usize> = payload.proposals.iter().map(|p| p.index).collect();
-    let rounds = suzatary_topics::secretary::rounds::grouped(payload, &[]).rounds;
+    let rounds = suzatary_topics::secretary::rounds::grouped(payload).rounds;
     let span = |r: &suzatary_topics::secretary::rounds::Round| {
         let turns = || {
             r.opening

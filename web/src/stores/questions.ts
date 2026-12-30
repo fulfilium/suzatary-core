@@ -14,7 +14,7 @@ import type {
   SkeletonScope,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Dressed, Held, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { ChainStore, Chains, Core, Window } from "./core"
 import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
@@ -153,9 +153,9 @@ export namespace questions {
     Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
     // The ids of the conversations whose answer is being written: no title is read for it.
     Answering: { q: Record<never, never>; a: readonly string[] }
-    // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
+    // Read back to the turn it must reach, grouped into rounds.
     Window: {
-      q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
+      q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[] }
       a: Grouped
     }
     // Over the conversations whose every line the device holds, saying how many of how many; the rest asked for behind
@@ -480,9 +480,9 @@ export namespace questions {
             .then(turn)
             .then(() => answeringOf(held))
         case "Window": {
-          const { id, window, memory, drawn, offsets } = q
+          const { id, window, memory, drawn } = q
           return inboxThread.held
-            .then(of => conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, of, id, window, memory, offsets, sync.whole(), drawn))))
+            .then(of => conversation(id, turn, () => sync.over(() => conversationScope(id), () => windowOf(held, of, id, window, memory, sync.whole(), drawn))))
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
               const { about, blocks, drawn: given, drawing, receipts } = w.said

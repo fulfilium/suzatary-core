@@ -30,7 +30,6 @@ import question from "../chat/question"
 import scroll from "../prosopon/scroll"
 import sources from "../prosopon/sources"
 import rested from "./rested"
-import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals, subjectsOf } from "../wire/api"
 import http from "../wire/http"
@@ -106,7 +105,7 @@ export namespace local {
   const windowsKept = (kept: number): ((a: Asking) => Windowed) =>
     asked.family(
       ({ w }: Asking) => JSON.stringify([w.id, w.window]),
-      ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
+      ({ w, lane }: Asking) => dressed.window(w.id, w.window, lane),
       undefined,
       kept,
     )
