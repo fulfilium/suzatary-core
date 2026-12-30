@@ -86,13 +86,13 @@ impl Template {
     }
 
     /// The template of the bundle `plugin` where its setup is not in hand, as in the browser:
-    /// the same link, in the plugins' group and named by the plugin alone.
+    /// the same link, in the plugins' group and named by the plugin's name.
     #[must_use]
     pub(crate) fn unshipped(plugin: &PluginName) -> Self {
         Self {
             id: TemplateId::Bundle(plugin.clone()),
             group: Group::Plugins,
-            title: Cow::Owned(format!("a link of the {plugin} plugin")),
+            title: Cow::Owned(format!("a link of “{plugin}”")),
             table: Table::Link(Fragment {
                 plugin: plugin.clone(),
                 origins: Vec::new(),
@@ -101,7 +101,7 @@ impl Template {
             steps: Cow::Owned(vec![StepShape::Secret {
                 name: SecretName::Link,
                 help: Words {
-                    label: Cow::Owned(format!("a credential of the {plugin} plugin")),
+                    label: Cow::Owned(crate::settings::key_of(plugin.as_str())),
                     text: Cow::Borrowed(""),
                     page: Page::Unknown,
                 },
