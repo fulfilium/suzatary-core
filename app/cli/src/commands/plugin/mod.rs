@@ -30,9 +30,12 @@ use suzatary_os::durable;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::{Budget, Effects, Fetch, Host, Hosted, Run, Source, Wall};
 use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, Role, Roots, admit};
+use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Learnt, learn};
 
-use crate::instance::Instance;
+use crate::declared_health::DeclaredHealth;
+use crate::instance::{Instance, InstanceEdits};
+use crate::wiring::Stores;
 use suzatary_services::plugin::Plugins;
 
 /// Where the release's bundles are, when no `--components` names a directory: the box's timer
@@ -50,8 +53,8 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Sync each named plugin into the cache tier (every declared source and the Drive's probe,
-    /// when none is named). A mail reader or a sink
+    /// Sync each named plugin into the cache tier. When none is named, sync every declared source,
+    /// probe the Drive, and remove the health of connections and devices that are gone. A mail reader or a sink
     /// is refused by name.
     Sync(SyncArgs),
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
@@ -202,6 +205,7 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
                 );
             }
         }
+        clean_health(&instance, &args.bundles);
         probe_drive(&instance, &health);
     }
     let mut unstored: Vec<String> = Vec::new();
@@ -230,6 +234,27 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
             "plugin sync did not store {}: the lines above say why",
             unstored.join(", ")
         )
+    }
+}
+
+/// Remove the health of what is no longer declared or trusted. The chains are opened with no key,
+/// so nothing here can write them; a register that was not cleaned is a journal line, since no
+/// reader shows what is left and the next run cleans again.
+fn clean_health(instance: &Instance, bundles: &Bundles) {
+    let keyless = Signers::Missing("`plugin sync` writes no chain".to_owned());
+    let chains: Vec<Stores> = (instance.chains.iter())
+        .map(|chain| Stores::of(chain, &keyless))
+        .collect();
+    match DeclaredHealth::of(
+        instance,
+        InstanceEdits::reading(instance, bundles),
+        chains.iter(),
+    )
+    .clean()
+    {
+        Ok(0) => {}
+        Ok(removed) => println!("health: removed {removed} entries of what is no longer connected"),
+        Err(failed) => println!("health: the register was not cleaned: {failed}"),
     }
 }
 

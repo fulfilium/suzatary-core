@@ -30,15 +30,21 @@ impl InstanceEdits {
     }
 
     /// The edits of `instance`'s file, with the bundles its release ships and those its tables
-    /// admit, as this process finds them.
+    /// admit, as this process's environment names them.
     #[must_use]
     pub fn of(instance: &super::Instance) -> Self {
-        use crate::commands::plugin::{Bundles, bundled, components, roots};
-        let release = bundled::release(&components(instance, None));
-        let release = release.admitting(admitted(
-            &instance.plugins.manifests,
-            &roots(instance, &Bundles::default()),
-        ));
+        Self::reading(instance, &crate::commands::plugin::Bundles::default())
+    }
+
+    /// [`Self::of`], with the bundles where `bundles` names them.
+    #[must_use]
+    pub(crate) fn reading(
+        instance: &super::Instance,
+        bundles: &crate::commands::plugin::Bundles,
+    ) -> Self {
+        let roots = crate::commands::plugin::roots(instance, bundles);
+        let release = crate::commands::plugin::bundled::release(&roots.release)
+            .admitting(admitted(&instance.plugins.manifests, &roots));
         #[cfg(feature = "fixture")]
         let release = crate::commands::fixture::shipping_the_calendar(release);
         Self::new(instance.path.clone(), release)
@@ -143,24 +149,10 @@ impl InstanceEdits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::plugin::bundled::{Files, MANIFEST};
+    use crate::commands::plugin::bundled::{Files, MANIFEST, a_component};
     use suzatary_connect::connect::{Connection, TemplateId, template};
     use suzatary_health::health::plugin::PluginName;
     use suzatary_services::plugin::{Whence, World};
-
-    /// The bytes of a component that exports the source interface, as an empty instance.
-    fn a_source() -> Vec<u8> {
-        let name = format!("suzatary:plugin/sync@{}", suzatary_plugin::CONTRACT);
-        let length = u8::try_from(name.len()).expect("a short name");
-        [
-            b"\0asm\x0d\0\x01\0".as_slice(),
-            &[5, 3, 1, 1, 0],
-            &[11, length + 6, 1, 0, length],
-            name.as_bytes(),
-            &[5, 0, 0],
-        ]
-        .concat()
-    }
 
     /// A bundle an instance pins from the plugins repository is offered its setup, and a connect
     /// for it parses, with no copy of it in the release.
@@ -178,7 +170,7 @@ mod tests {
              label = \"your {label} key\", text = \"The key.\" }]\n",
         )
         .expect("a manifest");
-        std::fs::write(dir.join("weather.wasm"), a_source()).expect("a component");
+        std::fs::write(dir.join("weather.wasm"), a_component("sync")).expect("a component");
         std::fs::write(dir.join("weather.schema"), "schema").expect("a schema");
         let roots = Roots {
             release: scratch.path().join("release"),

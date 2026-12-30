@@ -335,10 +335,7 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
         &payload,
         &[
             ("/proposals/0/act/kind", is("secret")),
-            (
-                "/proposals/0/act/label",
-                is("a credential of the fcm plugin"),
-            ),
+            ("/proposals/0/act/label", is("a key of “fcm”")),
             ("/proposals/0/act", lacks("PLUGIN_FCM_GOOGLE")),
         ],
     );
@@ -347,10 +344,7 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
         200,
         &[
             ("/proposals/0/state", is("acted")),
-            (
-                "/proposals/0/outcome",
-                is("stored a credential of the fcm plugin"),
-            ),
+            ("/proposals/0/outcome", is("stored a key of “fcm”")),
             ("", lacks(distinctive)),
         ],
     );

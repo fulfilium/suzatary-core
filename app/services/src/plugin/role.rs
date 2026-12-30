@@ -86,6 +86,16 @@ impl Role {
         }
     }
 
+    /// Every register `table` may have been recorded under where its bundle is not in hand to say
+    /// its use.
+    #[must_use]
+    pub fn any_key(table: &Allowed) -> BTreeSet<SourceKey> {
+        [Self::Source, Self::Sink]
+            .into_iter()
+            .flat_map(|role| role.keys(table))
+            .collect()
+    }
+
     /// Every register a table in this role writes.
     #[must_use]
     pub fn keys(&self, plugin: &Allowed) -> BTreeSet<SourceKey> {

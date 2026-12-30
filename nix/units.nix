@@ -94,7 +94,8 @@ let
     # and can drop. Persistent: catch up after downtime rather than silently skip the missed pass.
     "suzatary-triage.timer" = timer "Run Suzatary triage every 5 minutes" "*:0/5" true;
 
-    # A plugin sync is monotone and idempotent, so it needs no lock and no ordering with anything here.
+    # A plugin sync's stores only gain, and its clean-up of the health register reads and writes
+    # under the register's own lock, so it needs no ordering with anything here.
     "suzatary-plugins.service" = job "Suzatary plugin sync (calendars into the cache tier, every 15 min)" { }
       { Type = "oneshot"; ExecStart = "${services.plugins}/bin/suzatary-plugins"; };
     # Odd minutes, off the 5-minute triage ticks.

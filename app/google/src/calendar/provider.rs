@@ -105,8 +105,7 @@ impl Provider {
             .find(|table| table.name().as_str() == by.plugin)?;
         tables.iter().find(|table| {
             table.pin().from.bundle().as_str() == bundle
-                && (table.allowed().grants())
-                    .any(|grant| mail.allowed().granted(grant.name().as_str()).is_some())
+                && table.allowed().shares_a_grant(mail.allowed())
         })
     }
 
