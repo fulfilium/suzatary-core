@@ -101,6 +101,41 @@ fn the_secretary_is_shown_where_its_pane_was_left_on_another_page() {
     assert_eq!((host.here(), host.about()), (Route::Aside, page));
 }
 
+/// Two pages stand beside the secretary, and the second had the focus last: after Back from a
+/// message opened in it, the secretary is about the second again, also once that pane is closed.
+#[test]
+fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
+    let wide = Viewport {
+        w: tiles::Px(1600),
+        h: tiles::Px(900),
+    };
+    let mut host = Host::new(None, wide, "#/");
+    let shown = host.desk.drawing(wide);
+    let mail = shown
+        .offered()
+        .find(|to| to.contains("mail") && to.contains('~'));
+    let mail = mail.expect("mail fits beside the list").to_owned();
+    host.press(Origin::Outside, &mail);
+    let page = host.here();
+    assert_eq!(page, Route::parse("#/mail"));
+    host.press(Origin::Outside, &Route::Aside.href());
+    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
+    let was = host.at.clone();
+    let tile = host.tile(&page).expect("mail stands beside the secretary");
+    assert!(host.tile(&Route::Todos).is_some());
+    host.press(tile, "#/mail/m");
+    assert_eq!(host.about(), Route::parse("#/mail/m"));
+    host.go(&was);
+    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
+    let tiles = host.desk.drawing(wide).drawing.tiles;
+    let mut closes = tiles.iter().filter_map(|t| t.closes.as_ref());
+    let close = closes.find(|c| c.app.href() == page.href());
+    let close = close.expect("mail's pane closes");
+    host.press(Origin::Outside, &close.to);
+    assert!(host.tile(&page).is_none());
+    assert_eq!(host.about(), page);
+}
+
 proptest! {
     /// An address of the tree the app no longer writes opens the page it names, whatever `~` the page
     /// has of its own.
@@ -127,7 +162,7 @@ proptest! {
     }
 
     /// The secretary shown from a page is about that page, and once the two stand side by side about
-    /// the page a link in it opens, and after Back about a page that stands beside it. The device's own desk
+    /// the page a link in it opens, and after Back about that page again. The device's own desk
     /// opens again about the same page.
     #[test]
     fn the_secretary_is_about_the_last_page_in_focus(pages in prop::collection::vec((link(), link()), 1..6), room in viewport()) {
@@ -148,7 +183,7 @@ proptest! {
                 host.press(tile, &Route::parse(&next).href());
                 prop_assert_eq!(host.about(), host.here());
                 host.go(&was);
-                prop_assert!(host.tile(&host.about()).is_some());
+                prop_assert_eq!(host.about(), page);
             }
         }
     }
