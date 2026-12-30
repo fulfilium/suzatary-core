@@ -242,7 +242,10 @@ app.scene("the same drawing changes nothing on the page, and a resize that keeps
   await app.resize([1400, 900]);
   const wrote = await app.page.evaluate<string[][]>(taken);
   assert.ok(wrote.length > 0, "the tiles were placed again");
-  assert.deepEqual(wrote.filter(([type, , attr]) => type !== "attributes" || attr !== "style"), [], "a resize that keeps the tiles writes only their styles");
+  // A divider also says where its line now is, in pixels.
+  const places = ([type, cls, attr]: string[]): boolean =>
+    type === "attributes" && (attr === "style" || (cls === "prosopon-tileline" && /^(data-axis|aria-)/.test(attr ?? "")));
+  assert.deepEqual(wrote.filter((m) => !places(m)), [], "a resize that keeps the tiles writes only their places");
   assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".todoview #note")`), true, "the note keeps the keyboard");
   await app.resize(PHONE);
 });
@@ -598,15 +601,20 @@ app.scene("a divider dragged with a mouse and with a finger is never under a lea
     held(await at(`=== ${first.min}`, `${by} to the left`), `${by} to the left`);
     await app.page.screenshot(join(OUT, `divider-1440-${by.toLowerCase()}.png`));
   }
-  // 8 px beside the gap, at its middle, the pointer meets the handle, not the tile.
+  // A mouse takes the handle in the gap alone; a finger also takes it 8 px beside.
   const tapped = await divider();
   const nearby = [tapped.x + tapped.w + 8, tapped.y + tapped.h / 2] as const;
-  assert.equal(await app.page.evaluate<boolean>(`document.elementFromPoint(${nearby[0]}, ${nearby[1]})?.classList.contains("prosopon-tileline") === true`), true, "8 px beside the gap is the handle");
+  const onHandle = `document.elementFromPoint(${nearby[0]}, ${nearby[1]})?.classList.contains("prosopon-tileline") === true`;
+  assert.equal(await app.page.evaluate<boolean>(onHandle), false, "a mouse 8 px beside the gap meets the tile");
+  await app.page.viewport(1440, 900, "Finger");
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<boolean>(onHandle), true, "a finger 8 px beside the gap meets the handle");
   await app.page.drag([[middle(tapped)[0], tapped.y + 60]], "Mouse");
   await app.page.evaluate(SETTLED);
   assert.equal((await divider()).now, tapped.now, "a tap away from the handle moves nothing");
   await app.page.drag([nearby], "Finger");
   assert.match((await at(`> ${tapped.now}`, "a tap on the handle")).told, named);
+  await app.page.viewport(1440, 900);
   await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus()`);
   await app.page.press("Home");
   await at(`=== ${first.min}`, "Home");
