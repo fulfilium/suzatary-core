@@ -229,7 +229,7 @@ pub struct Shown {
     pub drawing: Drawing<Face>,
     pub bar: Bar,
     /// The applications a pane of their own has room for beside the focused one.
-    pub beside: Vec<Beside>,
+    pub(crate) beside: Vec<Beside>,
     pub(crate) secretary: Secretary,
     pub here: Face,
     /// The page the secretary beside a page is about.
@@ -261,9 +261,9 @@ impl Shown {
 /// An application, and the address of the desk that has it in a pane beside the focused one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[ts(rename = "DeskBeside")]
-pub struct Beside {
-    pub label: String,
-    pub to: String,
+pub(crate) struct Beside {
+    pub(crate) label: String,
+    pub(crate) to: String,
 }
 
 /// Whether the strip offers the secretary about the page in focus. The press names the secretary's

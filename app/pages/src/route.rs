@@ -84,9 +84,8 @@ pub enum Route {
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
 const SAFE: u64 = (1 << 53) - 1;
 
-/// What a link opens here: a page of the kind of the focused one takes its place, even the first
-/// page of the way (`tiles::Act::Link`). So a page opened from an application's first page is of
-/// another kind than that page.
+/// A link to a page of the focused one's kind takes its place, even an application's first page
+/// (`tiles::Act::Link`), so what is opened from a first page is of another kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Todos,
