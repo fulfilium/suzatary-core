@@ -173,12 +173,7 @@ pub(crate) fn of(route: &Route) -> Destination {
     match route.kind() {
         Kind::Todos | Kind::Typst | Kind::Todo | Kind::Unknown => todos,
         Kind::Inbox => inbox,
-        Kind::Secretary
-        | Kind::Conversations
-        | Kind::Conversation
-        | Kind::Memory
-        | Kind::Aside
-        | Kind::Talk => secretary,
+        Kind::Secretary | Kind::Conversation | Kind::Memory | Kind::Aside | Kind::Talk => secretary,
         Kind::Briefing | Kind::Briefings => briefing,
         Kind::Mail | Kind::Message => mail,
         Kind::Calendar => calendar,

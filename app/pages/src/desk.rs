@@ -436,8 +436,7 @@ impl Model {
     }
 
     fn secretary(&self, aside: &App<Face>) -> Secretary {
-        let own = destination::of(self.tiles.focused().page()).label
-            == destination::of(&Route::Aside).label;
+        let own = destination::of(self.tiles.focused().page()) == destination::of(&Route::Aside);
         match aside.stands {
             Stands::Focused | Stands::Drawn => Secretary::Here,
             Stands::Behind | Stands::Fits { .. } | Stands::Away if own => Secretary::Here,

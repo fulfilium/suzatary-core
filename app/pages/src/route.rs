@@ -112,7 +112,6 @@ pub enum Kind {
     Briefings,
     Calendar,
     Secretary,
-    Conversations,
     Conversation,
     Memory,
     Aside,
@@ -374,8 +373,8 @@ impl Page for Route {
             Route::Briefing { .. } => Kind::Briefing,
             Route::Briefings => Kind::Briefings,
             Route::Calendar { .. } => Kind::Calendar,
-            Route::Secretary { .. } => Kind::Secretary,
-            Route::Conversations => Kind::Conversations,
+            // The list takes the whole conversation's place, so no two composers stand in one way.
+            Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
             Route::Conversation { .. } => Kind::Conversation,
             Route::Memory => Kind::Memory,
             Route::Aside => Kind::Aside,
