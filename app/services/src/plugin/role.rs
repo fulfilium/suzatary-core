@@ -1,7 +1,10 @@
 //! What runs a declared `[[plugins]]` table, and so which register says how it fares.
 
+use std::collections::BTreeSet;
+
+use super::{Allowed, Manifest, Release};
 use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::PluginName;
+use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::account_email::AccountEmail;
 
@@ -30,6 +33,18 @@ pub enum Role {
 }
 
 impl Role {
+    /// What runs `table`: the account that names it, else the world of the bundle it pins. A
+    /// table whose bundle `release` does not hold is a source's, since the `plugin sync` timer
+    /// tries to load it and records why it could not.
+    #[must_use]
+    pub fn of(table: &Manifest, accounts: &Roster, release: &Release) -> Self {
+        Self::reading(table.name(), accounts).unwrap_or_else(|| {
+            release
+                .world(table.pin())
+                .map_or(Self::Source, Self::in_world)
+        })
+    }
+
     /// The reader role of `table`, when an account names it.
     #[must_use]
     pub fn reading(table: &PluginName, accounts: &Roster) -> Option<Self> {
@@ -49,13 +64,33 @@ impl Role {
         }
     }
 
-    /// The register of `table`'s health: its account's for a reader, its own for the rest.
+    /// The register of `table`'s health in the use this role makes of it: its account's syncs, its
+    /// runs or its deliveries. `None` for a table that nothing runs.
     #[must_use]
-    pub fn key(&self, table: &PluginName) -> SourceKey {
+    pub fn key(&self, table: &PluginName) -> Option<SourceKey> {
         match self {
-            Self::Reader(account) => SourceKey::Mail(account.clone()),
-            Self::Source | Self::Sink | Self::Unread => SourceKey::Plugin(table.clone()),
+            Self::Reader(account) => Some(SourceKey::Mail(account.clone())),
+            Self::Source => Some(SourceKey::Plugin(table.clone())),
+            Self::Sink => Some(SourceKey::Delivery(table.clone())),
+            Self::Unread => None,
         }
+    }
+
+    /// The register of what `plugin` does with `credential`: a source's fetches of its link, and
+    /// the table's own register in every other role.
+    #[must_use]
+    pub fn key_of(&self, plugin: &Allowed, credential: &CredentialName) -> Option<SourceKey> {
+        match self {
+            Self::Source => Some(plugin.link(credential)),
+            Self::Reader(_) | Self::Sink | Self::Unread => self.key(plugin.name()),
+        }
+    }
+
+    /// Every register a table in this role writes.
+    #[must_use]
+    pub fn keys(&self, plugin: &Allowed) -> BTreeSet<SourceKey> {
+        let links = (plugin.credentials()).filter_map(|credential| self.key_of(plugin, credential));
+        self.key(plugin.name()).into_iter().chain(links).collect()
     }
 
     /// What runs the table, as a sentence says it.

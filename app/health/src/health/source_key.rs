@@ -1,5 +1,5 @@
-//! What the box reads from, by name: the key its health register holds each source's results
-//! under.
+//! What the box uses, by the use it makes of it: the key its health register holds each use's
+//! results under.
 
 use std::fmt;
 
@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 use crate::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::account_email::AccountEmail;
 
-/// A source the box reads from or hears from. Its print is its name in the health register and parses back to
-/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`, `search`, `device:<64 hex>`.
+/// One use the box makes of something outside it: a plugin that is read and a plugin that is
+/// delivered through are two keys, so what a read came to says nothing of a delivery. Its print is
+/// its name in the health register and parses back to it: `mail:ada@example.test`, `plugin:ics`,
+/// `link:ics/PLUGIN_ICS_WORK`, `delivery:fcm`, `drive`, `search`, `device:<64 hex>`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum SourceKey {
@@ -25,6 +27,8 @@ pub enum SourceKey {
         /// The credential, in the plugin's namespace.
         credential: CredentialName,
     },
+    /// The deliveries through a plugin's sink.
+    Delivery(PluginName),
     /// The Drive folders the secretary may read, listed together.
     Drive,
     /// The model's own web search.
@@ -47,6 +51,7 @@ impl SourceKey {
             Some(("device", rest)) => PublicKey::new(rest).ok().map(Self::Device),
             Some(("mail", rest)) => AccountEmail::new(rest).ok().map(Self::Mail),
             Some(("plugin", rest)) => PluginName::parse(rest).ok().map(Self::Plugin),
+            Some(("delivery", rest)) => PluginName::parse(rest).ok().map(Self::Delivery),
             Some(("link", rest)) => rest.split_once('/').and_then(|(plugin, credential)| {
                 let plugin = PluginName::parse(plugin).ok()?;
                 let credential = CredentialName::parse(&plugin, credential).ok()?;
@@ -64,6 +69,7 @@ impl fmt::Display for SourceKey {
             Self::Mail(email) => write!(f, "mail:{email}"),
             Self::Plugin(plugin) => write!(f, "plugin:{plugin}"),
             Self::Link { plugin, credential } => write!(f, "link:{plugin}/{credential}"),
+            Self::Delivery(plugin) => write!(f, "delivery:{plugin}"),
             Self::Drive => f.write_str("drive"),
             Self::Search => f.write_str("search"),
             Self::Device(key) => write!(f, "device:{}", key.as_str()),
@@ -107,7 +113,8 @@ mod tests {
         });
         prop_oneof![
             email.prop_map(SourceKey::Mail),
-            plugin.prop_map(SourceKey::Plugin),
+            plugin.clone().prop_map(SourceKey::Plugin),
+            plugin.prop_map(SourceKey::Delivery),
             link,
             Just(SourceKey::Drive),
             Just(SourceKey::Search),

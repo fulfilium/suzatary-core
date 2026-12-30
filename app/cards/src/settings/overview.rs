@@ -289,24 +289,13 @@ pub struct Observed<'a> {
 }
 
 impl Observed<'_> {
-    /// The join of `sources`' readings, unobserved until one reports.
-    fn read(&self, sources: &[SourceKey]) -> (Checked, Standing) {
-        let healths: Vec<&Health> = sources
-            .iter()
-            .filter_map(|key| self.registers.health.health(key))
-            .collect();
-        let checked = Checked::of(
-            healths
-                .iter()
-                .copied()
-                .find(|health| health.succeeded().is_some()),
-        );
-        let standing = healths
-            .iter()
-            .map(|health| Standing::of_health(Some(health.reading())))
-            .reduce(Standing::join)
-            .unwrap_or(Standing::Unobserved);
-        (checked, standing)
+    /// What the last use of `source` came to.
+    fn read(&self, source: &SourceKey) -> (Checked, Standing) {
+        let health = self.registers.health.health(source);
+        (
+            Checked::of(health),
+            Standing::of_use(source, health.map(Health::reading)),
+        )
     }
 
     fn secret(&self, name: &str, release: &Release) -> Standing {
@@ -696,7 +685,7 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                     "Read by its mail plugin, under the grants its table declares.".to_owned()
                 }
             };
-            let (checked, read) = observed.read(&[SourceKey::Mail(account.email.clone())]);
+            let (checked, read) = observed.read(&SourceKey::Mail(account.email.clone()));
             Overview::line(
                 Group::Mail,
                 Slot::Account(account.email.to_string()),
@@ -728,6 +717,10 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         .iter()
         .flat_map(|manifest| {
             let name = manifest.name();
+            let role = Role::of(manifest, declared.accounts, declared.release);
+            let standing_of = |source: Option<SourceKey>| {
+                source.map_or(Standing::Unobserved, |source| observed.read(&source).1)
+            };
             let (group, store) = match observed
                 .registers
                 .plugins
@@ -749,7 +742,7 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 .allowed()
                 .credentials()
                 .map(|credential| {
-                    let (_, read) = observed.read(&[manifest.allowed().link(credential)]);
+                    let read = standing_of(role.key_of(manifest.allowed(), credential));
                     let standing = observed
                         .secret(credential.as_str(), declared.release)
                         .join(read)
@@ -783,17 +776,19 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 })
                 .collect();
             if credentials.is_empty() {
-                // The Mail group draws a reader's account, and its health is the account's.
-                if Role::reading(name, declared.accounts).is_some() {
-                    return Vec::new();
+                match role {
+                    // The Mail group draws a reader's account, and its health is the account's.
+                    Role::Reader(_) => Vec::new(),
+                    Role::Source | Role::Sink | Role::Unread => vec![Overview::line(
+                        group,
+                        Slot::Plugin(name.clone()),
+                        line(
+                            name.as_str(),
+                            through,
+                            standing_of(role.key(name)).join(store),
+                        ),
+                    )],
                 }
-                let (_, ran) = observed.read(&[manifest.allowed().ran()]);
-                let standing = ran.join(store);
-                vec![Overview::line(
-                    group,
-                    Slot::Plugin(name.clone()),
-                    line(name.as_str(), through, standing),
-                )]
             } else {
                 credentials
             }
@@ -962,6 +957,7 @@ fn troubles(observed: &Observed<'_>) -> Overview {
                 SourceKey::Mail(_)
                 | SourceKey::Plugin(_)
                 | SourceKey::Link { .. }
+                | SourceKey::Delivery(_)
                 | SourceKey::Drive => return None,
             };
             match reading {
@@ -1129,6 +1125,10 @@ pub(crate) mod tests {
         ]
     }
 
+    fn exports() -> impl Strategy<Value = Exports> {
+        proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink])
+    }
+
     fn world() -> impl Strategy<Value = World> {
         let jobs = proptest::sample::subsequence(jobs(), 0..=2);
         let accounts =
@@ -1151,9 +1151,10 @@ pub(crate) mod tests {
             proptest::collection::vec(state(), 16),
             proptest::collection::vec(any::<(bool, bool, bool, bool)>(), 4),
             proptest::collection::vec((0u8..4, 0usize..8, 1u8..10), 0..6),
+            proptest::collection::vec(exports(), 3),
         )
             .prop_map(
-                |(jobs, accounts, plugins, coding, drive, states, flags, cards)| {
+                |(jobs, accounts, plugins, coding, drive, states, flags, cards, exports)| {
                     let manifests: Vec<Manifest> = plugins
                         .iter()
                         .map(|(name, (links, _, _))| manifest(name, links))
@@ -1163,6 +1164,9 @@ pub(crate) mod tests {
                         accounts: roster(
                             (accounts.iter().map(|(email, kind)| account(email, *kind))).collect(),
                         ),
+                        exports: (manifests.iter().map(|table| table.name().clone()))
+                            .zip(exports)
+                            .collect(),
                         plugins: manifests,
                         coding,
                         drive: if drive {
@@ -1307,12 +1311,20 @@ pub(crate) mod tests {
             .expect("an instant")
     }
 
+    /// `key`'s failure, in words that name it.
+    fn failed(key: SourceKey) -> Healths<SourceKey> {
+        let words = key.to_string();
+        Healths::one(key, noon(), Outcome::Failed(Failure::Unclassified), &words)
+    }
+
     fn standing() -> impl Strategy<Value = Standing> {
         prop_oneof![
             Just(Standing::Kept),
             "2026-10-0[1-3]".prop_map(|at| Standing::Synced { at }),
             "2026-10-0[1-3]".prop_map(|at| Standing::Answered { at }),
+            "2026-10-0[1-3]".prop_map(|at| Standing::Sent { at }),
             Just(Standing::Unobserved),
+            Just(Standing::Ready),
             Just(Standing::Locked),
             Just(Standing::StoreFailed),
             "[a-c]{1,3}".prop_map(|words| Standing::Unreadable { words }),
@@ -1418,63 +1430,42 @@ pub(crate) mod tests {
             }
         }
 
-        /// What runs a table decides its line: the timer runs exactly the sources, and a table
-        /// no account reads draws the line of its own register, never a reader's.
+        /// A table's line, whichever its role, says what the last use in that role came to: a
+        /// failure recorded under each other use of the table is not in it, and a sink nothing was
+        /// delivered through is ready.
         #[test]
-        fn a_tables_line_reads_the_register_of_what_runs_it(
-            world in world(),
-            worlds in proptest::collection::vec(
-                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink]),
-                8,
-            ),
-        ) {
-            let readers: Vec<&str> = world.accounts.plugins().collect();
-            let roles: Vec<(&Manifest, Role)> = world.plugins.iter().enumerate()
-                .map(|(i, table)| {
-                    let role = Role::reading(table.name(), &world.accounts)
-                        .unwrap_or_else(|| Role::in_world(worlds[i % worlds.len()]));
-                    (table, role)
-                })
-                .collect();
-            let timer: Vec<&str> = (roles.iter())
-                .filter(|(_, role)| *role == Role::Source)
-                .map(|(table, _)| table.name().as_str())
-                .collect();
-            let sources: Vec<&str> = (world.plugins.iter().zip(worlds.iter().cycle()))
-                .filter(|(table, world)| **world == Exports::Source && !readers.contains(&table.name().as_str()))
-                .map(|(table, _)| table.name().as_str())
-                .collect();
-            prop_assert_eq!(timer, sources);
-            // Every table has failed under its own key, as the timer used to record it, and a
-            // reader's account under its own.
-            let at = chrono::NaiveDate::from_ymd_opt(2026, 10, 5)
-                .and_then(|day| day.and_hms_opt(10, 0, 0))
-                .expect("an instant");
-            let failed = |key: SourceKey| {
-                let words = key.to_string();
-                Healths::one(key, at, suzatary_health::health::Outcome::Failed(suzatary_health::health::Failure::Unclassified), &words)
-            };
+        fn a_tables_line_reads_the_register_of_its_present_use(world in world(), used in any::<bool>()) {
             let mut world = world.clone();
-            for (table, role) in &roles {
-                world.links = world.links
-                    .join(&failed(SourceKey::Plugin(table.name().clone())))
-                    .join(&failed(role.key(table.name())));
-            }
+            let release = world.release();
+            let roles: Vec<(Manifest, Role)> = world.plugins.iter()
+                .map(|table| (table.clone(), Role::of(table, &world.accounts, &release)))
+                .collect();
+            world.links = roles.iter()
+                .flat_map(|(table, role)| {
+                    let own = role.key(table.name());
+                    [SourceKey::Plugin(table.name().clone()), SourceKey::Delivery(table.name().clone())]
+                        .into_iter()
+                        .filter(move |key| used || Some(key) != own.as_ref())
+                })
+                .map(failed)
+                .fold(Healths::default(), |sum, one| sum.join(&one));
             let (overview, _) = world.read();
             for (table, role) in roles.iter().filter(|(table, _)| table.allowed().credentials().next().is_none()) {
-                let own = overview.0.iter().find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()));
-                let unreadable = matches!(world.seen.get(table.name()), Some(Store::Unreadable(_)));
-                match (role, own) {
-                    (Role::Reader(_), line) => prop_assert!(line.is_none(), "{} draws a reader's line", table.name()),
-                    (_, Some((_, line))) if !unreadable => {
-                        let key = SourceKey::Plugin(table.name().clone()).to_string();
-                        prop_assert!(
-                            matches!(&line.standing, Standing::Failing { words, .. } if *words == key),
-                            "{} reads {:?}", table.name(), line.standing
-                        );
-                    }
-                    (_, line) => prop_assert!(line.is_some(), "{} draws no line", table.name()),
+                let line = overview.0.iter()
+                    .find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()))
+                    .map(|(_, line)| &line.standing);
+                if matches!(world.seen.get(table.name()), Some(Store::Unreadable(_))) {
+                    continue;
                 }
+                let says = match (role, used) {
+                    (Role::Reader(_), _) => None,
+                    (Role::Unread, _) | (Role::Source, false) => Some(Standing::Unobserved),
+                    (Role::Sink, false) => Some(Standing::Ready),
+                    (Role::Source | Role::Sink, true) => role.key(table.name())
+                        .and_then(|key| failed(key.clone()).reading(&key))
+                        .map(|reading| Standing::of_health(Some(reading))),
+                };
+                prop_assert_eq!(line, says.as_ref(), "{}, {:?}", table.name(), role);
             }
         }
 
@@ -1492,6 +1483,23 @@ pub(crate) mod tests {
                 let line = &overview.0[&(Group::Mail, Slot::Account(account.email.to_string()))];
                 prop_assert_ne!(&line.standing, &Standing::Unobserved, "{}", account.email);
             }
+        }
+
+        /// Settings is a function of the entries the tables declare: every other entry of the
+        /// register, of a table's other use or of a table that is gone, changes nothing.
+        #[test]
+        fn an_entry_of_another_use_changes_nothing(world in world(), names in proptest::collection::vec("(ics|due|rota|gone)", 0..4)) {
+            let entries = names.iter()
+                .map(|name| PluginName::parse(name).expect("a name"))
+                .flat_map(|name| [SourceKey::Plugin(name.clone()), SourceKey::Delivery(name)])
+                .map(failed)
+                .fold(world.links.clone(), |sum, one| sum.join(&one));
+            let mut all = world.clone();
+            all.links = entries.clone();
+            let declared = world.connections().sources();
+            let mut kept = world.clone();
+            kept.links = entries.only(|key| declared.contains(key));
+            prop_assert_eq!(all.read().0, kept.read().0);
         }
 
         /// Each need some line has is drawn once, by its earliest card, on the first line that

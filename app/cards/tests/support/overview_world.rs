@@ -12,7 +12,7 @@ use suzatary_connect::secrets::{MailGrants, SecretState};
 use suzatary_connect::settings::remote::Pushed;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Healths, SourceKey};
-use suzatary_services::plugin::Manifest;
+use suzatary_services::plugin::{Manifest, Release};
 
 use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Roster, Sync};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
@@ -24,6 +24,8 @@ pub struct World {
     pub jobs: Vec<ModelJob>,
     pub accounts: Roster,
     pub plugins: Vec<Manifest>,
+    /// The world of each bundle the release ships beside the calendar's.
+    pub exports: BTreeMap<PluginName, suzatary_services::plugin::World>,
     pub coding: bool,
     pub drive: Vec<suzatary_base::drive_path::DrivePath>,
     pub secrets: BTreeMap<String, SecretState>,
@@ -47,6 +49,7 @@ impl World {
             jobs: Vec::new(),
             accounts: Roster::default(),
             plugins: Vec::new(),
+            exports: BTreeMap::new(),
             coding: false,
             drive: Vec::new(),
             secrets: BTreeMap::new(),
@@ -138,7 +141,7 @@ impl World {
             revision: "dev".to_owned(),
             completed: Vec::new(),
         };
-        let release = release();
+        let release = self.release();
         let declared = Declared {
             deployment: &deployment,
             settables: &settables,
@@ -172,6 +175,26 @@ impl World {
         (overview(&declared, &observed), names)
     }
 
+    /// The release the deployment runs: the calendar's bundle, as the box ships it, and the
+    /// bundles of [`World::exports`].
+    #[must_use]
+    pub fn release(&self) -> Release {
+        Release::of_nothing(self.exports.clone())
+            .or_shipping(Release::default().shipping(suzatary_services::plugin::ICS_BUNDLE))
+    }
+
+    /// The tables, as connections and the register's readers read them.
+    #[must_use]
+    pub fn connections(&self) -> suzatary_connect::connect::Declared {
+        suzatary_connect::connect::Declared {
+            accounts: self.accounts.clone(),
+            plugins: self.plugins.clone(),
+            drive: self.drive.clone(),
+            sender: self.sender.clone(),
+            release: self.release(),
+        }
+    }
+
     #[must_use]
     pub fn wire(&self) -> (wire::Overview, Vec<String>) {
         let (overview, names) = self.read();
@@ -179,7 +202,7 @@ impl World {
         (
             overview.wire(
                 &borrowed,
-                &release(),
+                &self.release(),
                 &self.asking,
                 "setup".to_owned(),
                 Vec::new(),
@@ -218,9 +241,4 @@ pub fn account(email: &str, kind: u8) -> MailAccount {
             .expect("a lower-case address"),
         sync,
     }
-}
-
-/// The release the deployment runs: the calendar's bundle, as the box ships it.
-fn release() -> suzatary_services::plugin::Release {
-    suzatary_services::plugin::Release::default().shipping(suzatary_services::plugin::ICS_BUNDLE)
 }

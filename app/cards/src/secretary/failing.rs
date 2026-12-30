@@ -232,6 +232,7 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
             SourceKey::Mail(_) => true,
             SourceKey::Plugin(_)
             | SourceKey::Link { .. }
+            | SourceKey::Delivery(_)
             | SourceKey::Drive
             | SourceKey::Search
             | SourceKey::Device(_) => false,
