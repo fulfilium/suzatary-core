@@ -608,7 +608,7 @@ pub struct DeviceReport {
     /// The device's clock, as every `at` is: UTC.
     pub at: String,
     pub holding: Holding,
-    /// Oldest first, at most [`DeviceReport::MOST_UNMADE`].
+    /// Oldest first, at most eight.
     pub unmade: Vec<UnmadeEntry>,
     pub app: PhoneApp,
 }
@@ -663,7 +663,7 @@ pub struct UnmadeEntry {
     /// When the first try failed, in the device's clock.
     pub since: String,
     pub tries: u32,
-    /// The core's error text, cut to [`DeviceReport::MOST_ERROR`] characters.
+    /// The core's error text, cut to 300 characters.
     pub error: String,
 }
 
