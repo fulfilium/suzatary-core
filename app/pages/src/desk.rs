@@ -232,6 +232,8 @@ pub struct Shown {
     pub(crate) beside: Vec<Beside>,
     pub(crate) secretary: Secretary,
     pub here: Face,
+    /// The address of the tile in focus: its page's, without what the address adds to it.
+    pub(crate) focused: String,
     /// The page the secretary beside a page is about.
     pub about: Face,
     /// What the device keeps, for the next `Opening`.
@@ -404,6 +406,7 @@ impl Model {
                 .collect(),
             secretary: own.first().map_or(Secretary::Here, |a| self.secretary(a)),
             here: Face::of(self.tiles.focused().page()),
+            focused: self.tiles.focused().page().leaf().href,
             about: Face::of(self.about()),
             kept: self.kept(),
             drawing,

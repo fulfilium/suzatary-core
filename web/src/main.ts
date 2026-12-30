@@ -93,11 +93,7 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), (
     about();
     arrive(d.shown().here);
   },
-  // The link pressed goes with its pane, so the keyboard goes to the first page that stays.
-  close: (to) => {
-    host.request(to);
-    void host.idle().then(() => (document.activeElement === document.body ? focus.heading(byId("view")) : undefined));
-  },
+  close: (to) => host.request(to),
 }));
 
 const sheets = sheet.sheets(host.request);
@@ -166,10 +162,13 @@ let latest = 0;
 async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean, turn: number): Promise<void> {
   const view = byId("view");
   const made = await host.go(app.address(a), fresh, again);
-  // No page drawn anew: the pages on screen took the move on themselves.
-  if (turn !== latest || made.length === 0) return;
-  // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it.
-  if (heard) setTimeout(() => (view.contains(document.activeElement) ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
+  if (turn !== latest || !heard) return;
+  // The keyboard goes to a page drawn anew, and where the press took its own control away (a pane closed) to the page
+  // in focus. In its own task, since focusing the heading lays the page out; a page that took the focus keeps it.
+  setTimeout(() => {
+    const held = document.activeElement !== document.body && (made.length === 0 || view.contains(document.activeElement));
+    if (!held) focus.heading(view.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(current?.shown().focused ?? "")}"]`) ?? view);
+  }, 0);
 }
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser

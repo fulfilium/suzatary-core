@@ -57,6 +57,7 @@ export namespace spec {
       load: async (leaf, mount) => {
         const draw = await pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer })
         return root => {
+          root.dataset["leaf"] = leaf.href
           const page = draw(root)
           const unhear = closing(root, mount.place, around.close)
           return { destroy: () => (unhear(), page.destroy()) }
