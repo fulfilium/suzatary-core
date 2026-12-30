@@ -174,7 +174,7 @@ fn spells(s: &str) -> bool {
 
 /// A hash with a `~` before `|`, `-` or `>` is read as an address with a tree, damaged or not, and
 /// stands for its head when the tree does not read; one that ends with `~*` is a tree of one page.
-/// Of these a route prints only the `~-` of a message id, as it percent-encodes the other marks.
+/// A route prints none of these: it spells such a `~` as `%7E`.
 fn bare(h: &str) -> bool {
     !(["~|", "~-", "~>"].iter().any(|tree| h.contains(tree)) || h.ends_with("~*"))
 }
@@ -193,12 +193,17 @@ proptest! {
 
 proptest! {
     /// `print` is a section of `parse`: a route parsed from any hash prints as a hash that parses
-    /// back to it, so every link the app writes reads as the page it names.
+    /// back to it, so every link the app writes reads as the page it names, to the desk also, whatever
+    /// `~` stands in the words of the page.
     #[test]
     fn a_printed_route_parses_back(h in hash()) {
         let r = Route::parse(&h);
         prop_assert_eq!(Route::parse(&r.href()), r.clone());
-        prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r));
+        prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r.clone()));
+        if !matches!(r, Route::Unknown { .. }) {
+            let desk = tiles::parse(&r.print(), &tiles::Desk::new(&Route::Todos, Policy::default()));
+            prop_assert_eq!(desk.focused().page(), &r);
+        }
     }
 
     /// A bare hash focuses its route, and the desk prints as the same bare hash.

@@ -18,9 +18,9 @@ export namespace address {
     return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
   }
 
-  // The address in the bar, spelled as the desk prints it. The browser writes `%3E` for the `>` that opens a path; a page's
-  // own `>` reads the same either way, and the desk's print spells one inside the tree `%253E`.
-  const shown = (): string => window.location.hash.replaceAll("%3E", ">")
+  // The address in the bar, spelled as the desk prints it. The browser writes `%3E` for the `>(` that opens a path of the
+  // tree, which stands after the last `~`; a page inside the tree spells its own `>` as `%253E`.
+  const shown = (): string => window.location.hash.replace(/~[^~]*$/, tree => tree.replaceAll("%3E(", ">("))
 
   const mark = (push: boolean): void => {
     const l = app.now().log

@@ -10,7 +10,21 @@ use crate::destination;
 use crate::measure;
 use crate::places::page_of;
 use crate::settings::Section;
-use prosopon::{component, search};
+
+/// `spelled` with a page's own `~` as `%7E` where it would start the desk's tree (`tiles::parse`).
+fn untreed(spelled: String) -> String {
+    ["-", "*", "%3E"].iter().fold(spelled, |s, mark| {
+        s.replace(&format!("~{mark}"), &format!("%7E{mark}"))
+    })
+}
+
+fn component(s: &str) -> String {
+    untreed(prosopon::component(s))
+}
+
+fn search(fields: &[(&str, &str)]) -> String {
+    untreed(prosopon::search(fields))
+}
 
 /// Every string reads as one; `print` gives the hash back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
