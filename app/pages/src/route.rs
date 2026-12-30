@@ -401,12 +401,15 @@ impl Page for Route {
         Shape::Flows { least: Px(least) }
     }
 
-    /// A page read as a column takes two shares; a list and the secretary beside a page, one.
+    /// A list takes a third of the room beside a page read as a column. The secretary takes three tenths beside one,
+    /// so the list beside that page keeps its place from the least room that holds all three.
     fn share(&self) -> Share {
-        match self.shape() {
-            Shape::Flows { least } if least == Px(measure::COLUMN) => Share::TWO,
-            Shape::Flows { .. } | Shape::Paged { .. } => Share::ONE,
-        }
+        let weight = match self.shape() {
+            Shape::Flows { least } if least == Px(measure::COLUMN) => 14,
+            Shape::Flows { least } if least == Px(measure::BESIDE) => 6,
+            Shape::Flows { .. } | Shape::Paged { .. } => 7,
+        };
+        Share::of(weight).unwrap_or(Share::ONE)
     }
 
     fn opens(&self) -> Shape {
