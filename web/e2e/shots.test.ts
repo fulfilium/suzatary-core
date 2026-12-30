@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, openPanel, panelRow, rowAct, shutPanel } from "./harness";
+import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, openPanel, panelRow, rowAct, shutPanel } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1064,7 +1064,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("#view > .prosopon-tile .hidesecretary");
+      await page.click(CLOSE);
     },
   },
   {

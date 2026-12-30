@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BACK, DOOR, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
+import { BACK, CLOSE, DOOR, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -686,14 +686,13 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   await sendsFrom(at, "said beside the list by Send", "button");
   await sendsFrom(at, "said beside the list by Enter", "Enter");
 
-  // Under a phone's chrome the bar's Secretary is the door, so a page of many things has no secretary beside it.
+  // A phone's width holds one pane, the one last pressed.
   await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelector("${DOOR}") === null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#view .panelbody #compose") !== null && document.querySelector("#view ${ROWS}") === null`, { timeout: 8000 });
   await app.resize(DESKTOP);
   await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`, { timeout: 8000 });
-  // Hidden again by its own control, for the scenes after this one.
-  await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .hidesecretary") !== null`);
-  await app.page.click("#view > .prosopon-tile .hidesecretary");
+  // Closed again by its own control, for the scenes after this one.
+  await app.page.click(CLOSE);
   await app.page.waitFor(`document.querySelector("${DOOR}") !== null && document.querySelector("#view .panelbody") === null`);
 });
 

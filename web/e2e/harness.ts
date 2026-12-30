@@ -120,8 +120,8 @@ export function shuffled<T>(items: readonly T[], seed: string): T[] {
   return out;
 }
 
-/** The tab's session storage emptied, so no press or draft of an earlier document is read; a blank page has none to empty. */
-export const NO_PRESSES = `try { sessionStorage.clear() } catch {}`;
+/** The tab's session storage emptied and the desk the device keeps forgotten, so no draft and no open page of an earlier document is read; a blank page has none. */
+export const NO_PRESSES = `try { sessionStorage.clear(); localStorage.removeItem("suzatary.ui.desk/") } catch {}`;
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -688,8 +688,12 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
 /** The strip over every page: its middle, its two ends, and the rows of the panel its middle opens. */
 export const STRIP = "#strip .prosopon-topline-line";
 export const NEWS = "#strip .prosopon-news";
-export const BACK = "#strip .prosopon-topline-way :is(a, button)";
-export const DOOR = "#strip .prosopon-topline-act button";
+/** The page before the one on the screen, in the row of the way above its pane. */
+export const BACK = "#view .prosopon-crumbs a:nth-last-of-type(2)";
+/** The strip's way to the secretary. */
+export const DOOR = "#strip .prosopon-topline-act a";
+/** What closes the secretary's pane, where it stands beside another. */
+export const CLOSE = "#view > .prosopon-tile:has(.panelbody) .tilehead a";
 /** What the strip says in full of the newest failure nobody has read. */
 export const SENTENCE = "#strip .prosopon-topline-says";
 export const ELSEWHERE = "#strip .elsewhere:not(.settled)";
