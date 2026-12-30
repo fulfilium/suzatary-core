@@ -67,6 +67,17 @@ impl Declared {
             .collect()
     }
 
+    /// Every register a clean-up keeps: those of [`Self::sources`], and each register of a table
+    /// whose bundle is not in hand, since what cannot be read now may be a sink whose deliveries
+    /// are the only record of it.
+    #[must_use]
+    pub fn held(&self) -> BTreeSet<SourceKey> {
+        let unread = (self.plugins.iter())
+            .filter(|table| self.release.world(table.pin()).is_none())
+            .flat_map(|table| Role::any_key(table.allowed()));
+        self.sources().into_iter().chain(unread).collect()
+    }
+
     /// Every connection these tables hold, plus the data repository, which every deployment has.
     #[must_use]
     pub fn connections(&self) -> BTreeMap<Key, Connection> {

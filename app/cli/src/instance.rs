@@ -663,13 +663,17 @@ pub(crate) fn adoption_lock(events: &Path) -> anyhow::Result<suzatary_os::durabl
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use prodrome_data::event::Actor;
     use suzatary_base::capability::Login;
     use suzatary_connect::settings::Edits as _;
 
-    const GOOD: &str = r#"
+    /// The root key [`GOOD`] declares.
+    pub(crate) const GOOD_ROOT: &str =
+        "836884e1723c7b17f8b87e76a0272f012de6cff08f134eb9dcdb2670695b1818";
+
+    pub(crate) const GOOD: &str = r#"
 repo = "/tmp/suzatary-test"
 data = "/tmp/suzatary-test"
 [signatures]

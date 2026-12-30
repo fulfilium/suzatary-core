@@ -119,6 +119,22 @@ fn inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// Test support: the bytes of a component that exports the contract's `interface`, as an empty
+/// instance.
+#[cfg(test)]
+pub(crate) fn a_component(interface: &str) -> Vec<u8> {
+    let name = format!("suzatary:plugin/{interface}@{}", suzatary_plugin::CONTRACT);
+    let length = u8::try_from(name.len()).expect("a short name");
+    [
+        b"\0asm\x0d\0\x01\0".as_slice(),
+        &[5, 3, 1, 1, 0],
+        &[11, length + 6, 1, 0, length],
+        name.as_bytes(),
+        &[5, 0, 0],
+    ]
+    .concat()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
