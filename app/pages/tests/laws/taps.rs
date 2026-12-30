@@ -43,6 +43,8 @@ enum Step {
     Reads { on: usize },
     /// The page is closed, and opened again.
     Reloads { on: usize },
+    /// The host gives the page what it opened with once more: it does so each time that the box moves.
+    Reopens { on: usize },
     /// The box makes a copy of what it has.
     Saves,
     /// The box lost what it has, and begins again with the last copy.
@@ -62,7 +64,8 @@ fn step() -> impl Strategy<Value = Step> {
         1 => card.prop_map(|card| Step::Acts { card }),
         3 => on.clone().prop_map(|on| Step::Hears { on }),
         3 => on.clone().prop_map(|on| Step::Reads { on }),
-        1 => on.prop_map(|on| Step::Reloads { on }),
+        1 => on.clone().prop_map(|on| Step::Reloads { on }),
+        1 => on.prop_map(|on| Step::Reopens { on }),
         1 => Just(Step::Saves),
         1 => Just(Step::Restores),
     ]
@@ -136,6 +139,8 @@ enum Last {
 
 struct Place {
     page: Runtime<Sharing<inbox::Inbox>>,
+    /// What the page opened with.
+    opening: Value,
     /// What the device keeps.
     kept: BTreeMap<Name, Root>,
     /// What the box told last.
@@ -174,8 +179,10 @@ fn page(opening: &Value) -> Runtime<Sharing<inbox::Inbox>> {
 
 impl Place {
     fn new(heard: &Known) -> Self {
+        let opening = drawn::opened(&heard.inbox.told(), Vec::new());
         let mut place = Self {
-            page: page(&drawn::opened(&heard.inbox.told(), Vec::new())),
+            page: page(&opening),
+            opening,
             kept: BTreeMap::new(),
             heard: heard.clone(),
             last: [Last::None; 2],
@@ -297,7 +304,14 @@ impl Place {
                 *last = Last::None;
             }
         }
-        self.page = page(&drawn::opened(&self.heard.inbox.told(), things));
+        self.opening = drawn::opened(&self.heard.inbox.told(), things);
+        self.page = page(&self.opening);
+    }
+
+    fn reopens(&mut self) {
+        let opening = inbox::Hold::Card(card::Held::Opening);
+        self.page.step(Msg::Page(answered(opening, &self.opening)));
+        self.makes();
     }
 }
 
@@ -364,6 +378,7 @@ impl World {
             }
             Step::Reads { on } => self.places[on].reads(&self.host),
             Step::Reloads { on } => self.places[on].reloads(),
+            Step::Reopens { on } => self.places[on].reopens(),
             Step::Saves => self.saved = self.host.clone(),
             Step::Restores => self.host = self.saved.clone(),
         }
