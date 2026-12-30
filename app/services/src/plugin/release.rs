@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Pin, Setup};
+use super::{Pin, Setup, World};
 use suzatary_health::health::plugin::PluginName;
 
 /// Every bundle of the release's `.#suzatary-plugins`, by its directory's name, and every bundle
@@ -16,6 +16,8 @@ pub struct Release(BTreeMap<PluginName, Shipped>);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shipped {
     pub pin: Pin,
+    /// The world its component exports.
+    pub world: World,
     /// `None` for a bundle Settings does not offer.
     pub setup: Option<Setup>,
 }
@@ -53,6 +55,13 @@ impl Release {
         self.0.get(bundle).map(|shipped| &shipped.pin)
     }
 
+    /// The world of the bundle `pin` names, or `None` when this release holds none of those bytes.
+    #[must_use]
+    pub fn world(&self, pin: &Pin) -> Option<World> {
+        let held = self.0.get(pin.from.bundle())?;
+        (held.pin == *pin).then_some(held.world)
+    }
+
     /// Each bundle that declares a setup, with it, in the bundles' order.
     pub fn setups(&self) -> impl Iterator<Item = (&PluginName, &Setup)> {
         self.0
@@ -71,14 +80,20 @@ pub const ICS_BUNDLE: &str = include_str!("../../../plugin-ics/plugin.toml");
 #[cfg(any(test, feature = "nothing"))]
 impl Release {
     #[must_use]
-    pub fn of_nothing(bundles: &[&'static str]) -> Self {
+    pub fn of_nothing(bundles: impl IntoIterator<Item = (PluginName, World)>) -> Self {
         Self(
             bundles
-                .iter()
-                .map(|bundle| {
-                    let name = PluginName::known(bundle);
+                .into_iter()
+                .map(|(name, world)| {
                     let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
-                    (name, Shipped { pin, setup: None })
+                    (
+                        name,
+                        Shipped {
+                            pin,
+                            world,
+                            setup: None,
+                        },
+                    )
                 })
                 .collect(),
         )
@@ -93,7 +108,7 @@ impl Release {
         self
     }
 
-    /// This release, with `bundle` shipped as `plugin.toml`'s `text` declares it.
+    /// This release, with the source `plugin.toml`'s `text` declares.
     ///
     /// # Panics
     /// When `text` is no bundle manifest.
@@ -103,7 +118,8 @@ impl Release {
         let name = bundle.name().clone();
         let pin = Pin::of_nothing(super::Whence::Release(name.clone()));
         let setup = bundle.setup().cloned();
-        self.0.insert(name, Shipped { pin, setup });
+        let world = World::Source;
+        self.0.insert(name, Shipped { pin, world, setup });
         self
     }
 }

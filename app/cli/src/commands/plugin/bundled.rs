@@ -52,6 +52,18 @@ impl Files {
         }
     }
 
+    /// What a release holds of these files, declared by `pin`. `None` when the component is of no
+    /// world this host runs, so that no template offers it and its table is a source's, whose load
+    /// says why.
+    #[must_use]
+    pub(crate) fn shipped(&self, pin: Pin) -> Option<Shipped> {
+        Some(Shipped {
+            pin,
+            world: suzatary_plugin::world_of(&self.component)?,
+            setup: self.bundle.setup().cloned(),
+        })
+    }
+
     /// `manifest`'s bundle under `roots`, refused when a file is not the one it pins.
     ///
     /// # Errors
@@ -86,9 +98,8 @@ pub fn release(root: &Path) -> Release {
         .filter_map(|entry| {
             let name = PluginName::parse(entry.file_name().to_str()?).ok()?;
             let files = Files::read(&entry.path()).ok()?;
-            let pin = files.pin(Whence::Release(name.clone()));
-            let setup = files.bundle.setup().cloned();
-            Some((name, Shipped { pin, setup }))
+            let shipped = files.shipped(files.pin(Whence::Release(name.clone())))?;
+            Some((name, shipped))
         })
         .collect();
     Release::new(bundles)
