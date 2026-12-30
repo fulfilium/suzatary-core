@@ -550,7 +550,7 @@ pub(crate) struct LocalAnswers {
     scroll: Scrolled,
     inset: f64,
     chrome: Chrome,
-    subject: String,
+    subject: Option<String>,
     rested: crate::restore::Resting,
     route: crate::strip::Route,
     shell: Option<crate::facts::Facts>,
