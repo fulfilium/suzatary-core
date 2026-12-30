@@ -498,7 +498,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const read = await app.page.evaluate<number>(top);
   const tab = `document.querySelector(".tabbar [aria-current='page']")?.textContent ?? ""`;
   const asked = (words: string): string =>
-    `[...document.querySelectorAll(".panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
+    `[...document.querySelectorAll(".panelbody .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
   const ask = async (words: string): Promise<void> => {
     await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
     await app.page.type("#compose", words);
@@ -525,12 +525,12 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await ask("why these two together");
   await statePicture(app.page, "cardtalk", "sent");
   await release();
-  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turn-model")].length > 1`, { timeout: 20000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turnheld[data-who=model]")].length > 1`, { timeout: 20000 });
   await statePicture(app.page, "cardtalk", "answered");
 
   await app.page.failRequests(["/api/", "/events"]);
   await ask("and the second one");
-  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turnwaits")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .reached")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
   await statePicture(app.page, "cardtalk", "offline");
   // The notice stands above the page and takes room there, so the page goes back to its place under it.
   await app.page.network({ offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
@@ -546,7 +546,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
   const wide = await app.page.evaluate<number>(top);
   await tapped(app.page, reply);
-  await app.page.waitFor(`document.querySelectorAll(".panelbody .turn-model").length > 2`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelectorAll(".panelbody .turnheld[data-who=model]").length > 2`, { timeout: 30000 });
   const beside = await app.page.evaluate<number>(top);
   assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
@@ -555,7 +555,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.refuseObjects(["/objects"], "this device may not ask here");
   await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
   await app.page.type("#compose", "and a third");
-  await app.page.evaluate(`[...document.querySelectorAll(".panelbody .turn-person")].at(-1).scrollIntoView({ block: "center" })`);
+  await app.page.evaluate(`[...document.querySelectorAll(".panelbody .turnheld[data-who=person]")].at(-1).scrollIntoView({ block: "center" })`);
   await tapped(app.page, ".composesend");
   await app.page.waitFor(`document.querySelector("#toast")?.textContent.includes("this device may not ask here")`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector("#compose")?.value === "and a third"`, { timeout: 4000 });

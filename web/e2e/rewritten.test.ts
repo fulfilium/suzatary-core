@@ -33,7 +33,7 @@ const DISMISSED = `(${OPEN_PILE}, [...document.querySelectorAll("[data-pile]")].
 
 /** The questions the person asked in the conversation on the page. */
 const asked = (): Promise<string[]> =>
-  app.page.evaluate<string[]>(`[...document.querySelectorAll(".turn-person")].map((t) => t.textContent)`);
+  app.page.evaluate<string[]>(`[...document.querySelectorAll(".turnheld[data-who=person]")].map((t) => t.textContent)`);
 
 const picture = (state: string): Promise<void> => app.page.screenshot(join(PICTURES, `phone-light-rewritten-${state}.png`));
 
@@ -42,7 +42,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.open(WRITE_BASE);
   // World one: a question in the lease card's conversation, so a line rests on the line that names the card.
   await ask("lease", "what did the lease letter say");
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length >= 1`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length >= 1`, { timeout: 20000 });
   const standing = await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
   const card = `.proposal[data-proposal="0"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
@@ -66,7 +66,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   // where it was asked, and nothing new is said.
   atTheTerminal(["fixture-rewrite"]);
   await app.page.reload();
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length === 2`, { timeout: 20000 });
   assert.match((await asked()).join(" | "), /and when is it due/);
   await picture("2b-reloaded");
   await app.page.resumeRequests();
@@ -74,9 +74,9 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   // The question is written again over the new lines and performed: both questions stand in the conversation, and the
   // box answered the second.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/lease`);
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2`, { timeout: 60000 });
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length === 2`, { timeout: 60000 });
   assert.match((await asked()).join(" | "), /and when is it due/);
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2 && !document.body.innerText.includes("Sending…") && !document.body.innerText.includes("Thinking") && document.body.innerText.split("Nothing has changed").length > 2`, { timeout: 90000 });
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length === 2 && !document.body.innerText.includes("Sending…") && !document.body.innerText.includes("Thinking") && document.body.innerText.split("Nothing has changed").length > 2`, { timeout: 90000 });
   // The first post after the reconnect is answered "not taken yet" and says so for a moment; it goes again once sealed again.
   await app.page.waitFor(`!document.body.innerText.includes("The box has not taken")`, { timeout: 30000 });
   assert.ok(!(await app.page.evaluate<string>("document.body.innerText")).includes("The box refused a line"), "a question written again does not say it was refused");
@@ -96,7 +96,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
 
   // A new question and a new tap are performed, as they were before the rewrite.
   await ask("lease", "a new question after the rewrite");
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 3`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length === 3`, { timeout: 30000 });
   await app.page.waitFor(NEWS_QUIET, { timeout: 15000 });
   await converse(app.page, WRITE_BASE, "propose an inbox tap test changeset");
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });

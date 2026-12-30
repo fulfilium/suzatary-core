@@ -118,7 +118,7 @@ const visit = async (load: string): Promise<{ readonly boot: Phase; readonly str
   const boot = await phase(() => app.page.navigate(`${LINES_BASE}/?${load}#/`), `document.querySelector("${ROWS}") !== null`, "document")
   const stream = await phase(() => app.page.evaluate(`void (location.hash = "#/secretary")`), BULK, "now")
   const was = await app.page.evaluate<number>(placed)
-  const opened = await phase(() => app.page.evaluate(`void (location.hash = "#/secretary/bulk-0")`), `document.querySelectorAll(".turns .turn").length > 0 && ${placed} > ${was}`, "now")
+  const opened = await phase(() => app.page.evaluate(`void (location.hash = "#/secretary/bulk-0")`), `document.querySelectorAll(".talk .turnheld").length > 0 && ${placed} > ${was}`, "now")
   return { boot, stream, opened }
 }
 
@@ -128,10 +128,10 @@ app.scene("a store of many lines is listed, opened and grown a slice to a step, 
   await app.page.throttle(RATE)
   try {
     const cold = await visit("cold")
-    const before = await app.page.evaluate<number>(`document.querySelectorAll(".turns .turn-model").length`)
+    const before = await app.page.evaluate<number>(`document.querySelectorAll(".talk .turnheld[data-who=model]").length`)
     const was = await app.page.evaluate<number>(placed)
     let asked: Promise<unknown> = Promise.resolve()
-    const line = await phase(() => void (asked = askAtTheTerminal("bulk-0", "one more question", LINES_INSTANCE)), `document.querySelectorAll(".turns .turn-model").length > ${before} && ${placed} > ${was}`, "now")
+    const line = await phase(() => void (asked = askAtTheTerminal("bulk-0", "one more question", LINES_INSTANCE)), `document.querySelectorAll(".talk .turnheld[data-who=model]").length > ${before} && ${placed} > ${was}`, "now")
     await asked
     const warm = await visit("warm")
     const measured = {
@@ -234,7 +234,7 @@ app.scene("a conversation's closed folds hold no layout box once it is opened", 
   await app.page.waitFor(BULK, { timeout: STEP_MS })
   const was = await app.page.evaluate<number>(placed)
   await app.page.evaluate(`void (location.hash = "#/secretary/bulk-0")`)
-  await app.page.waitFor(`document.querySelectorAll(".turns .turn").length > 0 && ${placed} > ${was}`, { timeout: STEP_MS })
+  await app.page.waitFor(`document.querySelectorAll(".talk .turnheld").length > 0 && ${placed} > ${was}`, { timeout: STEP_MS })
   const folds = await app.page.evaluate<{ readonly closed: number; readonly boxed: readonly string[] }>(FOLDS)
   assert.equal(folds.boxed.length, 0, `elements under ${folds.closed} closed folds have a layout box: ${folds.boxed.slice(0, 8).join(", ")}`)
 })

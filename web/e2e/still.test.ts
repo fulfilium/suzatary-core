@@ -330,7 +330,7 @@ const READINGS: readonly Reading[] = [
     name: "a conversation",
     open: async () => {
       const id = await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
-      await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
+      await app.page.waitFor(`document.querySelectorAll(".talk .turnheld[data-who=model]").length > 0`, { timeout: 20000 });
       seeing = id;
       // A reader at the end follows the newest turn by the page's own design; the place worth keeping is the reader who scrolled up.
       await app.resize([PHONE[0], 300]);
@@ -339,7 +339,7 @@ const READINGS: readonly Reading[] = [
       await app.page.wheel(-120);
       await app.page.scrollSettled();
       await new Promise((later) => setTimeout(later, 600));
-      return { row: ".turns .turn", words: ".turns" };
+      return { row: ".talk .turnheld", words: ".talk" };
     },
     outside: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
     arrives: "garden gate",
@@ -514,15 +514,15 @@ app.scene("the updates control: the person's own Inbox answer is drawn at once, 
 app.scene("the updates control: the person's own line to the Secretary is drawn at once, and no line follows it", async () => {
   await app.resize(PHONE);
   const id = await converse(app.page, WRITE_BASE, "remember that I water the plants on Fridays");
-  await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelectorAll(".talk .turnheld[data-who=model]").length > 0`, { timeout: 20000 });
   await app.resize([PHONE[0], 300]);
   await touched();
   await app.page.evaluate(WATCH_THE_LINE);
-  const answers = await app.page.evaluate<number>(`document.querySelectorAll(".turns .turn-model").length`);
+  const answers = await app.page.evaluate<number>(`document.querySelectorAll(".talk .turnheld[data-who=model]").length`);
   await app.page.type("#compose", "remember the side door");
   await tapped(app.page, ".composesend");
-  await app.page.waitFor(`document.querySelector(".turns").textContent.includes("remember the side door")`, { timeout: 4000 });
-  await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > ${answers}`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".talk").textContent.includes("remember the side door")`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelectorAll(".talk .turnheld[data-who=model]").length > ${answers}`, { timeout: 20000 });
   await updatesPicture(app.page, "own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
   assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");

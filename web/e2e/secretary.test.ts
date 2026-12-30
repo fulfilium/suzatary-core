@@ -176,25 +176,25 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
   );
 
   // The outcome rides the inbox's store and the turn the conversations', synced apart, so the card may read Done first.
-  await app.page.waitFor(`document.querySelectorAll(".turn-box").length >= 2`, { timeout: 15000 });
-  const actTurns = await app.page.evaluate<number>(`document.querySelectorAll(".turn-box").length`);
+  await app.page.waitFor(`document.querySelectorAll(".turnheld[data-who=box]").length >= 2`, { timeout: 15000 });
+  const actTurns = await app.page.evaluate<number>(`document.querySelectorAll(".turnheld[data-who=box]").length`);
   assert.equal(actTurns, 2, "the announced turn and the completion turn");
   assert.equal(
     await app.page.evaluate<string>(
-      `document.querySelectorAll(".turn-box")[0].querySelector(".turntext a.actlink")?.getAttribute("href") ?? ""`,
+      `document.querySelectorAll(".turnheld[data-who=box]")[0].querySelector(".turntext a.actlink")?.getAttribute("href") ?? ""`,
     ),
     "https://microsoft.com/devicelogin",
     "the sign-in URL is linked because it is the box's line",
   );
   assert.match(
     await app.page.evaluate<string>(
-      `document.querySelectorAll(".turn-box")[0].querySelector(".turntext").textContent`,
+      `document.querySelectorAll(".turnheld[data-who=box]")[0].querySelector(".turntext").textContent`,
     ),
     /ABCD-EFGH/,
   );
   assert.equal(
     await app.page.evaluate<string>(
-      `document.querySelectorAll(".turn-box")[1].querySelector(".turntext").textContent`,
+      `document.querySelectorAll(".turnheld[data-who=box]")[1].querySelector(".turntext").textContent`,
     ),
     `imap grant stored for ${owner.email}`,
   );
@@ -204,18 +204,18 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
 app.scene("a model turn's URL stays plain text, never a link", async () => {
   await converse(app.page, WRITE_BASE, "give me a link");
   // The URL is in the source, which stands behind the answer's "…" menu.
-  await unfolded(app.page, ".turn-model .turnmore > .prosopon-fold");
+  await unfolded(app.page, ".turnheld[data-who=model] .turnmore > .prosopon-fold");
   await unfolded(app.page, ".turnsource .prosopon-fold");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("https://"))`,
+    `[...document.querySelectorAll(".turnheld[data-who=model]")].some((t) => t.textContent.includes("https://"))`,
     { timeout: 15000 },
   );
   const modelTurnText = await app.page.evaluate<string>(
-    `[...document.querySelectorAll(".turn-model")].find((t) => t.textContent.includes("https://")).textContent`,
+    `[...document.querySelectorAll(".turnheld[data-who=model]")].find((t) => t.textContent.includes("https://")).textContent`,
   );
   assert.match(modelTurnText, /https:\/\/example\.test\/status/);
   const linkedInAModelTurn = await app.page.evaluate<boolean>(
-    `[...document.querySelectorAll(".turn-model")].some((t) => t.querySelector("a.actlink") !== null)`,
+    `[...document.querySelectorAll(".turnheld[data-who=model]")].some((t) => t.querySelector("a.actlink") !== null)`,
   );
   assert.equal(linkedInAModelTurn, false, "a model turn's URL must not be an anchor");
 });
@@ -335,13 +335,13 @@ app.scene("the strip's middle and way back, and an answer's Copy, Reply and its 
   };
   await converse(app.page, WRITE_BASE, "give me a rendered answer");
   // Copy is behind the answer's "…", so the menu is opened and its items measured with it.
-  await tall(".turn-model .turnmore > .prosopon-fold");
+  await tall(".turnheld[data-who=model] .turnmore > .prosopon-fold");
   await tall(".turnreply");
-  await wide(".turn-model .turnmore > .prosopon-fold");
+  await wide(".turnheld[data-who=model] .turnmore > .prosopon-fold");
   await wide(".turnreply");
-  await app.page.click(".turn-model .turnmore > .prosopon-fold");
-  await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
-  await tall(".turn-model .turnmore .copyanswer");
+  await app.page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold");
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnmore .copyanswer") !== null`, { timeout: 15000 });
+  await tall(".turnheld[data-who=model] .turnmore .copyanswer");
   for (const control of [NEWS, BACK]) {
     await tall(control);
     await wide(control);
@@ -381,7 +381,7 @@ app.scene("streaming never scrolls a drifted-up box", async () => {
 const BAR = "#strip .prosopon-topline";
 
 /** The last question asked, its round at the top of the box just below the strip: held there by its send (`anchor.ts`, `ToTurn`). */
-const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".round")].findLast((r) => r.querySelector(".turn-person") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
+const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
 
 /**
  * A question held at the top stays held when the browser anchors the box, and the reader's own scroll up lets it go.
@@ -405,7 +405,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   const mark = async (step: string): Promise<void> => {
     const at = await app.page.evaluate<string>(`(() => {
       const box = document.scrollingElement ?? document.documentElement;
-      const question = document.querySelectorAll(".round")[2].getBoundingClientRect().top;
+      const question = document.querySelectorAll(".message")[2].getBoundingClientRect().top;
       const strip = document.querySelector("${BAR}").getBoundingClientRect().bottom;
       const room = document.querySelector(".answerroom");
       return \`scrollTop \${box.scrollTop}, anchor \${Math.round(question - strip)} px under the strip, height \${box.scrollHeight}, room \${room.dataset.room}\`;
@@ -417,7 +417,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   await mark("held");
   assert.equal(await app.page.evaluate<boolean>(held), true, why("the question just sent has room beneath it"));
   await app.page.scrollSettled();
-  await app.page.evaluate<void>(`void document.querySelector(".turns").prepend(Object.assign(document.createElement("div"), { style: "height: 2000px" }))`);
+  await app.page.evaluate<void>(`void document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { style: "height: 2000px" }))`);
   await app.page.scrollSettled();
   await mark("2000 px drawn above");
   assert.equal(await app.page.evaluate<boolean>(held), true, why("content drawn above keeps the question held"));
@@ -426,9 +426,9 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   // The page is busy for a second after it hears the wheel, so it hears the scroll that follows long after the wheel.
   await app.page.evaluate<void>(`void window.addEventListener("wheel", () => { const until = performance.now() + 1000; while (performance.now() < until) {} }, { once: true, passive: true })`);
   await app.page.wheel(-up);
-  await app.page.evaluate<void>(`void document.querySelector(".turns").prepend(Object.assign(document.createElement("div"), { style: "height: 50px" }))`);
+  await app.page.evaluate<void>(`void document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { style: "height: 50px" }))`);
   // The whole wheel done: the question stands the wheel's distance under the strip, whatever frames it took.
-  await app.page.waitFor(`document.querySelectorAll(".round")[2].getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelectorAll(".message")[2].getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
   // At rest is read from the page: every block of the first `answers` answers drawn.
   const atRest = (answers: number): string =>
@@ -438,7 +438,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   await app.page.scrollSettled();
   await mark("the reader's wheel, then 50 px drawn above");
   // Not the scroll offset: a bar above that comes or goes moves the offset while the browser's anchoring keeps the view still.
-  const shown = `document.querySelectorAll(".round")[2].getBoundingClientRect().top`;
+  const shown = `document.querySelectorAll(".message")[2].getBoundingClientRect().top`;
   const before = await app.page.evaluate<number>(shown);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
@@ -472,19 +472,19 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
     `document.querySelector(".heldneighbour").replaceWith(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: ${height}px" }))`;
   // The observer hears the hold in the step that asks the move, so its frame runs after the move's, in the same frame.
   await app.page.evaluate<void>(`void (() => {
-    [...document.querySelectorAll(".roundwrap")].at(-1).append(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: 600px" }));
+    [...document.querySelectorAll(".talk .said > *")].at(-1).append(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: 600px" }));
     new MutationObserver((_, seen) => {
       if (document.querySelector(".answerroom").dataset.room !== "held") return;
       seen.disconnect();
       requestAnimationFrame(() => { ${taller}; ${replaced(900)}; window.heldChanged = true });
-    }).observe(document.querySelector(".turns"), { subtree: true, attributeFilter: ["data-room"] });
+    }).observe(document.querySelector(".transcriptcontent"), { subtree: true, attributeFilter: ["data-room"] });
   })()`);
   await app.page.type("#compose", "give me a rendered answer 3");
   await app.page.click(".composesend");
   await app.page.waitFor(`window.heldChanged === true && document.querySelectorAll(".turnanswer").length === 3`, { timeout: 20000 });
   // The top of what the box shows: the strip's edge over the page, or a tile's top where the tile scrolls itself.
   const belowItsPlace = `(() => {
-    const round = [...document.querySelectorAll(".round")].findLast((r) => r.querySelector(".turn-person") !== null);
+    const round = [...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
     let box = round.parentElement;
     while (box !== document.body && !["auto", "scroll"].includes(getComputedStyle(box).overflowY)) box = box.parentElement;
     const top = box === document.body ? document.querySelector("${BAR}").getBoundingClientRect().bottom : box.getBoundingClientRect().top;
@@ -505,7 +505,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   await after("a bar shown above", `document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { className: "heldbar", style: "height: 36px" }))`);
   await after("the bar gone in the frame the question's round is drawn again", `(() => {
     document.querySelector(".heldbar").remove();
-    const round = [...document.querySelectorAll(".round")].findLast((r) => r.querySelector(".turn-person") !== null);
+    const round = [...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
     for (const n of [...round.querySelectorAll("*")].reverse()) n.replaceWith(n.cloneNode(true));
   })()`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".answerroom").dataset.room`), "held", "the question is still held");
@@ -601,7 +601,7 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
     "*typst* is typst's <strong>, not asterisks",
   );
 
-  await unfolded(app.page, ".turn-model .turnmore > .prosopon-fold");
+  await unfolded(app.page, ".turnheld[data-who=model] .turnmore > .prosopon-fold");
   const fold = `document.querySelector(".turnsource .prosopon-fold")`;
   assert.equal(await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`), "false", "closed by default — the blocks are the reading, the text is for copy");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnsource .turntext") === null`), true, "a shut fold draws no body");
@@ -624,7 +624,7 @@ app.scene("a second message lands without rebuilding the first round's answer", 
   await app.page.type("#compose", "what about that todo");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("still open"))`,
+    `[...document.querySelectorAll(".turnheld[data-who=model]")].some((t) => t.textContent.includes("still open"))`,
     { timeout: 20000 },
   );
 
@@ -653,11 +653,11 @@ app.scene("the next question typed before a send settles stays in the box, and b
   assert.equal(await app.page.evaluate<string>(box), "what about that todo", "the first send settled and left the next question");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("still open"))`,
+    `[...document.querySelectorAll(".turnheld[data-who=model]")].some((t) => t.textContent.includes("still open"))`,
     { timeout: 20000 },
   );
   assert.deepEqual(
-    await app.page.evaluate<string[]>(`[...document.querySelectorAll(".turn-person .turntext")].map((t) => t.textContent ?? "")`),
+    await app.page.evaluate<string[]>(`[...document.querySelectorAll(".turnheld[data-who=person] .turntext")].map((t) => t.textContent ?? "")`),
     ["give me a rendered answer", "what about that todo"],
     "both were sent, in the order typed",
   );
@@ -674,7 +674,7 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   const header = await app.page.evaluate<string>(`document.querySelector("${at} .frameheader").textContent`);
   assert.equal(/About /.test(header), false, "nothing is selected, so the secretary is the whole conversation");
   assert.match(header, /Whole conversation/);
-  await app.page.waitFor(`document.querySelector("${at} .turns") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${at} .talk") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.scrollingElement.scrollTop`), 0, "showing the secretary must not scroll the todo list");
   await app.page.waitFor(`document.querySelector("${at} #compose") !== null`, { timeout: 15000 });
   const composeRect = await app.page.evaluate<{ top: number; bottom: number }>(
@@ -717,7 +717,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
   if (by === "button") await app.page.click(`${scope} .composesend`);
   else await app.page.press("Enter", { ctrl: by === "Ctrl+Enter" });
   await app.page.waitFor(
-    `[...document.querySelectorAll(${JSON.stringify(`${scope} .turn-person .turntext`)})].some((t) => t.textContent.includes(${JSON.stringify(said)}))`,
+    `[...document.querySelectorAll(${JSON.stringify(`${scope} .turnheld[data-who=person] .turntext`)})].some((t) => t.textContent.includes(${JSON.stringify(said)}))`,
     { timeout: 15000 },
   );
   // The box empties when the seal's answer reaches the page, a step after the turn is drawn from the move the seal published.
@@ -734,7 +734,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
 /** Pictures for the eye, where the gallery files its own. */
 const photographed = (name: string): Promise<void> => app.page.screenshot(join(PICTURES, `${name}.png`));
 
-const CURRENT_QUESTION = ".turns .turn-person:not(.earlierattempt *)";
+const CURRENT_QUESTION = ".talk .turnheld[data-who=person]:not(.earlierattempt *)";
 
 /** A picture with the first element at `selector` in the middle of the screen. */
 async function pictured(selector: string, name: string): Promise<void> {
@@ -799,7 +799,7 @@ app.scene("a photo sent in the chat stays through an edit of its question, and g
   await app.page.type("#compose", "what colour is this photo");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turns .turn-person")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
+    `[...document.querySelectorAll(".talk .turnheld[data-who=person]")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
     { timeout: 20000 },
   );
 
@@ -812,7 +812,7 @@ app.scene("a photo sent in the chat stays through an edit of its question, and g
   await erased(CURRENT_QUESTION, "chat-photo-current");
   assert.equal(await app.page.evaluate<number>(answered), 200, "the earlier attempt still holds the photo");
   await unfolded(app.page, ".earlierattempt .prosopon-fold");
-  await erased(".earlierattempt .turn-person", "chat-photo-earlier");
+  await erased(".earlierattempt .turnheld[data-who=person]", "chat-photo-earlier");
   await app.page.waitFor(`${answered}.then((status) => status === 404)`, { timeout: 20000 });
 });
 
@@ -1112,8 +1112,8 @@ const shown = (selector: string): string =>
   `(document.querySelector(${JSON.stringify(selector)})?.offsetParent ?? null) !== null`;
 
 /** The words of the turns of `who`: a model's turn is its blocks, and its source is a fold that draws nothing while shut. */
-const said = (who: string, within = ".turns"): string =>
-  `[...document.querySelectorAll(${JSON.stringify(`${within} .turn-${who}`)})].map((t) => t.textContent).join("\\n")`;
+const said = (who: string, within = ".talk"): string =>
+  `[...document.querySelectorAll(${JSON.stringify(`${within} .turnheld[data-who=${who}]`)})].map((t) => t.textContent).join("\\n")`;
 
 app.scene("the thinking count runs from the question, not from the page's first draw", async () => {
   await app.resize(PHONE);
@@ -1145,7 +1145,7 @@ app.scene("Stop ends the running answer, and its reply never lands", async () =>
   );
   assert.equal(
     await app.page.evaluate<number>(
-      `[...document.querySelectorAll(".turns .turn-model .turntext")].filter((t) => (t.textContent ?? "").trim() === "").length`,
+      `[...document.querySelectorAll(".talk .turnheld[data-who=model] .turntext")].filter((t) => (t.textContent ?? "").trim() === "").length`,
     ),
     0,
     "the act closes the question: no empty answer is drawn after it",
@@ -1165,7 +1165,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
     "the first answer is kept, set aside",
   );
   // The regenerated answer is drawn after the earlier attempt is set aside, so the count is waited for.
-  const current = `[...document.querySelectorAll(".turns .turn-model")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.trim() !== "").length`;
+  const current = `[...document.querySelectorAll(".talk .turnheld[data-who=model]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.trim() !== "").length`;
   await app.page.waitFor(`${current} === 1`, { timeout: 20000 }).catch(() => undefined);
   assert.equal(await app.page.evaluate<number>(current), 1, "one current answer, the regenerated one");
 
@@ -1185,7 +1185,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   assert.equal(
     await app.page.evaluate<number>(
-      `[...document.querySelectorAll(".turns .turn-person")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.includes("ask me once more")).length`,
+      `[...document.querySelectorAll(".talk .turnheld[data-who=person]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.includes("ask me once more")).length`,
     ),
     1,
     "the reworded question is the current one",
@@ -1226,7 +1226,7 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
 });
 
 const bubbles = (said: string): string =>
-  `[...document.querySelectorAll(".turn-person .turntext")].filter((t) => t.textContent === ${JSON.stringify(said)}).length`;
+  `[...document.querySelectorAll(".turnheld[data-who=person] .turntext")].filter((t) => t.textContent === ${JSON.stringify(said)}).length`;
 
 app.scene("a question sent in one tab is one bubble in both tabs, through its answer", async () => {
   const said = "give me a rendered answer";

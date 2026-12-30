@@ -69,13 +69,13 @@ type Holds = { readonly kept: boolean; readonly holds: readonly string[] }
 const keyBytes = (keys: Readonly<Record<string, string>>, names: readonly string[]): string[] => names.flatMap((name) => keys[name] ?? [])
 
 const said = (who: string): string =>
-  `[...document.querySelectorAll(".turns .turn-${who} .turntext")].map((t) => t.textContent).join("\\n")`
+  `[...document.querySelectorAll(".talk .turnheld[data-who=${who}] .turntext")].map((t) => t.textContent).join("\\n")`
 
 app.scene("a conversation is read from the lines, its keys held beside its objects", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   const lines = await app.page.evaluate<BoxLines>(boxLines)
   assert.ok(Object.values(lines.keys).every((hex) => /^[0-9a-f]{64}$/.test(hex)), "each key its 32 bytes")
   // The core's frames hold the skeleton and the keys, each key's bytes among them.
@@ -100,24 +100,24 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
   await app.open(WRITE_BASE)
   // Words said nowhere else: a block is kept while any held key opens the words it renders.
   await converse(app.page, WRITE_BASE, "give me an answer to erase")
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then erased"))`, { timeout: 15000 })
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length > 0)`, { timeout: 15000 })
-  await app.page.click(".turn-model .turnmore > .prosopon-fold")
-  await app.page.click(".turn-model .turnerase .act-erase")
-  await app.page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 5000 })
+  await app.page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold")
+  await app.page.click(".turnheld[data-who=model] .turnerase .act-erase")
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnerase .act-erase.confirming") !== null`, { timeout: 5000 })
   // The list opens below the two buttons, so neither moves under a finger.
-  const buttons = `JSON.stringify([...document.querySelectorAll(".turn-model .turnerase .act")].map((b) => { const r = b.getBoundingClientRect(); return [r.x + window.scrollX, r.y + window.scrollY, r.width, r.height]; }))`
+  const buttons = `JSON.stringify([...document.querySelectorAll(".turnheld[data-who=model] .turnerase .act")].map((b) => { const r = b.getBoundingClientRect(); return [r.x + window.scrollX, r.y + window.scrollY, r.width, r.height]; }))`
   const before = await app.page.evaluate<string>(buttons)
-  await app.page.click(".turn-model .eraselist > .prosopon-fold")
-  await app.page.waitFor(`document.querySelector(".turn-model .eraselist .erasepart") !== null`, { timeout: 5000 })
+  await app.page.click(".turnheld[data-who=model] .eraselist > .prosopon-fold")
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .eraselist .erasepart") !== null`, { timeout: 5000 })
   assert.equal(await app.page.evaluate<string>(buttons), before, "Erase and Keep stay where they were")
-  assert.match(await app.page.evaluate<string>(`document.querySelector(".turn-model .eraselist").textContent`), /what they referred to stay/)
-  await app.page.click(".turn-model .turnerase .act-erase.confirming")
-  await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })
-  assert.match(await app.page.evaluate<string>(`document.querySelector(".turn-model.gone .turngone").textContent`), /^\[.+ erased these words\]$/)
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turn-model.gone .answerblock, .turn-model.gone .turnreply, .turn-model.gone .act-erase") === null`), true, "no words, no Reply, no Erase")
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".turnheld[data-who=model] .eraselist").textContent`), /what they referred to stay/)
+  await app.page.click(".turnheld[data-who=model] .turnerase .act-erase.confirming")
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model].gone .turngone") !== null`, { timeout: 20000 })
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".turnheld[data-who=model].gone .turngone").textContent`), /^\[.+ erased these words\]$/)
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnheld[data-who=model].gone .answerblock, .turnheld[data-who=model].gone .turnreply, .turnheld[data-who=model].gone .act-erase") === null`), true, "no words, no Reply, no Erase")
   assert.ok(!(await app.page.evaluate<string>(said("model"))).includes("then erased"))
   await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then erased"))`, { timeout: 15000 })
   assert.ok(!(await app.page.evaluate<string>(held("suzatary"))).includes("then erased"), "nothing the device holds says it")
@@ -132,7 +132,7 @@ app.scene("a warm load answers the stream from the core's snapshot and the frame
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   // Compacted once the lines are quiet (`linesync.QUIET_MS`).
   await app.page.waitFor(snapshotKept("lines"), { timeout: 60000 })
   const unrecord = await app.page.beforeEveryWorker(WORKER_QUESTIONS)
@@ -161,7 +161,7 @@ app.scene("a conversation the box opened after the device kept its snapshot draw
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   // A conversation the box opens once the device kept its snapshot of the lines (`linesync.QUIET_MS`), while no page
   // of this device reads them: the Inbox pulls the inbox alone.
   const openedSince = async (n: string): Promise<string> => {
@@ -192,7 +192,7 @@ app.scene("a conversation another tab landed draws from the device, with the box
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   const other = await app.tab()
   try {
     await other.navigate(`${WRITE_BASE}/?other#/secretary`)
@@ -234,7 +234,7 @@ app.scene("forgetting a fact erases what it caused, and the tab's tap erases wha
   const listed = await app.page.evaluate<string>(`document.querySelector(".proposal-act-erase .eraselist").textContent`)
   assert.match(listed, /These stay:/)
   await app.page.click(".proposal-act-erase .act-erase.confirming")
-  await app.page.waitFor(`document.querySelector(".turn-person.gone .turngone") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=person].gone .turngone") !== null`, { timeout: 20000 })
   assert.ok(!(await app.page.evaluate<string>(said("person"))).includes("calls after ten"), "the turn that said it is erased")
   assert.ok(!(await app.page.evaluate<string>(said("model"))).includes("Noted."), "and the round's prose")
   await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("calls after ten"))`, { timeout: 15000 })
@@ -245,17 +245,17 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me an answer a closed tab keeps")
   // Words said nowhere else: a block is kept while any held key opens the words it renders.
-  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .answerblock") !== null`, { timeout: 20000 })
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then forgotten"))`, { timeout: 20000 })
   // What a tab that is then closed keeps: its frames, the answer's key among them, and the blocks it rendered.
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length === ${Object.keys(keys).length})`, { timeout: 15000 })
   const frames = await app.page.evaluate<[string, string][]>(`${REPLICA_ROWS}.then((rows) => rows.filter(([k]) => k.startsWith("lines/log/")))`)
   const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("then forgotten")))`)
-  await app.page.click(".turn-model .turnmore > .prosopon-fold")
-  await app.page.click(".turn-model .turnerase .act-erase")
-  await app.page.click(".turn-model .turnerase .act-erase.confirming")
-  await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })
+  await app.page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold")
+  await app.page.click(".turnheld[data-who=model] .turnerase .act-erase")
+  await app.page.click(".turnheld[data-who=model] .turnerase .act-erase.confirming")
+  await app.page.waitFor(`document.querySelector(".turnheld[data-who=model].gone .turngone") !== null`, { timeout: 20000 })
   await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then forgotten"))`, { timeout: 15000 })
   const now = (await app.page.evaluate<BoxLines>(boxLines)).keys
   const erased = Object.keys(keys).filter((k) => !(k in now))
@@ -315,12 +315,12 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   await app.open(WRITE_BASE)
   const kept = await converse(app.page, WRITE_BASE, "the prefetched one")
   const lacked = await converse(app.page, WRITE_BASE, "the one this device lacks")
-  await app.page.waitFor(`document.querySelector(".turns .turn-person") !== null`, { timeout: 15000 })
+  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
   // No content on the device, and a new load that opens the second conversation alone: the first's lines come by
   // prefetch or not at all.
   await write("suzatary", "content", `(s) => s.clear()`)
   await app.page.navigate(`${WRITE_BASE}/?prefetch=1#/secretary/${lacked}`)
-  await app.page.waitFor(`document.querySelector(".turns .turn-person") !== null`, { timeout: 15000 })
+  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
   // Every line of both conversations on the device: the content store holds each node the skeleton names for them.
   await app.page.waitFor(linesHeld([kept, lacked]), { timeout: 20000 })
   // The device keeps each line it wrote as content alone once the box took it and its keys landed: its own record of
@@ -335,7 +335,7 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   await app.page.failRequests(["/api/", "/events"])
   try {
     await app.page.navigate(`${WRITE_BASE}/?offline=1#/secretary/${kept}`)
-    await app.page.waitFor(`[...document.querySelectorAll(".turns .turn-person .turntext")].some((t) => t.textContent.includes("the prefetched one"))`, { timeout: 15000 })
+    await app.page.waitFor(`[...document.querySelectorAll(".talk .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes("the prefetched one"))`, { timeout: 15000 })
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".transcriptcontent .nothere").hidden`), true, "the prefetched conversation reads whole")
     await app.page.evaluate(`void (location.hash = "#/secretary/${lacked}")`)
     await app.page.waitFor(`document.querySelector(".transcriptcontent .nothere")?.hidden === false`, { timeout: 15000 })
@@ -344,21 +344,21 @@ app.scene("a conversation the device prefetched reads with no network, and one i
       new RegExp(`^Not on this device yet: ${dropped.length} lines? of this conversation \\(`),
     )
     await pictureAway("4-lacking")
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turns .turn-person") === null`), true, "never an empty conversation drawn as read")
+    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".talk .turnheld[data-who=person]") === null`), true, "never an empty conversation drawn as read")
   } finally {
     await app.page.resumeRequests()
   }
 })
 
 const NOTHERE = `document.querySelector(".transcriptcontent .nothere")`
-const ASKED = `[...document.querySelectorAll(".turns .turn-person .turntext")].map((t) => t.textContent)`
+const ASKED = `[...document.querySelectorAll(".talk .turnheld[data-who=person] .turntext")].map((t) => t.textContent)`
 
 app.scene("a conversation this device does not hold says so with no box, and shows its lines when the box is back", async () => {
   await app.resize(PHONE)
   await app.page.attachWorkers()
   await app.open(WRITE_BASE)
   const id = await converse(app.page, WRITE_BASE, "the one that stays on the box")
-  await app.page.waitFor(`document.querySelector(".turns .turn-model") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=model]") !== null`, { timeout: 20000 })
   // A device that holds nothing of it: its database is deleted from a document that runs no app.
   await app.page.navigate(`${WRITE_BASE}/api/waiting`)
   await app.page.evaluate(FORGOTTEN)

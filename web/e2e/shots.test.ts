@@ -33,7 +33,7 @@ const thirtyAnswered = async (page: Page): Promise<void> => {
 };
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
-const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
+const ROUND_ENDED = `document.querySelector("#view .message .turnheld[data-who=model], #view .message .turnheld[data-who=box]") !== null && document.querySelector(".answerplace .answerstate") === null`;
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
 /** The post a row's Done makes, held while its picture is taken. */
@@ -1056,7 +1056,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await snap("tile-todo-notice");
       await undoFromToast(page);
-      const copy = "#view > .prosopon-tile .panelbody .turn-model .copyblock";
+      const copy = "#view > .prosopon-tile .panelbody .turnheld[data-who=model] .copyblock";
       await page.type("#compose", "Is the lease renewed?");
       await page.click("#view > .prosopon-tile .panelbody .composesend");
       await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
@@ -1967,7 +1967,7 @@ const SHOTS: readonly Shot[] = [
       // A heading and a panel, so the picture shows what a rendered answer looks like.
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
-      await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
+      await page.waitFor(`document.querySelectorAll(".turnheld[data-who=person]").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },
   },
@@ -2230,7 +2230,7 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "take your time");
       await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
       await page.click(".answerplace .stopanswer");
-      await page.waitFor(`[...document.querySelectorAll(".turn-act .turntext")].some((n) => n.textContent === "You stopped the answer")`, { timeout: 20000 });
+      await page.waitFor(`[...document.querySelectorAll(".turnheld[data-who=act] .turntext")].some((n) => n.textContent === "You stopped the answer")`, { timeout: 20000 });
     },
   },
   // Stop pressed on a slow answer while the box is out of reach: the line is kept on the device and its turn says it is
@@ -2245,7 +2245,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.click(".answerplace .stopanswer");
-      await page.waitFor(`[...document.querySelectorAll(".turn .turnwaits")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+      await page.waitFor(`[...document.querySelectorAll(".message .reached")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
       // The Stop, let through, ends the held answer: a release file here would stay for the next slow answer.
@@ -2266,8 +2266,8 @@ const SHOTS: readonly Shot[] = [
       if (state === "before") return;
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.clickText(".answerplace .againbutton", "Regenerate");
-      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…" && document.querySelector(".answerplace .againbutton") === null`, { timeout: 8000 });
-      await page.evaluate(`(() => { document.querySelector(".turn-person .turnwaits").scrollIntoView({ block: "center" }); return true; })()`);
+      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…" && document.querySelector(".answerplace .againbutton") === null`, { timeout: 8000 });
+      await page.evaluate(`(() => { document.querySelector(".message.mine .reached").scrollIntoView({ block: "center" }); return true; })()`);
     },
     undo: async (): Promise<void> => {
       await releaseOffline();
@@ -2282,30 +2282,30 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await ask(page, "give me a rendered answer");
-      await page.waitFor(`document.querySelector(".turn-model .turnmore > .prosopon-fold") !== null`, { timeout: 20000 });
-      await page.click(".turn-model .turnmore > .prosopon-fold");
-      await page.click(".turn-model .turnerase .act-erase");
-      await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnmore > .prosopon-fold") !== null`, { timeout: 20000 });
+      await page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold");
+      await page.click(".turnheld[data-who=model] .turnerase .act-erase");
+      await page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
       if (state === "confirm") {
-        await page.evaluate(`(() => { document.querySelector(".turn-model .turnerase .act-keep").scrollIntoView({ block: "center" }); return true; })()`);
+        await page.evaluate(`(() => { document.querySelector(".turnheld[data-who=model] .turnerase .act-keep").scrollIntoView({ block: "center" }); return true; })()`);
         return;
       }
       if (state === "list" || state === "list-end") {
-        await page.click(".turn-model .eraselist > .prosopon-fold");
-        await page.waitFor(`document.querySelector(".turn-model .eraselist .erasepart") !== null`, { timeout: 4000 });
+        await page.click(".turnheld[data-who=model] .eraselist > .prosopon-fold");
+        await page.waitFor(`document.querySelector(".turnheld[data-who=model] .eraselist .erasepart") !== null`, { timeout: 4000 });
         const [at, block] = state === "list" ? [".turnerase .eraseask", "start"] : [".eraselist .erasepart:last-child", "center"];
-        await page.evaluate(`(() => { document.querySelector(".turn-model ${at}").scrollIntoView({ block: "${block}" }); return true; })()`);
+        await page.evaluate(`(() => { document.querySelector(".turnheld[data-who=model] ${at}").scrollIntoView({ block: "${block}" }); return true; })()`);
         return;
       }
       if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
-      await page.click(".turn-model .turnerase .act-erase.confirming");
+      await page.click(".turnheld[data-who=model] .turnerase .act-erase.confirming");
       if (state === "held") {
-        await page.waitFor(`document.querySelector(".turn-model .turnerasing") !== null`, { timeout: 8000 });
-        await page.evaluate(`(() => { document.querySelector(".turn-model .turnerasing").scrollIntoView({ block: "center" }); return true; })()`);
+        await page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnerasing") !== null`, { timeout: 8000 });
+        await page.evaluate(`(() => { document.querySelector(".turnheld[data-who=model] .turnerasing").scrollIntoView({ block: "center" }); return true; })()`);
         return;
       }
-      await page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 });
-      await page.evaluate(`(() => { document.querySelector(".turn-model.gone").scrollIntoView({ block: "center" }); return true; })()`);
+      await page.waitFor(`document.querySelector(".turnheld[data-who=model].gone .turngone") !== null`, { timeout: 20000 });
+      await page.evaluate(`(() => { document.querySelector(".turnheld[data-who=model].gone").scrollIntoView({ block: "center" }); return true; })()`);
     },
     undo: async (): Promise<void> => {
       await releaseOffline();
@@ -2334,10 +2334,10 @@ const SHOTS: readonly Shot[] = [
       if (act === "stop") await page.click(".answerplace .stopanswer");
       if (act === "regenerate") await page.clickText(".answerplace .againbutton", "Regenerate");
       if (act === "erase") {
-        await page.click(".turn-model .turnmore > .prosopon-fold");
-        await page.click(".turn-model .turnerase .act-erase");
-        await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
-        await page.click(".turn-model .turnerase .act-erase.confirming");
+        await page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold");
+        await page.click(".turnheld[data-who=model] .turnerase .act-erase");
+        await page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
+        await page.click(".turnheld[data-who=model] .turnerase .act-erase.confirming");
       }
       await page.waitFor(`(document.querySelector(".ownrefusal .problem")?.textContent ?? "").includes("did not take your ${act[0]!.toUpperCase()}${act.slice(1)}")`, { timeout: 15000 });
       // The control is offered again where pressing again can work, and the turn reads as the box holds it.
@@ -2346,7 +2346,7 @@ const SHOTS: readonly Shot[] = [
           ? `document.querySelector(".answerplace .stopanswer:not([disabled])") !== null`
           : act === "regenerate"
           ? `document.querySelector(".answerplace .againbutton") !== null`
-          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model .turnerase") === null`,
+          : `document.querySelector(".turnheld[data-who=model] .turnerasing") === null && document.querySelector(".turnheld[data-who=model] .turnerase") === null`,
         { timeout: 8000 },
       );
       // The turn and the row under it are in one frame. Where the device had dropped the answer's key at the press, the turn
@@ -2406,10 +2406,10 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
-      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
       if (stage !== "sending") {
-        await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+        await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
         await page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
       }
       if (stage === "list") await openPanel(page);
@@ -2417,7 +2417,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
-      await page.waitFor(`document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".message.mine .reached") === null`, { timeout: 20000 });
     },
   })),
   // A question sent in a conversation the device is still pulling: the pull is held at the box, so the window has not
@@ -2436,11 +2436,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
-      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…"`, { timeout: 8000 });
       if (stage === "landed") {
         await held();
         held = async () => {};
-        await page.waitFor(`document.querySelector(".turn-person") !== null && document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+        await page.waitFor(`document.querySelector(".turnheld[data-who=person]") !== null && document.querySelector(".message.mine .reached") === null`, { timeout: 20000 });
       }
     },
   })),
@@ -2453,7 +2453,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await ask(page, "propose the harrow reply");
       // The round's own answer once nothing runs: a model turn among its calls is folded away as the round ends.
-      const answer = ".round > .turn-model";
+      const answer = ".turnparts > .turnheld[data-who=model]";
       await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
       await page.click(`${answer} .turnmore > .prosopon-fold`);
       await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold").getAttribute("aria-expanded") === "true"`);
@@ -2539,7 +2539,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await ask(page, "propose the harrow reply");
-      const answer = ".round > .turn-model";
+      const answer = ".turnparts > .turnheld[data-who=model]";
       await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
       await page.click(`${answer} .turnmore > .prosopon-fold`);
       await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);

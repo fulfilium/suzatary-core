@@ -289,7 +289,7 @@ const analyse = async (events: readonly Ev[]): Promise<Broken> => {
 }
 
 // Which face each text of the page uses: elements holding words, by the first family of their font and its style, with
-// how many there are, how many of them are inside `.turns`, and the first classes among them.
+// how many there are, how many of them are inside `.talk`, and the first classes among them.
 const FACES = `(() => {
   const by = {}
   for (const e of document.querySelectorAll("body *")) {
@@ -298,7 +298,7 @@ const FACES = `(() => {
     const face = c.fontFamily.split(",")[0].replace(/"/g, "").trim() + " " + c.fontStyle
     const at = (by[face] ??= { count: 0, inTurns: 0, classes: [] })
     at.count += 1
-    if (e.closest(".turns") !== null) at.inTurns += 1
+    if (e.closest(".talk") !== null) at.inTurns += 1
     const cls = e.tagName.toLowerCase() + (e.className === "" ? "" : "." + String(e.className).split(" ")[0])
     if (at.classes.length < 8 && !at.classes.includes(cls)) at.classes.push(cls)
   }
@@ -415,11 +415,11 @@ type Shape = { readonly turns: number; readonly turnsInView: number; readonly ro
 const SHAPE = ((box: string, round: string): string => `(() => {
   const box = document.scrollingElement
   const seen = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight }
-  const turns = [...document.querySelectorAll(".turns .turn")]
+  const turns = [...document.querySelectorAll(".talk .turnheld")]
   const rounds = [...document.querySelectorAll(${JSON.stringify(round)})]
   return { turns: turns.length, turnsInView: turns.filter(seen).length, rounds: rounds.length, roundsInView: rounds.filter(seen).length,
     elements: document.querySelectorAll(${JSON.stringify(`${box} *`)}).length, scrollHeight: box.scrollHeight, clientHeight: box.clientHeight }
-})()`)(PHASE === "stream" ? ".streamrounds" : ".turns", PHASE === "stream" ? ".streamround" : ".turns .round")
+})()`)(PHASE === "stream" ? ".streamrounds" : ".talk", PHASE === "stream" ? ".streamround" : ".talk .message")
 
 type Census = { readonly at: number; readonly ms: number; readonly rows: readonly (readonly [string, string, string, number])[] }
 type Opening = {
@@ -463,7 +463,7 @@ const visit = async (load: string): Promise<Opening> => {
         await app.page.evaluate(`void (location.hash = "#/secretary")`)
         await settle(BULK)
         const was = await app.page.evaluate<number>(placed)
-        return ["#/secretary/bulk-0", `document.querySelectorAll(".turns .turn").length > 0 && ${placed} > ${was}`]
+        return ["#/secretary/bulk-0", `document.querySelectorAll(".talk .turnheld").length > 0 && ${placed} > ${was}`]
       }
     }
   })()

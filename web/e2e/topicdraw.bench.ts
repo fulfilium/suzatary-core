@@ -157,9 +157,9 @@ const sent = (said: string): string => `new Promise((done) => {
     let question = null
     const look = () => {
       const now = performance.now()
-      const asked = [...document.querySelectorAll("#view .turn-person")].find((t) => t.textContent.includes(${JSON.stringify(said)}))
+      const asked = [...document.querySelectorAll("#view .turnheld[data-who=person]")].find((t) => t.textContent.includes(${JSON.stringify(said)}))
       if (question === null && asked !== undefined) question = now - start
-      const answered = asked !== undefined && [...document.querySelectorAll("#view .turn-model")].some((m) => (asked.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+      const answered = asked !== undefined && [...document.querySelectorAll("#view .turnheld[data-who=model]")].some((m) => (asked.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
       if (answered) return done({ question, answer: now - start })
       if (now - start > 60000) return done({ question: question ?? -1, answer: -1 })
       requestAnimationFrame(look)
@@ -231,7 +231,7 @@ const drawnAt = (said: string): string => `new Promise((done) => {
   const start = performance.now()
   const look = () => {
     const now = performance.now()
-    if ([...document.querySelectorAll("#view .turn-person")].some((t) => t.textContent.includes(${JSON.stringify(said)}))) return done(performance.timeOrigin + now)
+    if ([...document.querySelectorAll("#view .turnheld[data-who=person]")].some((t) => t.textContent.includes(${JSON.stringify(said)}))) return done(performance.timeOrigin + now)
     if (now - start > 60000) return done(-1)
     requestAnimationFrame(look)
   }

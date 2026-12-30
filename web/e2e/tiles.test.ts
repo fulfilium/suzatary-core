@@ -949,7 +949,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
     for (let i = 0; i < 5; i += 1) {
       const t0 = await app.page.evaluate<number>(`performance.now()`);
       await app.page.click(DOOR);
-      await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .turns, #view > .prosopon-tile .panelbody .empty") !== null`, { timeout: 20000 });
+      await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .talk, #view > .prosopon-tile .panelbody .empty") !== null`, { timeout: 20000 });
       shows.push((await app.page.evaluate<number>(`performance.now()`)) - t0);
       await tapped(app.page, "#view > .prosopon-tile .hidesecretary", i === 0 ? "timed" : "settled");
       await app.page.waitFor(`document.querySelector("#view .panelbody") === null`, { timeout: 20000 });
@@ -1000,7 +1000,7 @@ app.scene("a divider dragged with the secretary pinned keeps its frames short at
 const ask = async (page: typeof app.page, text: string): Promise<void> => {
   await page.type(composer, text);
   await tapped(page, "#view > .prosopon-tile .panelbody .composesend");
-  await page.waitFor(`[...document.querySelectorAll("#view > .prosopon-tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(text)}))`, { timeout: 20000 });
+  await page.waitFor(`[...document.querySelectorAll("#view > .prosopon-tile .panelbody .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes(${JSON.stringify(text)}))`, { timeout: 20000 });
 };
 
 // A question asked about a todo and the secretary hidden again: the conversation talks about it, and this tab's press has closed it.
@@ -1021,7 +1021,7 @@ app.scene("the secretary stands beside a todo by its talk alone, and stays the s
   try {
     await other.viewport(1440, 900);
     await other.navigate(`${WRITE_BASE}/#/secretary/default`);
-    await other.waitFor(`document.querySelectorAll("#view .turn-person").length > 0`, { timeout: 20000 });
+    await other.waitFor(`document.querySelectorAll("#view .turnheld[data-who=person]").length > 0`, { timeout: 20000 });
     await other.evaluate(`location.hash = "#/todo/${todos.checklist.id}"`);
     await other.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .todoview") !== null`, { timeout: 20000 });
     assert.equal(await other.evaluate<boolean>(doorShown), false, "no door to a secretary drawn");
@@ -1046,7 +1046,7 @@ app.scene("the secretary beside a todo by its talk alone stays while the words o
     await other.viewport(1440, 900);
     await other.attachWorkers();
     await other.navigate(`${WRITE_BASE}/#/secretary/default`);
-    await other.waitFor(`document.querySelectorAll("#view .turn-person").length > 0`, { timeout: 20000 });
+    await other.waitFor(`document.querySelectorAll("#view .turnheld[data-who=person]").length > 0`, { timeout: 20000 });
     await other.evaluate(`location.hash = "#/todo/${todos.checklist.id}"`);
     await other.waitFor(`document.querySelector("${composer}") !== null && ${said}.at(-1) === "Talking"`, { timeout: 20000 });
     await other.evaluate(`window.__aside = document.querySelector("${composer}").closest(".prosopon-tile")`);
@@ -1379,7 +1379,7 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
   await open();
   await app.page.untilHeld();
   await app.page.waitFor(
-    `${headed(`Talk about ${title} may not be on this device yet`)} && [...document.querySelectorAll("#view > .prosopon-tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes("anything new today"))`,
+    `${headed(`Talk about ${title} may not be on this device yet`)} && [...document.querySelectorAll("#view > .prosopon-tile .panelbody .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes("anything new today"))`,
     { timeout: 20000 },
   );
   await app.page.type(composer, "is the card renewed");
