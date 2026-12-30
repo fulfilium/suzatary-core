@@ -62,7 +62,10 @@ pub enum At {
     /// The talk about the thing `about` names.
     Talk { about: String },
     /// The secretary about the page a person was in last: `about` is `Local::Subject` as it stands.
-    Aside { about: String },
+    Aside {
+        #[ts(type = "string | null")]
+        about: Option<Reference>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -452,26 +455,32 @@ pub(crate) fn talked_in(about: Option<&Reference>) -> String {
     }
 }
 
-/// The register, the conversation and the thing of the secretary about `about`.
-fn panel(about: &str) -> (String, String, Option<Reference>) {
-    let thing = about.parse().ok();
-    (format!("panel/{about}"), talked_in(thing.as_ref()), thing)
+/// The register and the conversation of the secretary about `about`.
+fn panel(about: Option<&Reference>) -> (String, String) {
+    let named = about.map(ToString::to_string).unwrap_or_default();
+    (format!("panel/{named}"), talked_in(about))
 }
 
-/// The page a person was in last is another: the secretary opens about it as it would by itself.
-fn turned(m: &mut Model, about: &str) -> Vec<Effect> {
-    match &m.stands {
-        Stands::Aside(thing) if *thing != about.parse().ok() => {
+/// The page a person was in last is another: the secretary opens about it as it would by itself, with
+/// the question a person is writing.
+fn hear_about(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    match (&m.stands, read::<Option<Reference>>(reading)) {
+        (Stands::Aside(thing), Reading::Val { v: about }) if *thing != about => {
+            let writing = m.composer.clone().turned(about.as_ref());
             let (next, effects) = Conversation::init(Flags {
                 context: m.context.clone(),
-                at: At::Aside {
-                    about: about.to_owned(),
-                },
+                at: At::Aside { about },
             });
-            *m = next;
+            *m = Model {
+                composer: writing,
+                ..next
+            };
             effects
         }
-        Stands::Aside(_) | Stands::Talk(_) | Stands::Page => Vec::new(),
+        (
+            Stands::Aside(_) | Stands::Talk(_) | Stands::Page,
+            Reading::Val { .. } | Reading::Loading | Reading::Error { .. },
+        ) => Vec::new(),
     }
 }
 
@@ -558,20 +567,31 @@ impl Program for Conversation {
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
-        let (route, id, stands, focus, first) = match flags.at {
+        let (route, id, stands, composer, focus, first) = match flags.at {
             At::Page { id, focus, at } => {
-                (format!("conversation/{id}"), id, Stands::Page, focus, at)
+                let composer = Composer::of(&id, None);
+                (
+                    format!("conversation/{id}"),
+                    id,
+                    Stands::Page,
+                    composer,
+                    focus,
+                    at,
+                )
             }
             At::Talk { about } => {
-                let (route, id, about) = panel(&about);
-                (route, id, Stands::Talk(about), false, None)
+                let about = about.parse().ok();
+                let (route, id) = panel(about.as_ref());
+                let composer = Composer::of(&id, about.as_ref());
+                (route, id, Stands::Talk(about), composer, false, None)
             }
             At::Aside { about } => {
-                let (route, id, about) = panel(&about);
-                (route, id, Stands::Aside(about), false, None)
+                let (route, id) = panel(about.as_ref());
+                // One question whatever page it stands beside, so a press on another page loses no word.
+                let composer = Composer::of(DEFAULT.as_str(), None).turned(about.as_ref());
+                (route, id, Stands::Aside(about), composer, false, None)
             }
         };
-        let composer = Composer::of(&id, stands.about());
         let mut m = Model {
             context: flags.context,
             stands,
@@ -1124,10 +1144,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::About,
             reading,
             ..
-        } => match read::<String>(reading) {
-            Reading::Val { v } => turned(m, &v),
-            Reading::Loading | Reading::Error { .. } => Vec::new(),
-        },
+        } => hear_about(m, reading),
         Input::Moved { .. } | Input::Kept { .. } | Input::Changed { .. } => Vec::new(),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),

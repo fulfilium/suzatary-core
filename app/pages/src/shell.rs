@@ -1,6 +1,7 @@
 //! The shell's questions to the views module (`ask`) and their answers.
 
 use serde::{Deserialize, Serialize};
+use suzatary_base::reference::Reference;
 use ts_rs::TS;
 
 use crate::destination::Bar;
@@ -44,7 +45,7 @@ pub enum Answered {
     Login(Login),
     Key(Option<Action>),
     Shortcuts(Vec<Shortcut>),
-    Subject(String),
+    Subject(#[ts(type = "string | null")] Option<Reference>),
 }
 
 #[must_use]

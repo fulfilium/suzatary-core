@@ -12,7 +12,7 @@ export namespace desk {
     // What the view carries now.
     readonly shown: () => Shown
     // The reference the secretary beside a page is about: `named` is the one a page says for itself.
-    readonly subject: (chain: string, named: string | null) => string
+    readonly subject: (chain: string, named: string | null) => string | null
   }
 
   export type Asks = { readonly ask: (json: string) => string; readonly running_kept: (json: string) => string }

@@ -235,7 +235,9 @@ impl Model {
             .conversation
             .iter()
             .cloned()
-            .chain(beside.map(|about| talked_in(about.parse().ok().as_ref())))
+            .chain(
+                beside.map(|about| talked_in(about.as_ref().and_then(|r| r.parse().ok()).as_ref())),
+            )
             .collect()
     }
 

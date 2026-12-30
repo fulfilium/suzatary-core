@@ -18,8 +18,8 @@ pub(crate) struct Facts {
     pub(crate) secretary: Secretary,
     /// The applications that fit beside the page.
     pub(crate) beside: Vec<Beside>,
-    /// The reference each talk on the screen beside a page is about, empty for the whole conversation.
-    pub(crate) talks: Vec<String>,
+    /// The reference each talk on the screen beside a page is about, none for the whole conversation.
+    pub(crate) talks: Vec<Option<String>>,
     pub(crate) link: Link,
     pub(crate) held: Vec<Thing>,
     pub(crate) syncing: Vec<Sync>,

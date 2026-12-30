@@ -78,7 +78,7 @@ const named = new Map<string, string>();
 // The desk the host last arrived at an address with.
 let current: desk.T | null = null;
 // The secretary's application hears what the page last in focus is about.
-const about = (): void => subject.say(current?.subject(app.now().chain, named.get(current.shown().about.href) ?? null) ?? "");
+const about = (): void => subject.say(current?.subject(app.now().chain, named.get(current.shown().about.href) ?? null) ?? null);
 const desks = tab.cell(registers.desk);
 const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), () => views, {
   kept: () => desks.get(),

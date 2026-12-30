@@ -493,7 +493,7 @@ pub enum Local {
     Inset,
     /// The window's chrome (`Chrome`).
     Chrome,
-    /// The reference the secretary beside a page is about, empty for the whole conversation (`String`).
+    /// The reference the secretary beside a page is about, none for the whole conversation (`Option<Reference>`).
     Subject,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,

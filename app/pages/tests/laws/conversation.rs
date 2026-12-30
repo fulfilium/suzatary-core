@@ -164,10 +164,10 @@ fn at() -> impl Strategy<Value = conversation::At> {
             at: None,
         },
         conversation::At::Talk { about: about() },
-        conversation::At::Aside { about: about() },
         conversation::At::Aside {
-            about: String::new(),
+            about: about().parse().ok(),
         },
+        conversation::At::Aside { about: None },
     ])
 }
 
