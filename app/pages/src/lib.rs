@@ -209,10 +209,9 @@ viewtree::export_application!(Desk = desk::Desk);
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl Desk {
-    /// The person did `by` with the divider between the tiles `before` and `after`, and let it go.
-    ///
+    /// Moves a line.
     /// # Errors
-    /// Where `by` is no `Pull`.
+    /// A bad `by`.
     pub fn pull(
         &mut self,
         before: u32,
@@ -224,10 +223,9 @@ impl Desk {
         Ok(self.host.sent(desk::Msg::Pull { line, by }))
     }
 
-    /// The drawing while the divider is held there, as the page's own drawing is written.
-    ///
+    /// Draws a held line.
     /// # Errors
-    /// Where `by` is no `Pull`.
+    /// A bad `by`.
     pub fn pulling(
         &self,
         before: u32,
