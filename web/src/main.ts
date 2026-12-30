@@ -84,8 +84,8 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), (
   kept: () => desks.get(),
   moved: () => {
     about();
-    const kept = current?.shown().kept ?? "";
-    if (kept !== desks.get()) desks.set(kept);
+    // The window can move before the desk stands, and the desk still has to read what the device kept.
+    if (current !== null) desks.set(current.shown().kept);
     repaint(app.now());
   },
   arrived: (d) => {
