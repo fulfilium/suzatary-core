@@ -12,7 +12,7 @@ use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::source_health::Health;
 use suzatary_record::record::ChainEvent;
 use suzatary_signatures::signatures;
-use suzatary_store::store::{Signing, StoreError};
+use suzatary_store::store::{Reads as _, Signing, StoreError};
 
 /// Writers keep the whole register; a reader gets this, so it cannot speak of a source that is
 /// gone.
@@ -49,6 +49,17 @@ impl DeclaredHealth {
         Ok(false)
     }
 
+    /// # Errors
+    /// A chain that cannot be read, or that holds no object: it can not say whom it trusts.
+    fn begun(&self) -> Result<(), StoreError> {
+        for chain in &self.chains {
+            if chain.objects()?.is_empty() {
+                return Err(StoreError::unreadable("chain", "it holds nothing"));
+            }
+        }
+        Ok(())
+    }
+
     /// `register` without the sources that `of_tables` does not name in the instance file as it
     /// reads now, and without the devices no chain trusts.
     fn standing(
@@ -82,12 +93,15 @@ impl DeclaredHealth {
 
     /// Removes from the kept register each entry of what is gone; answers how many. The tables and
     /// the chains are read under the register's lock, so an entry written for a connection added
-    /// meanwhile is kept; where either cannot be read, nothing is removed.
+    /// meanwhile is kept. Where either cannot be read, or a chain holds nothing, as in the middle
+    /// of a restore, nothing is removed.
     pub(crate) fn clean(&self) -> Result<usize, StoreError> {
         let mut removed = Ok(0);
         self.kept.rewrite(|held| {
             let held = held?;
-            match self.standing(held.clone(), Declared::held) {
+            let standing =
+                (self.begun()).and_then(|()| self.standing(held.clone(), Declared::held));
+            match standing {
                 Ok(standing) => {
                     let gone = held.readings().count() - standing.readings().count();
                     removed = Ok(gone);
@@ -229,6 +243,13 @@ mod tests {
         assert_eq!(removed, gone.len());
         assert_eq!(health.healths().expect("the reading"), shown);
         assert_eq!(health.clean().expect("a second clean-up"), 0);
+
+        let chain = &instance.chains.first().events;
+        let aside = scratch.path().join("chain-aside");
+        std::fs::rename(chain, &aside).expect("the chain is moved away");
+        health.clean().expect_err("the chain holds nothing");
+        assert_eq!(register.healths().expect("the register"), left);
+        std::fs::rename(&aside, chain).expect("the chain is moved back");
 
         std::fs::write(&instance.path, "not an instance").expect("the file is replaced");
         health.clean().expect_err("no table can be read");

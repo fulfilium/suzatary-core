@@ -53,8 +53,8 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Sync each named plugin into the cache tier (every declared source and the Drive's probe,
-    /// when none is named). A mail reader or a sink
+    /// Sync each named plugin into the cache tier. When none is named, sync every declared source,
+    /// probe the Drive, and remove the health of connections and devices that are gone. A mail reader or a sink
     /// is refused by name.
     Sync(SyncArgs),
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
