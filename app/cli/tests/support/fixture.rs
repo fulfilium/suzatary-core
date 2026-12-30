@@ -139,21 +139,19 @@ steps = [
 /// The two Gmail tables `--connected gmail` appends: one named as its bundle and one named
 /// otherwise, both signing in as the bundle's one client.
 fn gmail_tables() -> String {
+    let pin = Pin::of_nothing(Whence::Release(gmail()));
     ["gmail", "gmail2"]
-        .map(|name| gmail_table(name, "\"read\", \"send\""))
+        .map(|name| {
+            let grant = name.to_ascii_uppercase();
+            format!(
+                "\n[[plugins]]\nname = \"{name}\"\n{}\
+                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
+                spelled(&pin)
+            )
+        })
         .concat()
-}
-
-/// A table of the Gmail bundle whose grant is for `purpose`; the bundle's setup asks for both.
-fn gmail_table(name: &str, purpose: &str) -> String {
-    let grant = name.to_ascii_uppercase();
-    format!(
-        "\n[[plugins]]\nname = \"{name}\"\n{}\
-         origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
-         flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
-         purpose = [{purpose}]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
-        spelled(&Pin::of_nothing(Whence::Release(gmail())))
-    )
 }
 
 fn fixture_release() -> Release {
@@ -1016,8 +1014,8 @@ fn a_sink_once_read_as_a_source(read: &crate::instance::Instance) -> anyhow::Res
 
 const OFFICE_EMAIL: &str = "office@example.test";
 
-/// The account `--connected gmail` appends beside the two tables of the bundle's setup: its table's
-/// grant reads and never sends, as the setup's does not, and its last sync succeeded.
+/// The account `--connected gmail` appends beside the two tables of the bundle's setup: its table
+/// declares no grant, where the setup asks for one, and its last sync succeeded.
 fn an_office_account(root: &Path) -> anyhow::Result<()> {
     use suzatary_health::health::{Healths, Outcome, SourceKey};
     let mut file = std::fs::OpenOptions::new()
@@ -1028,8 +1026,8 @@ fn an_office_account(root: &Path) -> anyhow::Result<()> {
         format!(
             "\n[[mail.accounts]]\nemail = \"{OFFICE_EMAIL}\"\nsubdir = \"office\"\nsync = \"plugin\"\n\
              plugin = \"office\"\ninbox_folders = [\"INBOX\"]\n\
-             {}",
-            gmail_table("office", "\"read\"")
+             \n[[plugins]]\nname = \"office\"\n{}origins = [\"https://api.example.test\"]\n",
+            spelled(&Pin::of_nothing(Whence::Release(gmail())))
         )
         .as_bytes(),
     )?;
