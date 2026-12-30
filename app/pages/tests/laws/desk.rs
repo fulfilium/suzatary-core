@@ -127,7 +127,8 @@ proptest! {
     }
 
     /// The secretary shown from a page is about that page, and once the two stand side by side about
-    /// the page a link in it opens. The device's own desk opens again about the same page.
+    /// the page a link in it opens, and after Back about a page that stands beside it. The device's own desk
+    /// opens again about the same page.
     #[test]
     fn the_secretary_is_about_the_last_page_in_focus(pages in prop::collection::vec((link(), link()), 1..6), room in viewport()) {
         let mut host = Host::new(None, room, "#/");
@@ -143,8 +144,11 @@ proptest! {
             let again = Host::new(Some(&kept), room, &host.at);
             prop_assert_eq!((again.here(), again.about(), &again.at), (host.here(), host.about(), &host.at));
             if let Some(tile) = host.tile(&page) {
+                let was = host.at.clone();
                 host.press(tile, &Route::parse(&next).href());
                 prop_assert_eq!(host.about(), host.here());
+                host.go(&was);
+                prop_assert!(host.tile(&host.about()).is_some());
             }
         }
     }

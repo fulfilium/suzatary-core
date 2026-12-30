@@ -21,7 +21,7 @@ pub struct Model {
     /// The desk on the screen, with where its lines stand and the ways of the applications no pane
     /// shows. The address carries neither.
     tiles: tiles::Desk<Route>,
-    /// The last page in focus that is not the secretary's.
+    /// The page the secretary is about: the last one that had the focus, while the secretary has it.
     about: Route,
     room: Viewport,
 }
@@ -313,17 +313,14 @@ impl Model {
         }
     }
 
-    fn takes(&mut self, tiles: tiles::Desk<Route>) {
-        if *tiles.panes().path().first().page() != Route::Aside {
-            self.about = tiles.focused().page().clone();
-        }
-        self.tiles = tiles;
-    }
-
     /// The address moved: the desk's print in its place where the desk reads it otherwise than
     /// it was written (a tree it cannot read).
     fn changed(&mut self, url: &str) -> Vec<Navigate<String>> {
-        self.takes(tiles::parse(bare(url), &self.tiles));
+        let tiles = tiles::parse(bare(url), &self.tiles);
+        if tiles != self.tiles {
+            self.about = self.about(&tiles);
+            self.tiles = tiles;
+        }
         let printed = self.address();
         if printed == url {
             Vec::new()
@@ -347,18 +344,23 @@ impl Model {
             Origin::Tile { key } => self.tiles.by_key(key),
             Origin::Outside => None,
         };
-        let target = match leaf {
+        let to = |target| (self.about(&target), target);
+        let (about, target) = match leaf {
             Some(id) => {
                 let from = tiles::act(self.tiles.clone(), Act::Focus(id));
-                tiles::act(from, Act::Link(Route::parse(&href)))
+                to(tiles::act(from, Act::Link(Route::parse(&href))))
             }
-            None if href == Route::Aside.href() => self.with_secretary(),
-            None if self.drawing(self.room).offers(&href) => tiles::parse(bare(&href), &self.tiles),
-            None => tiles::go(bare(&href), &self.tiles),
+            None if self.drawing(self.room).offers(&href) => {
+                to(tiles::parse(bare(&href), &self.tiles))
+            }
+            // Shown from a page, the secretary is about that page also where it takes its pane.
+            None if href == Route::Aside.href() => (self.about.clone(), self.with_secretary()),
+            None => to(tiles::go(bare(&href), &self.tiles)),
         };
         let entry = tiles::entry(&self.tiles, &target, self.room, &measures());
         // The address carries no line: the desk acted on is kept, so its print reads as itself.
-        self.takes(target);
+        self.about = about;
+        self.tiles = target;
         let url = self.address();
         match (push, entry) {
             (true, Entry::Push) => Navigate::Push { url },
@@ -415,6 +417,28 @@ impl Model {
             kept: self.kept(),
             drawing,
         }
+    }
+
+    /// The page the secretary is about once the desk is `next`: the one in focus. Where the secretary
+    /// has the focus, that is the page it was about while that one is drawn, then the page its pane is
+    /// at now (Back), then the first page drawn beside; with none drawn it stays the same.
+    fn about(&self, next: &tiles::Desk<Route>) -> Route {
+        let page = |path: &tiles::Path<tiles::Leaf<Route>>| path.focused().page().clone();
+        if !of_secretary(next.panes().path()) {
+            return page(next.panes().path());
+        }
+        let tiles = drawn(next, self.room).tiles;
+        let mut others = next.panes().paths();
+        others.retain(|path| {
+            !of_secretary(path) && tiles.iter().any(|t| t.key == path.focused().id().key())
+        });
+        let left = self.tiles.panes().path().first().page();
+        others
+            .iter()
+            .find(|path| *path.focused().page() == self.about)
+            .or_else(|| others.iter().find(|path| path.first().page() == left))
+            .or_else(|| others.first())
+            .map_or_else(|| self.about.clone(), |path| page(path))
     }
 
     fn secretary(&self, aside: &App<Face>) -> Secretary {
@@ -479,6 +503,11 @@ fn beside(app: &App<Face>) -> Option<&str> {
         Stands::Fits { beside } => Some(beside),
         Stands::Focused | Stands::Drawn | Stands::Behind | Stands::Away => None,
     }
+}
+
+/// Whether the pane is the secretary's, whichever page it is at.
+fn of_secretary(path: &tiles::Path<tiles::Leaf<Route>>) -> bool {
+    *path.first().page() == Route::Aside
 }
 
 /// An address without its `#`, as the layout reads it.
