@@ -30,8 +30,13 @@ import once from "../algebra/once"
 import sources from "../algebra/source"
 import { fragments } from "../wire/api"
 
-/** The last fold read at the box's heads, kept on the device and dated, for the first paint of the next visit. */
-function keep({ at, entries }: Pick<FoldPayload, "at" | "entries">, fetchedAt: number): void {
+/**
+ * The fold the page took from a reading about now, kept on the device and dated, for the first paint of the next visit:
+ * the person's own acts are in it, so no line they finished comes back and none they added is missing.
+ */
+function keep({ at, by, entries }: Extract<onscreen.Fold, { type: "Shown" }>): void {
+  if (by.type !== "Now") return
+  const fetchedAt = by.reader.type === "Box" ? by.reader.fetchedAt : time.now()
   const printed = printFold({ at, fetchedAt, entries })
   // A fold too big is not kept, rather than evicting the reader's remembered filter for it.
   if (fits(printed)) kv.local.set(cacheKey(), printed)
@@ -277,8 +282,6 @@ export async function followFold(): Promise<void> {
   if (app.now().chain !== chain) return
   if (!held) return refetchFold()
   await drawMissing()
-  const shown = store.state()
-  if (app.now().chain === chain && shown.type === "Shown") keep(shown, time.now())
 }
 
 /** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
@@ -373,6 +376,9 @@ async function ordered(chain: string, mine: heads.Heads, next: (order: Order) =>
     const order: Order = was === null ? "Unknown" : await ask({ type: "Order", chain, a: mine, b: was }, "Page")
     if (store.state() !== shown) continue
     store.dispatch(next(order))
+    const took = store.state()
+    // A reading the fold refused, or one of a chain since left, changes no copy.
+    if (took !== shown && took.type === "Shown" && app.now().chain === chain) keep(took)
     return
   }
 }
@@ -417,7 +423,6 @@ export function refetchFold(): Promise<void> {
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
       void ask({ type: "Told", reader: `box/${on}`, left: excluded.told(excluded.NONE, payload.failed) }, "Shell")
       boxRead = true
-      keep(payload, fetchedAt)
       await richkeep.keep(payload.entries).catch(() => {})
       // A fetch that worked means the network is back, so whatever is still held goes now.
       void sync()
@@ -435,7 +440,7 @@ export function refetchFold(): Promise<void> {
   return coming
 }
 
-/** Whether this tab has read the box's fold: only it carries what the box rendered and is kept as the dated copy. */
+/** Whether this tab has read the box's fold, which carries what the box rendered. */
 let boxRead = false
 
 /**
