@@ -15,19 +15,19 @@ export namespace spec {
     readonly kept: () => string | null
     readonly moved: () => void
     readonly arrived: (desk: desk.T) => void
-    // Asks for an address from outside every tile.
-    readonly request: (to: Navigate<string>) => void
+    // Asks, from outside every tile, for the desk with a pane closed.
+    readonly close: (to: Navigate<string>) => void
   }
 
   // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it. Its
   // address is a desk, as a crumb's is, so it is asked from outside the tile it stands in.
-  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, request: Around["request"]): (() => void) => {
+  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, close: Around["close"]): (() => void) => {
     const link = el("a", { class: names.of("button") })
     link.addEventListener("click", e => {
       const url = address.followed(e)
       if (url === null) return
       e.preventDefault()
-      request({ type: "Push", url })
+      close({ type: "Push", url })
     })
     const head = el("div", { class: "tilehead" }, link)
     const draw = (): void => {
@@ -58,7 +58,7 @@ export namespace spec {
         const draw = await pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer })
         return root => {
           const page = draw(root)
-          const unhear = closing(root, mount.place, around.request)
+          const unhear = closing(root, mount.place, around.close)
           return { destroy: () => (unhear(), page.destroy()) }
         }
       },

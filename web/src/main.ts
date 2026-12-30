@@ -93,7 +93,11 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), (
     about();
     arrive(d.shown().here);
   },
-  request: (to) => host.request(to),
+  // The link pressed goes with its pane, so the keyboard goes to the first page that stays.
+  close: (to) => {
+    host.request(to);
+    void host.idle().then(() => (document.activeElement === document.body ? focus.heading(byId("view")) : undefined));
+  },
 }));
 
 const sheets = sheet.sheets(host.request);
