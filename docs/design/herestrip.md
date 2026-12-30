@@ -6,6 +6,10 @@ picture is a drawing of an invented store, made from the app's own pages, tokens
 the strip at the bottom shut and open. Sheets 6 to 9 show only today's page and the top form: a refused
 change, a phone of 360 px, and a wide window. Open a picture to see it at full size.
 
+**The left slot is gone since.** The way back stands above each pane, as the names of the pages a person came
+through, and "Close" at a pane's head takes the place of "Hide". What this page says of the left slot, of the
+crumb row and of "Hide" is the design before that.
+
 ## The strip
 
 The strip is one row, 48 px high. It has three slots, and each slot has one meaning on every page.

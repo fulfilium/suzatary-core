@@ -29,8 +29,7 @@ pub(crate) enum Part {
     App,
 }
 
-/// In the bar's order, which the root's children keep. Briefing is today's briefing; the list of
-/// earlier days is one tap back from it.
+/// In the bar's order. Briefing is today's briefing.
 #[must_use]
 pub(crate) fn all() -> [Destination; 8] {
     let at = |route, label, part, key| Destination {
