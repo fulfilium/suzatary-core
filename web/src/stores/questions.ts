@@ -119,7 +119,8 @@ export namespace questions {
     // The chains the box serves: each is held, and pulled with the open one's exchange.
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
-    List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
+    // `here`: what the device holds now or `Unheld`, so the answer waits for no fetch of a chain's objects.
+    List: { q: { readonly chain: string; readonly at: string | null; readonly here?: boolean }; a: Listed }
     // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // What the tab wrote that the box has not taken.
@@ -260,8 +261,8 @@ export namespace questions {
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
     // Every held chain's objects fetched, then `read` in the turn that found none missing: an object another tab wrote can
     // enter a store between two turns. A fetch that fails ends the wait, and the chain it failed for reads as unheld.
+    const lacks = (c: chainsync.Chain): boolean => c.sync.sync.landed() && literals.lacking(c.store) > 0
     const readAll = async <A>(read: () => A | Promise<A>): Promise<A> => {
-      const lacks = (c: chainsync.Chain): boolean => c.sync.sync.landed() && literals.lacking(c.store) > 0
       for (;;) {
         const fetched = await Promise.all(chains.held().map(c => chains.readable(c.name).then(() => true, () => false)))
         if (fetched.includes(false) || !chains.held().some(lacks)) return read()
@@ -401,7 +402,8 @@ export namespace questions {
         case "List":
           return chains.ready(q.chain).then(async c => {
             const unsent = await unsentOf(c)
-            return readAll(() => listed(c, q.at, unsent))
+            const now = (): Listed => (chains.held().some(lacks) ? { type: "Unheld" } : listed(c, q.at, unsent))
+            return q.here === true ? now() : readAll(() => listed(c, q.at, unsent))
           })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)

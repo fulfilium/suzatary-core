@@ -186,24 +186,28 @@ async function covers(chain: string, mine: heads.Heads, named: heads.Heads | nul
   return order === "Same" || order === "Above"
 }
 
+/** The chains this page has read whole off the device: a later move of one brings few objects, which its pull soon has. */
+const heldWhole = new Set<string>()
+
 /**
- * A chain's fold as the device reads it, once it holds the heads the box last said, pulling
- * once where it does not; `null` where it holds nothing of the chain or cannot reach those heads.
+ * A chain's fold as the device reads it with no fetch of its own, once it holds the heads the box last said; `null`
+ * where it does not. Only a chain held whole before waits for the pull on its way, so no reader waits for a first copy.
  */
 async function ownFold(chain: string): Promise<FoldPayload | null> {
   const named = boxHeads().get(chain) ?? null
-  const read = async (): Promise<{ fold: FoldPayload; whole: boolean } | null> => {
-    const listed = await ask({ type: "List", chain, at: time.moment() }, folding())
+  const read = async (): Promise<{ fold: FoldPayload; current: boolean } | null> => {
+    const listed = await ask({ type: "List", chain, at: time.moment(), here: true }, folding())
     if (listed.type === "Unheld") return null
-    return { fold: listed.fold, whole: await covers(chain, ownHeads(listed.fold, chain), named) }
+    heldWhole.add(chain)
+    return { fold: listed.fold, current: await covers(chain, ownHeads(listed.fold, chain), named) }
   }
   try {
     let got = await read()
-    if (got !== null && !got.whole) {
-      await ask({ type: "Exchange", chain }, "Shell")
+    if (got?.current !== true && heldWhole.has(chain)) {
+      await pulling
       got = await read()
     }
-    return got?.whole ? got.fold : null
+    return got?.current ? got.fold : null
   } catch {
     return null
   }
@@ -275,13 +279,18 @@ export async function followFold(): Promise<void> {
   if (app.now().chain === chain && shown.type === "Shown") keep(shown, time.now())
 }
 
-/** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
-export const sync: () => Promise<void> = serial.of(() =>
+const exchanged = serial.of(() =>
   ask({ type: "Exchange", chain: app.now().chain }, "Shell").then(
     () => undefined,
     () => undefined,
   ),
 )
+
+/** The last exchange asked for, done or on its way. */
+let pulling: Promise<void> = Promise.resolve()
+
+/** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
+export const sync = (): Promise<void> => (pulling = exchanged())
 
 /** Of the heads the box names for `chain` after `was`, those this tab did not make. */
 export const elsewhere = (chain: string, was: heads.Heads, now: heads.Heads): Promise<readonly string[]> =>
@@ -297,6 +306,7 @@ export async function resetChain(chain: string, shown: ReadonlySet<string>): Pro
     const failed = await ask({ type: "ResetChain", chain, shown: [...shown] }, "Page")
     failed.forEach(told)
     if (failed.length > 0 || chain !== app.now().chain) return
+    heldWhole.delete(chain)
     store.dispatch({ type: "Reset" })
     await foldHeld()
   } catch {
@@ -343,6 +353,7 @@ async function shownHeld(): Promise<boolean> {
     if (listed.type === "Unheld") return false
     // The fold the loader asked the box for is read from what the device holds instead, so its answer goes unread.
     primed.cancel(primed.fold(chain))
+    heldWhole.add(chain)
     return await showFold(listed, chain, at)
   } catch {
     return false
