@@ -1662,6 +1662,17 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
     base: WRITE_BASE,
   },
+  // How the connections did when last used: an account's syncs, a sink with no delivery recorded and one whose last failed.
+  ...(["mail", "plugins"] as const).map((group) => ({
+    name: `settings-${group}`,
+    hash: "#/settings",
+    ready: `document.querySelector('.settingsgroup[data-group="${group}"] .settingsline') !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.querySelector(".settingscards") === null`);
+      await page.evaluate(`(() => { document.querySelector('.settingsgroup[data-group="${group}"]').scrollIntoView({ block: "start" }); scrollBy(0, -90); })()`);
+    },
+  })),
   // The device section a link to `Device` brings into view, on the fixture's IP address: no pairing code.
   {
     name: "settings-device",

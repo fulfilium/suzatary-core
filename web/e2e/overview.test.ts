@@ -53,6 +53,11 @@ app.scene("only what is connected is drawn, grouped, and no line names a key", a
     "Work",
     "a link is named for what the owner calls it",
   );
+  assert.equal(
+    await app.page.evaluate<string>(`document.querySelector('.settingsline[data-line="plugin:fcm"] .settingshealth').textContent`),
+    "Ready. No delivery is recorded yet.",
+    "a failure from a day the sink was run as a source is not the sink's",
+  );
   const said = await app.page.evaluate<string>(`document.body.textContent`);
   const answered = await app.page.evaluate<string>(`fetch("/api/overview").then((r) => r.text())`);
   // Every card the page draws, as the box answers its row: the act a secret card carries is in words too.

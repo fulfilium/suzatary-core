@@ -5,7 +5,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::secrets::SecretState;
-use suzatary_health::health::{Instant, Reading};
+use suzatary_health::health::{Instant, Reading, SourceKey};
 
 /// Where a line stands; the arms are ordered by how much they ask of the owner, which
 /// [`Standing::join`] reads, so do not reorder them.
@@ -23,7 +23,14 @@ pub enum Standing {
         /// ISO 8601, UTC.
         at: String,
     },
+    /// The other end answered the last delivery.
+    Used {
+        /// ISO 8601, UTC.
+        at: String,
+    },
     Unobserved,
+    /// In place, and the register holds no delivery through it.
+    Ready,
     Locked,
     StoreFailed,
     Unreadable {
@@ -61,7 +68,9 @@ impl Standing {
             Standing::Kept
             | Standing::Synced { .. }
             | Standing::Answered { .. }
-            | Standing::Unobserved => false,
+            | Standing::Used { .. }
+            | Standing::Unobserved
+            | Standing::Ready => false,
             Standing::Locked
             | Standing::StoreFailed
             | Standing::Unreadable { .. }
@@ -129,6 +138,25 @@ impl Standing {
                 words,
                 at: stamp(at),
             },
+        }
+    }
+
+    /// What the last use of `source` came to, in the words of that use: nothing checks a sink, so
+    /// one with no delivery recorded is ready, not unobserved.
+    #[must_use]
+    pub fn of_use(source: &SourceKey, reading: Option<Reading>) -> Self {
+        match source {
+            SourceKey::Delivery(_) => match reading {
+                None => Self::Ready,
+                Some(Reading::Ok { at }) => Self::Used { at: stamp(at) },
+                Some(failing @ Reading::Failing { .. }) => Self::of_health(Some(failing)),
+            },
+            SourceKey::Mail(_)
+            | SourceKey::Plugin(_)
+            | SourceKey::Link { .. }
+            | SourceKey::Drive
+            | SourceKey::Search
+            | SourceKey::Device(_) => Self::of_health(reading),
         }
     }
 

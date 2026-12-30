@@ -29,6 +29,8 @@ serde.workspace = true
 chrono.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
+# A component's names, read without compiling it.
+wasmparser.workspace = true
 # A plugin's clock subscriptions sleep on the runtime wasmtime-wasi already runs.
 tokio.workspace = true
 # A service account's assertion is an RS256 JWT, signed here.

@@ -34,7 +34,7 @@ use suzatary_plugin::{
     Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Object,
     Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
 };
-use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reaches, Reads, admit};
+use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reaches, Reads, World, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
 /// answers.
@@ -879,7 +879,8 @@ fn a_session_opens_only_under_a_declared_grant_that_admits_a_read() {
 }
 
 /// A mailbox loads as a mailbox and not as a source, and a source loads as a source and not as a
-/// mailbox: each world links only its own imports.
+/// mailbox: each world links only its own imports. The world read from the bytes alone, which
+/// Settings takes, is the one the host loads.
 #[test]
 fn each_world_has_only_its_own_imports() {
     let server = Server::start();
@@ -905,6 +906,14 @@ fn each_world_has_only_its_own_imports() {
         &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
     );
     assert!(matches!(as_mailbox, Err(LoadError::NotASource(_))));
+    for (name, world) in [
+        ("fence.wasm", World::Source),
+        ("mailbox.wasm", World::Mailbox),
+        ("sink.wasm", World::Sink),
+    ] {
+        let read = suzatary_plugin::world_of(&read("SUZATARY_FENCE_PLUGINS", name));
+        assert_eq!(read, Some(world), "{name}");
+    }
 }
 
 /// A manifest of the fence plugin that declares one header, and reaches its server only under

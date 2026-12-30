@@ -8,6 +8,27 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.57] - 2026-12-30
+
+- Completes `inboxjumpsonce`: The Inbox doesn't jump when your answer arrives
+- Completes `newkeypicture`: The pictures of making a new device key are taken every time
+
+### Changed
+- A line between two panes stays where you put it, and moving it changes only the two panes it
+  stands between. A finger takes it from 22 px away, Escape during a drag puts it back, a tap on
+  its handle or an arrow key moves it to the next quarter, third or half, and Home and End move
+  it to its ends. A mouse now takes it only in the gap between the two.
+- In the Inbox, the card that asks for a sign-in's code waits above what you are reading and is
+  counted as new, also when you started the sign-in yourself.
+- After a change to a todo, an open page downloads the text that changed, not the whole list again.
+
+### Fixed
+- The check that takes the pictures of making a new device key waits for the page to load
+  again before it goes on, so it no longer fails there.
+- An answer you gave in the Inbox no longer leaves the "Settled today" pile for a moment and comes back.
+- The Inbox shows its first card sooner after opening: the page's store writes the letter it
+  would send once, when it is read, and no longer at every step of taking the Inbox in.
+
 ## [2.2.56] - 2026-12-30
 
 ### Changed

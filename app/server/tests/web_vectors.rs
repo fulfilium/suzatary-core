@@ -2561,6 +2561,13 @@ fn the_answers_vector_holds_every_answer() {
                 line("plugin:ntfy", "ntfy", Standing::Locked, &[]),
                 line("plugin:fcm", "fcm", Standing::StoreFailed, &[]),
                 line("plugin:due", "due", Standing::Unobserved, &[]),
+                line("plugin:relay", "relay", Standing::Ready, &[]),
+                line(
+                    "plugin:pager",
+                    "pager",
+                    Standing::Used { at: stamp(at) },
+                    &[],
+                ),
                 line(
                     "plugin:rota",
                     "rota",

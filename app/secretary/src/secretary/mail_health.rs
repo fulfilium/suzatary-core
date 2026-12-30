@@ -27,6 +27,7 @@ impl<'a> Subject<'a> {
             SourceKey::Device(key) => Some(Self::Device(key)),
             SourceKey::Plugin(_)
             | SourceKey::Link { .. }
+            | SourceKey::Delivery(_)
             | SourceKey::Drive
             | SourceKey::Search => None,
         }

@@ -125,6 +125,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 # THE PLUGIN RUNTIME: the component model under cranelift, no other default.
 wasmtime = { version = "49", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+# The parser wasmtime itself reads a component with, so its version is wasmtime's.
+wasmparser = { version = "0.258", default-features = false, features = ["std", "component-model"] }
 # Preview 2: clocks, randomness, streams and environment, never a filesystem or a socket.
 wasmtime-wasi = { version = "49", default-features = false, features = ["p2"] }
 # The guest side of the same worlds, for `plugin-fence`.

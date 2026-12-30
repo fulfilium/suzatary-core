@@ -128,7 +128,7 @@ pub fn delivered(plugin: &PluginName, at: Instant, came: Result<(), &str>) -> He
         Ok(()) => (Outcome::Succeeded, ""),
         Err(why) => (Outcome::Failed(Failure::Unclassified), why),
     };
-    Healths::one(SourceKey::Plugin(plugin.clone()), at, outcome, words)
+    Healths::one(SourceKey::Delivery(plugin.clone()), at, outcome, words)
 }
 
 #[cfg(test)]
