@@ -13,6 +13,7 @@ GET /api/content read -
 POST /api/devices/ask act possession
 POST /api/devices/report act signed
 GET /api/fold read -
+GET /api/fragments read -
 GET /api/held/reveal device signed
 GET /api/mail/inbox read -
 GET /api/mail/message/{id} read -
@@ -53,6 +54,7 @@ GET /api/{chain}/chain read -
 GET /api/{chain}/content read -
 GET /api/{chain}/events read -
 GET /api/{chain}/fold read -
+GET /api/{chain}/fragments read -
 GET /api/{chain}/me read -
 POST /api/{chain}/objects act -
 GET /api/{chain}/prices read -

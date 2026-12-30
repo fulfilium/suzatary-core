@@ -12,13 +12,13 @@ use crate::wire::{DecidedIn, DeviceReport, InChain, StoreName, UnmadeClass, Unma
 
 impl DeviceReport {
     /// The most unmade decisions a report names.
-    pub const MOST_UNMADE: usize = 8;
+    const MOST_UNMADE: usize = 8;
     /// The most characters of an error, the core's or Google's, a report carries.
-    pub const MOST_ERROR: usize = 300;
+    const MOST_ERROR: usize = 300;
     /// The most characters of an app's version.
-    pub const MOST_VERSION: usize = 40;
+    const MOST_VERSION: usize = 40;
     /// The characters of a token's sha256 in hex.
-    pub const MOST_DIGEST: usize = 64;
+    const MOST_DIGEST: usize = 64;
 }
 
 /// A report read once: the result it joins to the device's register, the words it says, and

@@ -505,6 +505,22 @@ fn todos_from(
         .collect())
 }
 
+/// The HTML of the texts `wanted` names among those [`warmable`] answers: what a [`fold`] would
+/// draw, to a caller that may read one.
+pub fn fragments(
+    render: &dyn Render,
+    store: &dyn Prodrome<ChainEvent>,
+    untrusted: &Untrusted,
+    now: Datetime,
+    wanted: &query::Hashes,
+) -> Answered<wire::FragmentsPayload> {
+    let sources = warmable(store, untrusted, now)?;
+    let wanted = wanted.iter().map(ToString::to_string).collect();
+    Ok(wire::FragmentsPayload {
+        fragments: view::fragments(render, &sources, &wanted),
+    })
+}
+
 /// The chain's confirmed markup worth compiling at `now`.
 pub fn warmable(
     store: &dyn Prodrome<ChainEvent>,
