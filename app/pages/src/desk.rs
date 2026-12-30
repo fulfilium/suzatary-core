@@ -1,6 +1,5 @@
-//! The app's one `viewtree::Application`: a `tiles::Desk` of the app's pages, arranged for the room and
-//! drawn by the host. The secretary (`Route::Aside`) is about the page in focus in the application
-//! that had the focus last, itself left out.
+//! The app's one `viewtree::Application`: a `tiles::Desk` of its pages. The secretary (`Route::Aside`) is
+//! about the page in focus in the application that had the focus last, itself left out.
 
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
@@ -18,8 +17,6 @@ pub struct Desk;
 
 #[derive(Clone)]
 pub struct Model {
-    /// The desk on the screen, with where its lines stand and the ways of the applications no pane
-    /// shows. The address carries neither.
     tiles: tiles::Desk<Route>,
     /// The application that had the focus last, the secretary left out.
     heard: Route,
@@ -53,8 +50,7 @@ pub enum Msg {
 pub enum Said {
     /// The room's `w` and `h` in pixels at the 16px root.
     Room { w: u32, h: u32 },
-    /// "Close" at the head of the pane of the application at `app`. The desk without the pane may print
-    /// as a page alone, which a link to that page prints as too, so the press names the pane.
+    /// "Close" of the pane of the application at `app`: the desk without it may print as a link does.
     Close { app: String },
 }
 
@@ -73,9 +69,9 @@ pub enum Origin {
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DeskFlags")]
 pub struct Opening {
-    pub url: String,
-    pub w: u32,
-    pub h: u32,
+    pub(crate) url: String,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
     /// `Shown::kept` as the device last kept it.
     pub kept: Option<String>,
 }
@@ -189,8 +185,7 @@ impl viewtree::host::Hosted for Desk {
     }
 }
 
-/// What the app adds to each leaf the host draws: its address, its label, its route as data and whether
-/// that page draws the shell's fold.
+/// What the app adds to each leaf the host draws.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "DeskLeaf")]
 pub struct Face {
@@ -211,7 +206,6 @@ impl Face {
         }
     }
 
-    /// The address the leaf stands at.
     #[must_use]
     pub fn href(&self) -> &str {
         &self.href
@@ -227,16 +221,16 @@ impl Dressed for Route {
     }
 }
 
-/// What the desk's view hands the host: the host's drawing, what stands around it, and the focused leaf.
+/// What the desk's view hands the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Shown {
     pub drawing: Drawing<Face>,
-    pub bar: Bar,
+    pub(crate) bar: Bar,
     /// The applications a pane of their own has room for beside the focused one.
     pub(crate) beside: Vec<Beside>,
     pub(crate) secretary: Secretary,
-    pub here: Face,
-    /// The address of the tile in focus: its page's, without what the address adds to it.
+    pub(crate) here: Face,
+    /// The focused page's address, without what the address adds to it.
     pub(crate) focused: String,
     /// The page the secretary beside a page is about.
     pub about: Face,
@@ -245,8 +239,7 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// The addresses of desks drawn around the tiles, "Close" left out (`Said::Close`): a press of one goes
-    /// to its desk.
+    /// The addresses of the desks a press around the tiles goes to; `Said::Close` is not one.
     pub fn offered(&self) -> impl Iterator<Item = &str> {
         let Drawing { rows, .. } = &self.drawing;
         let crumbs = rows.iter().flat_map(|r| &r.crumbs).map(|c| &c.to);
@@ -275,8 +268,7 @@ pub(crate) enum Secretary {
 }
 
 /// The arrangement's lengths, from the tokens.
-#[must_use]
-pub fn measures() -> Measures {
+fn measures() -> Measures {
     // Where pages have no room side by side the focused one is drawn alone: no height is enough
     // for a stack, so a phone shows one page.
     Measures {
@@ -386,7 +378,7 @@ impl Model {
 
     /// The desk's print, `#` first.
     #[must_use]
-    pub fn address(&self) -> String {
+    pub(crate) fn address(&self) -> String {
         address(&self.tiles)
     }
 

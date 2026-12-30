@@ -1,5 +1,4 @@
-//! The app's address of one page, parsed once into a closed sum and printed back: the one
-//! grammar of its links. The host reads a route as data, never as text.
+//! The address of one page: the one grammar of the app's links. The host reads a route as data.
 
 use std::collections::BTreeMap;
 
@@ -68,8 +67,7 @@ pub enum Route {
         #[ts(type = "number | null")]
         at: Option<u64>,
     },
-    /// The secretary about the page the person is on: which page that is, the desk says
-    /// (`desk::Shown`), so the address names none.
+    /// The secretary about the page the person is on, which the desk says (`desk::Shown`).
     Aside,
     /// The talk about one thing, by its reference's text.
     Talk {
@@ -270,8 +268,7 @@ impl Route {
         }
     }
 
-    /// The applications a button opens: the bar's, in its order, then the secretary beside a page,
-    /// whose button is the strip's.
+    /// The applications a button opens: the bar's, in its order, then the strip's.
     #[must_use]
     pub fn applications() -> Vec<Route> {
         crate::destination::all()
@@ -291,9 +288,8 @@ pub(crate) enum Fold {
 }
 
 impl Route {
-    /// The page a tile of this route mounts, `#` first: a page takes a move to another route of
-    /// its own on itself and stays mounted, the list a share opens and the address it puts back,
-    /// and the Typst list's open todo; every other route is a page of its own.
+    /// The page a tile of this route mounts, `#` first. A page stays mounted over its own routes: the list
+    /// with the add sheet up, the Typst list with a todo open.
     #[must_use]
     pub fn page(&self) -> String {
         match self {

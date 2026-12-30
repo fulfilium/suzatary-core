@@ -13,9 +13,8 @@ use crate::zone::{Offset, ms, next_day_ms};
 mod stale;
 pub(crate) use stale::Banner;
 
-/// The open chain's fold on screen, which the host steps with each reading as it lands
-/// (`web/src/app/store.ts`): nothing yet, or one reading's rows, each value as the screen
-/// observes it (its whole percent).
+/// The open chain's fold on screen, each value as the screen observes it (its whole percent).
+/// `web/src/app/store.ts` steps it with each reading.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenFold")]
