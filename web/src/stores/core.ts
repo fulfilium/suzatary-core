@@ -571,7 +571,7 @@ export const movedIn = (s: Session, held: readonly (readonly [string, number])[]
   orThrow("moved", s.moved(JSON.stringify(held)), arr(str));
 export const drawnIn = (s: Session): readonly string[] => orThrow("drawn", s.drawn(), arr(str));
 
-/** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
+/** What to do after each read that names what the device lacks and each fetch of it (`app/wasm/src/relist.rs`). */
 interface Relist {
   listed: (need: string) => string;
   fetched: (came: boolean) => void;

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
+import { PHONE, WRITE_BASE, addTodo, atTheTerminal, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
 
@@ -114,4 +114,17 @@ app.scene("an opening asks for each fold at most once, also when the heads arriv
   await quiet();
   const asked = stop().flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? []);
   assert.deepEqual(asked.sort(), ["life", "suzatary"]);
+});
+
+app.scene("a change made elsewhere draws its new text without downloading the fold", async () => {
+  await app.page.viewport(...PHONE);
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page, "life");
+  const id = await addTodo(app.page, "Water the landing fern");
+  const stop = await app.page.wire();
+  atTheTerminal(["todo", "update", id, "--body", "Water the *kitchen* fern"]);
+  await app.page.waitFor(`document.querySelector('${row(id)} strong')?.textContent === "kitchen"`, { timeout: 15000 });
+  const asked = stop().map((w) => new URL(w.url).pathname);
+  assert.deepEqual(asked.filter((p) => p.endsWith("/fold")), []);
+  assert.ok(asked.includes("/api/life/fragments"), "the new text's HTML was asked by name");
 });

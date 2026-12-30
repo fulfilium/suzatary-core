@@ -9,7 +9,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { ensureFold, readFolds, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -80,7 +80,7 @@ export namespace local {
   const decisions = asked.family(
     (chain: string) => chain,
     async (chain: string) => {
-      const [fold, core] = await Promise.all([boxFolds.of(chain), remote.core()])
+      const [fold, core] = await Promise.all([readFolds.of(chain), remote.core()])
       return decided(chain, fold, () => text.said<Answer<"Decisions">>(core.local_decisions(JSON.stringify(fold))))
     },
   )

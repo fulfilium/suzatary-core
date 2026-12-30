@@ -1,7 +1,7 @@
-//! A conversations list asked for, from its first read to its answer. A read that names title
-//! lines the device lacks is answered by fetching them and reading again, until a read names the
-//! lines the last fetch asked for (they did not come) or a fetch fails. One value for each ask:
-//! two lists asked at once do not share a step.
+//! A read that names what the device lacks, from the first to the answer: a conversations list
+//! naming title lines, a fold naming texts it has no HTML for. What is named is fetched and the
+//! read made again, until a read names what the last fetch asked for (it did not come) or a
+//! fetch fails. One value for each read: two made at once do not share a step.
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -26,9 +26,9 @@ enum State {
 #[derive(Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Relisting {
-    /// Fetch these title lines, then say how it ended.
+    /// Fetch these, then say how it ended.
     Fetch { need: Vec<String> },
-    /// Answer with the list just read.
+    /// Answer with what was just read.
     Answer,
 }
 
@@ -40,7 +40,7 @@ enum Misordered {
 }
 
 impl State {
-    /// The list was read, lacking the title lines `need`.
+    /// A read was made, lacking `need`.
     fn listed(self, need: Vec<String>) -> Result<(State, Relisting), Misordered> {
         match self {
             State::Reading { asked } if !need.is_empty() && need != asked => Ok((
@@ -54,7 +54,7 @@ impl State {
         }
     }
 
-    /// The fetch ended, `came` when every line came; the list is read again.
+    /// The fetch ended, `came` when everything came; the read is made again.
     fn fetched(self, came: bool) -> Result<State, Misordered> {
         match self {
             State::Fetching { asked } if came => Ok(State::Reading { asked }),
@@ -67,7 +67,7 @@ impl State {
 impl Misordered {
     fn said(&self) -> JsError {
         refused(match self {
-            Misordered::ReadWhileFetching => "a list was read while its fetch was out",
+            Misordered::ReadWhileFetching => "a read was made while its fetch was out",
             Misordered::FetchEndedUnasked => "a fetch ended that was not asked",
         })
     }
@@ -84,7 +84,7 @@ impl Relist {
         Relist(Some(State::Reading { asked: Vec::new() }))
     }
 
-    /// The list was read; `need` (`[hash]`) is the title lines it lacks.
+    /// A read was made; `need` (`[name]`) is what it lacks.
     pub fn listed(&mut self, need: &str) -> Result<String, JsError> {
         let need = parsed("need", need)?;
         let (state, effect) = self.state()?.listed(need).map_err(|m| m.said())?;
@@ -92,7 +92,7 @@ impl Relist {
         json(&effect)
     }
 
-    /// The fetch ended, `came` when every line came; the list is read again.
+    /// The fetch ended, `came` when everything came; the read is made again.
     pub fn fetched(&mut self, came: bool) -> Result<(), JsError> {
         self.0 = Some(self.state()?.fetched(came).map_err(|m| m.said())?);
         Ok(())
@@ -103,7 +103,7 @@ impl Relist {
     fn state(&mut self) -> Result<State, JsError> {
         self.0
             .take()
-            .ok_or_else(|| refused("a list that failed is asked no more"))
+            .ok_or_else(|| refused("a read that failed is asked no more"))
     }
 }
 
