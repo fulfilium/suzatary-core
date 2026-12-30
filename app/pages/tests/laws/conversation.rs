@@ -321,6 +321,45 @@ fn drawn_after(rt: &mut Runtime<conversation::Conversation>, answer: &Value) -> 
     )
 }
 
+/// Try again takes the refused message off the page, and it stands again where the send fails.
+#[test]
+fn a_refused_message_tried_again_leaves_and_returns_with_a_failed_send() {
+    use conversation::{Ask, Msg};
+    let flags = conversation::Flags {
+        context: context(true),
+        at: conversation::At::Panel {
+            about: ABOUT.to_owned(),
+        },
+    };
+    let (mut rt, _) = Runtime::<conversation::Conversation>::start(flags);
+    let mut answer = Device {
+        touches: vec![true],
+        whole: true,
+        held: [0].into(),
+        rewound: 0,
+    }
+    .answer();
+    answer["payload"]["read"]["waiting"] = json!([{"line": "own", "ruling": {"type": "Refused", "why": "too long",
+        "words": {"type": "Question", "text": "again please", "references": [], "files": [], "attachments": []}}}]);
+    assert!(drawn_after(&mut rt, &answer).contains("The box refused"));
+    rt.step(Msg::Resend("own".to_owned()));
+    assert!(!drawn_after(&mut rt, &answer).contains("The box refused"));
+    rt.step(Msg::Host(Box::new(Input::Answered {
+        ask: Ask::Said(Box::new(conversation::Spoken {
+            text: "again please".to_owned(),
+            references: Vec::new(),
+            files: Vec::new(),
+            mode: composer::Mode::Asking,
+            resent: Some("own".to_owned()),
+        })),
+        answer: Answer::Refused {
+            status: 413,
+            words: "too big".to_owned(),
+        },
+    })));
+    assert!(drawn_after(&mut rt, &answer).contains("The box refused"));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

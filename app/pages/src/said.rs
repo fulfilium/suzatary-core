@@ -1,5 +1,4 @@
-//! A conversation as the library's talk: the messages it is, and what each holds. The names, the
-//! times, how far a message has got and a refusal are the library's to draw.
+//! A conversation as the library's talk.
 
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
@@ -76,10 +75,10 @@ impl Content for Said {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Item {
-    pub key: Key,
-    pub message: Message<Said>,
+    pub(crate) key: Key,
+    pub(crate) message: Message<Said>,
     /// Why the box refused it.
-    pub refused: Option<String>,
+    pub(crate) refused: Option<String>,
 }
 
 struct Listed;
@@ -113,7 +112,11 @@ pub(crate) fn view(items: &Vec<Item>) -> Node<Msg> {
         Key::name,
         |key, tap| match tap {
             Tap::Said(msg) => msg,
-            Tap::Again => Msg::Resend(key.name()),
+            // Only a refused message has Try again: another's name is no line.
+            Tap::Again => Msg::Resend(match key {
+                Key::Refused(line) => line.clone(),
+                Key::Asked(_) | Key::Answered(_) | Key::Landing | Key::Sent => key.name(),
+            }),
         },
     )
 }

@@ -232,10 +232,8 @@ pub struct Model {
     inset: Inset,
     search: Searching,
     composer: Composer,
-    /// The questions sent under topics whose rounds the reading does not hold yet.
     tagging: Vec<Tagging>,
     known: Known,
-    /// The rounds whose prompt the reader opened or shut, by the round's target.
     folds: Folds<String, 64>,
     today: Today,
 }

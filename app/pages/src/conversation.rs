@@ -123,7 +123,6 @@ pub struct Spoken {
     pub references: Vec<String>,
     pub files: Vec<String>,
     pub mode: composer::Mode,
-    /// The refused line these words are sent again from, let go once they are sealed.
     pub resent: Option<String>,
 }
 
@@ -301,13 +300,11 @@ pub struct Model {
     keep: bool,
     landing: Landing,
     connection: Connection,
-    /// The lines the shell has said are still on their way.
     late: Vec<String>,
     blocks: BTreeMap<String, Reading<String>>,
     anchor: Anchor,
     held_at: Option<usize>,
     shown: Slices,
-    /// Where the box goes once the window is drawn whole.
     placing: Option<Scroll>,
     restore: Restore,
     folds: Folds<Folded, FOLDS>,
@@ -320,6 +317,7 @@ pub struct Model {
     pressed: Pressed,
     renaming: Option<String>,
     sent: Option<JustSent>,
+    retried: BTreeSet<String>,
 }
 
 /// The question just sent, until a window holds it.
@@ -409,7 +407,7 @@ pub enum Msg {
     Named(Option<String>),
     Copy(String),
     Dismissed(String),
-    /// Try again on a message the box refused, by the talk's name for it.
+    /// Try again, by the refused line.
     Resend(String),
     Hide,
     Flip(Folded),
@@ -581,6 +579,7 @@ impl Program for Conversation {
             pressed: Pressed::default(),
             renaming: None,
             sent: None,
+            retried: BTreeSet::new(),
             id,
         };
         m.asked = match first {
@@ -756,7 +755,7 @@ impl Program for Conversation {
             Msg::Named(Some(title)) => vec![rename(m, title)],
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Dismissed(line) => vec![acted(vec![line])],
-            Msg::Resend(name) => resend(m, &name),
+            Msg::Resend(line) => resend(m, &line),
             Msg::Hide => vec![Effect::Release],
             Msg::Flip(fold) => {
                 m.folds
@@ -1806,7 +1805,8 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
 fn refusals(m: &Model) -> impl Iterator<Item = (Draft, String)> + '_ {
     let waiting = payload(m).map_or(&[][..], |p| p.waiting.as_slice());
     waiting.iter().filter_map(|w| {
-        let (line, why, sent) = refused::asked(w)?;
+        let (line, why, sent) =
+            refused::asked(w).filter(|(line, ..)| !m.retried.contains(*line))?;
         let turn = view! { Div "turnheld ownrefusal" {Data("who") => "person"} [
             view! { P "ownwords" [sent.text.as_str()] },
             view! { Div "turncontrols" [
@@ -1838,16 +1838,19 @@ fn other_refusals(m: &Model) -> Node<Msg> {
     refused::view(&waiting, Msg::Copy, Msg::Dismissed)
 }
 
-/// The refused question the talk names `name`, sent again in its words; its line is let go once
-/// the tab has sealed the new one.
-fn resend(m: &mut Model, name: &str) -> Vec<Effect> {
-    let found = payload(m)
+/// The refused question of `line`, sent again in its words. It leaves the page at once, stands
+/// again if the send fails, and its line is let go once the tab has sealed the new one.
+fn resend(m: &mut Model, line: &str) -> Vec<Effect> {
+    let sent = payload(m)
         .into_iter()
         .flat_map(|p| p.waiting.iter())
         .filter_map(refused::asked)
-        .find(|(line, _, _)| said::Key::Refused((*line).to_owned()).name() == name)
-        .map(|(line, _, sent)| (line.to_owned(), sent));
-    found.map_or_else(Vec::new, |(line, sent)| say(m, &sent, Some(line)))
+        .find(|(of, ..)| *of == line)
+        .map(|(_, _, sent)| sent);
+    sent.map_or_else(Vec::new, |sent| {
+        m.retried.insert(line.to_owned());
+        say(m, &sent, Some(line.to_owned()))
+    })
 }
 
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
@@ -2508,8 +2511,11 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         };
         let outs = match spoken.resent {
             None => m.composer.failed(spoken.into()),
-            // The refused message still holds them.
-            Some(_) => Vec::new(),
+            // The refused message holds them, and stands again.
+            Some(line) => {
+                m.retried.remove(&line);
+                Vec::new()
+            }
         };
         let mut effects = composed(m, outs);
         effects.push(Effect::Toast {
