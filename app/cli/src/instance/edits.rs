@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::EditError;
-use suzatary_health::health::plugin::PluginName;
 use suzatary_services::plugin::{Manifest, Release, Roots, Shipped};
 
 /// The lock every edit of the instance file holds from read to write, across processes
@@ -67,15 +66,13 @@ impl InstanceEdits {
     }
 }
 
-/// The bundle each of `manifests` pins, with the setup its files declare, by the bundle's own
-/// name. A table whose files are not the ones it pins admits nothing.
-fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<(PluginName, Shipped)> {
+/// The bundle each of `manifests` pins, with the setup its files declare. A table whose files are not the ones it pins admits nothing.
+fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<Shipped> {
     manifests
         .iter()
         .filter_map(|manifest| {
             let files = crate::commands::plugin::bundled::Files::pinned(manifest, roots).ok()?;
-            let shipped = files.shipped(manifest.pin().clone())?;
-            Some((manifest.pin().from.bundle().clone(), shipped))
+            Some(files.shipped(manifest.pin().clone()))
         })
         .collect()
 }
@@ -147,6 +144,7 @@ mod tests {
     use super::*;
     use crate::commands::plugin::bundled::{Files, MANIFEST};
     use suzatary_connect::connect::{Connection, TemplateId, template};
+    use suzatary_health::health::plugin::PluginName;
     use suzatary_services::plugin::{Whence, World};
 
     /// The bytes of a component that exports the source interface, as an empty instance.

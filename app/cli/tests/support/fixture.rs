@@ -159,29 +159,22 @@ fn fixture_release() -> Release {
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
     let shipped = suzatary_services::plugin::Shipped {
         pin: calendar_pin(),
-        world: suzatary_services::plugin::World::Source,
+        world: Some(suzatary_services::plugin::World::Source),
         setup: bundle.setup().cloned(),
     };
     let gmail_bundle: suzatary_services::plugin::Bundle =
         toml::from_str(GMAIL_BUNDLE).expect("the gmail bundle");
     let gmail_shipped = suzatary_services::plugin::Shipped {
         pin: Pin::of_nothing(Whence::Release(gmail())),
-        world: suzatary_services::plugin::World::Mailbox,
+        world: Some(suzatary_services::plugin::World::Mailbox),
         setup: gmail_bundle.setup().cloned(),
     };
     let fcm_shipped = suzatary_services::plugin::Shipped {
         pin: fcm_pin(),
-        world: suzatary_services::plugin::World::Sink,
+        world: Some(suzatary_services::plugin::World::Sink),
         setup: None,
     };
-    Release::new(
-        [
-            (ics(), shipped),
-            (gmail(), gmail_shipped),
-            (fcm(), fcm_shipped),
-        ]
-        .into(),
-    )
+    Release::new([shipped, gmail_shipped, fcm_shipped])
 }
 
 /// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
