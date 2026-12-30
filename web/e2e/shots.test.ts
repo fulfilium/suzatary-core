@@ -1727,7 +1727,8 @@ const SHOTS: readonly Shot[] = [
       }
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`(() => { if (window.__go) window.__go(true); return true; })()`);
+      // The held key is made now, and a new key loads the page again.
+      if (state === "running") await page.reloadedBy(() => page.evaluate(`window.__go(true)`));
       await page.navigate(`${NAMED_BASE}/#/about`);
       await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
     },
