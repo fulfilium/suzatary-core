@@ -61,7 +61,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .prosopon-fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
 
   await app.page.click(BACK);
-  await app.page.waitFor(`location.hash.startsWith("#/mail?q=ferret")`);
+  await app.page.waitFor(`location.hash.split("~")[0] === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
 });
 
