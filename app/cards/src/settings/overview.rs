@@ -8,6 +8,7 @@ use suzatary_health::health::Label;
 use suzatary_health::health::Reading;
 use suzatary_health::health::Remedy;
 use suzatary_inbox::secretary::slot_consent::SlotConsent;
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 
 use crate::wire::cards as wire;
@@ -713,17 +714,26 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
 struct Drawn<'a> {
     table: &'a Manifest,
     role: Role,
-    does: Does,
+    /// Its bundle's own words, `None` where they are not in hand.
+    does: Option<&'a Does>,
+    /// The mail account whose grant it uses.
+    account: Option<AccountEmail>,
     credential: Option<&'a CredentialName>,
 }
 
 impl<'a> Drawn<'a> {
     /// The lines of `table`. The Mail group draws a reader's account, and its health is the
     /// account's, so a reader has a line per credential alone.
-    fn of(table: &'a Manifest, declared: &Declared<'_>) -> Vec<Self> {
+    fn of(table: &'a Manifest, declared: &Declared<'a>) -> Vec<Self> {
         let role = Role::of(table, declared.accounts, declared.release);
-        let does = (declared.release.does(table.pin()).cloned())
-            .unwrap_or_else(|| Does::by_use(table.name(), &role));
+        let account = (declared.plugins.iter())
+            .filter(|mail| mail.allowed().shares_a_grant(table.allowed()))
+            .find_map(
+                |mail| match Role::reading(mail.name(), declared.accounts)? {
+                    Role::Reader(email) => Some(email),
+                    Role::Source | Role::Sink | Role::Unread => None,
+                },
+            );
         let mut credentials: Vec<_> = table.allowed().credentials().map(Some).collect();
         if credentials.is_empty() {
             match role {
@@ -736,42 +746,65 @@ impl<'a> Drawn<'a> {
             .map(|credential| Self {
                 table,
                 role: role.clone(),
-                does: does.clone(),
+                does: declared.release.does(table.pin()),
+                account: account.clone(),
                 credential,
             })
             .collect()
     }
 
-    /// What it does for the person, and its label where `all` holds another line of these words.
-    fn called(&self, all: &[Self]) -> String {
-        let named = all.iter().filter(|line| line.does == self.does).count();
-        match (named, self.does.alone()) {
-            (1, Some(words)) => words.to_owned(),
-            _ => self.does.labelled(&self.credential.map_or_else(
-                || self.table.name().to_string(),
-                |credential| Label::read(credential.label()),
-            )),
+    /// What it does for the person, in its bundle's words. Its label stands where they ask for it,
+    /// and after them where the table has several lines, uses an account's grant or has another
+    /// name than its bundle, since another table may then have the same words.
+    fn called(&self) -> String {
+        let several = self.table.allowed().credentials().count() > 1;
+        let credential = (self.credential).map(|credential| Label::read(credential.label()));
+        let Some(does) = self.does else {
+            let used = self.by_use();
+            return match credential.filter(|_| several) {
+                Some(label) => format!("{used} ({label})"),
+                None => used,
+            };
+        };
+        let table = self.table.name().as_str();
+        let renamed = table != self.table.pin().from.bundle().as_str();
+        let account = self.account.as_ref().map(ToString::to_string);
+        let label = match (credential, account) {
+            (Some(label), _) if renamed => Some(format!("{label}, {table}")),
+            (Some(label), _) => Some(label),
+            (None, Some(account)) => Some(account),
+            (None, None) => renamed.then(|| table.to_owned()),
+        };
+        match (label, does.alone()) {
+            (Some(_), Some(words)) if self.credential.is_some() && !several && !renamed => {
+                words.to_owned()
+            }
+            (Some(label), _) => does.labelled(&label),
+            (None, Some(words)) => words.to_owned(),
+            (None, None) => self.by_use(),
+        }
+    }
+
+    /// How it is used, and its table's name.
+    fn by_use(&self) -> String {
+        let table = self.table.name();
+        match self.role {
+            Role::Sink => format!("Sending through {table}"),
+            Role::Reader(_) | Role::Source | Role::Unread => format!("Reading from {table}"),
         }
     }
 }
 
 /// Lines per plugin credential; an unreadable store says so on each.
 fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
-    let drawn: Vec<Drawn<'_>> = (declared.plugins.iter())
+    (declared.plugins.iter())
         .flat_map(|table| Drawn::of(table, declared))
-        .collect();
-    drawn
-        .iter()
-        .map(|line| plugin(line, line.called(&drawn), declared, observed))
+        .map(|line| plugin(&line, declared, observed))
         .fold(Overview::default(), Overview::join)
 }
 
-fn plugin(
-    drawn: &Drawn<'_>,
-    called: String,
-    declared: &Declared<'_>,
-    observed: &Observed<'_>,
-) -> Overview {
+fn plugin(drawn: &Drawn<'_>, declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
+    let called = drawn.called();
     let name = drawn.table.name();
     let (group, store) = match (observed.registers.plugins.get(name).cloned()).unwrap_or_default() {
         Store::Calendar => (Group::Calendar, Standing::Kept),
@@ -1103,7 +1136,9 @@ pub(crate) mod tests {
     use super::world::{World, account, roster};
     use super::*;
     use suzatary_health::health::{Failure, Outcome};
-    use suzatary_services::plugin::{Answer, Came, LastRun, World as Exports, delivered};
+    use suzatary_services::plugin::{
+        Answer, Came, LastRun, Pin, Whence, World as Exports, delivered,
+    };
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
         let credentials: Vec<String> = links
@@ -1574,6 +1609,66 @@ pub(crate) mod tests {
             prop_assert_eq!(placed_sorted, wanted);
         }
 
+    }
+
+    /// Two lines with the same words are told apart, and words that ask for a label nobody has are
+    /// not shown with the gap.
+    #[test]
+    fn a_line_is_called_by_what_its_bundle_does_and_what_tells_it_apart() {
+        let table = |name: &str, bundle: &'static str, links: &[&str]| {
+            let pin = Pin::of_nothing(Whence::Release(PluginName::known(bundle)));
+            let table = Manifest::declare(name, pin, &[]).expect("a manifest");
+            links.iter().fold(table, |table, link| {
+                let name = format!("PLUGIN_{}_{link}", name.to_uppercase());
+                table.with_link(&name).expect("a credential")
+            })
+        };
+        let called = |table: &Manifest, does: Option<&str>, account: Option<&str>| {
+            let does = does.map(|words| Does::parse(words).expect("words"));
+            let links: Vec<_> = table.allowed().credentials().map(Some).collect();
+            let links = if links.is_empty() { vec![None] } else { links };
+            let line = |credential| Drawn {
+                table,
+                role: Role::Source,
+                does: does.as_ref(),
+                account: account.map(|email| AccountEmail::new(email).expect("an address")),
+                credential,
+            };
+            (links.into_iter().map(line))
+                .map(|line| line.called())
+                .collect::<Vec<_>>()
+        };
+        let (your, phone) = (Some("Your {label} calendar"), Some("Notifications"));
+        let ada = Some("ada@example.test");
+        let one = table("ntfy", "ntfy", &["TOPIC"]);
+        let another = table("ntfy2", "ntfy", &["TOPIC"]);
+        let two = table("ics", "ics", &["HOME", "WORK"]);
+        let bare = table("ics", "ics", &[]);
+        let renamed = table("ics2", "ics", &[]);
+        assert_eq!(called(&one, phone, None), ["Notifications"]);
+        assert_eq!(
+            called(&another, phone, None),
+            ["Notifications (Topic, ntfy2)"]
+        );
+        assert_eq!(
+            called(&two, phone, None),
+            ["Notifications (Home)", "Notifications (Work)"]
+        );
+        assert_eq!(
+            called(&two, your, None),
+            ["Your Home calendar", "Your Work calendar"]
+        );
+        assert_eq!(
+            called(&two, None, None),
+            ["Reading from ics (Home)", "Reading from ics (Work)"]
+        );
+        assert_eq!(called(&bare, your, None), ["Reading from ics"]);
+        assert_eq!(
+            called(&bare, phone, ada),
+            ["Notifications (ada@example.test)"]
+        );
+        assert_eq!(called(&bare, your, ada), ["Your ada@example.test calendar"]);
+        assert_eq!(called(&renamed, phone, None), ["Notifications (ics2)"]);
     }
 
     /// Where the data repository is pushed is said only as read: an unread configuration asks

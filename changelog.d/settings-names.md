@@ -3,7 +3,7 @@
 - Settings names each connection by what it does for you, such as "Your Work calendar" or
   "Notifications on your phone", in words the plugin gives itself (`does` in its `plugin.toml`).
   A plugin that gives none is "Reading from …" or "Sending through …" and its name. A stored key
-  is named by the same words.
+  is "the key of" those words.
 
 ### Fixed
 

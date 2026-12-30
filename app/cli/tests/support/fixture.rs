@@ -115,6 +115,10 @@ fn fcm_pin() -> Pin {
     Pin::of_nothing(Whence::parse("data:plugins/fcm").expect("a bundle in the data repository"))
 }
 
+fn adding_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/adding").expect("a bundle in the data repository"))
+}
+
 fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
@@ -146,20 +150,28 @@ fn gmail_tables() -> String {
     let pin = Pin::of_nothing(Whence::Release(gmail()));
     ["gmail", "gmail2"]
         .map(|name| {
-            let grant = name.to_ascii_uppercase();
             format!(
                 "\n[[plugins]]\nname = \"{name}\"\n{}\
-                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
-                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
-                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
-                spelled(&pin)
+                 origins = [\"https://api.example.test\"]\n{}",
+                spelled(&pin),
+                gmail_grant(name)
             )
         })
         .concat()
 }
 
+/// The grant of the table `name`, signed in as the Gmail bundle's client.
+fn gmail_grant(name: &str) -> String {
+    let grant = name.to_ascii_uppercase();
+    format!(
+        "\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n"
+    )
+}
+
 /// The bundles every fixture box ships.
-fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 4] {
+fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 5] {
     let bundle: suzatary_services::plugin::Bundle =
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
     let shipped = suzatary_services::plugin::Shipped {
@@ -187,7 +199,18 @@ fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 4] {
         does: None,
         ..fcm_shipped.clone()
     };
-    [shipped, gmail_shipped, fcm_shipped, pager_shipped]
+    let adding_shipped = suzatary_services::plugin::Shipped {
+        pin: adding_pin(),
+        does: Some(Does::parse("Adding events to your calendar").expect("words")),
+        ..fcm_shipped.clone()
+    };
+    [
+        shipped,
+        gmail_shipped,
+        fcm_shipped,
+        pager_shipped,
+        adding_shipped,
+    ]
 }
 
 /// The release a fixture box finds: `found`, after the fixture's own bundles, whose calendar has
@@ -247,11 +270,8 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     )
     .write(&root.join("instance.toml"), FIXTURE_HEADER, true)?;
     if settings {
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(root.join("instance.toml"))?;
-        std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
-        std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
+        declared_too(root, &settings_calendar())?;
+        declared_too(root, &settings_fcm())?;
         secretspec(root)?;
     }
     for connected in connected {
@@ -631,11 +651,9 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
         Connected::Calendar => a_connected_calendar(root),
         Connected::Gmail => {
-            let mut file = std::fs::OpenOptions::new()
-                .append(true)
-                .open(root.join("instance.toml"))?;
-            std::io::Write::write_all(&mut file, gmail_tables().as_bytes())?;
+            declared_too(root, &gmail_tables())?;
             an_office_account(root)?;
+            an_account_with_a_calendar_to_fill(root)?;
             a_refused_pager(root)
         }
     }
@@ -1023,23 +1041,44 @@ fn a_sink_once_read_as_a_source(read: &crate::instance::Instance) -> anyhow::Res
 
 const OFFICE_EMAIL: &str = "office@example.test";
 
+/// Appends `tables` to the instance file.
+fn declared_too(root: &Path, tables: &str) -> anyhow::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("instance.toml"))?;
+    std::io::Write::write_all(&mut file, tables.as_bytes())?;
+    Ok(())
+}
+
+/// The mail account `email`, read by the table `name` of the Gmail bundle, which holds `grants`.
+fn an_account(email: &str, name: &str, grants: &str) -> String {
+    format!(
+        "\n[[mail.accounts]]\nemail = \"{email}\"\nsubdir = \"{name}\"\nsync = \"plugin\"\n\
+         plugin = \"{name}\"\ninbox_folders = [\"INBOX\"]\n\
+         \n[[plugins]]\nname = \"{name}\"\n{}origins = [\"https://api.example.test\"]\n{grants}",
+        spelled(&Pin::of_nothing(Whence::Release(gmail())))
+    )
+}
+
+/// An account, and the sink that adds events to its calendar with the account's own grant.
+fn an_account_with_a_calendar_to_fill(root: &Path) -> anyhow::Result<()> {
+    let account = an_account("studio@example.test", "studio", &gmail_grant("studio"));
+    declared_too(
+        root,
+        &format!(
+            "{account}\n[[plugins]]\nname = \"adding\"\n{}origins = [\"https://api.example.test\"]\n\
+             \n[[plugins.grants]]\nname = \"PLUGIN_STUDIO_ACCOUNT\"\npurpose = [\"send\"]\n\
+             parts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/events/v1/\"]\n",
+            spelled(&adding_pin())
+        ),
+    )
+}
+
 /// The account `--connected gmail` appends beside the two tables of the bundle's setup: its table
 /// declares no grant, where the setup asks for one, and its last sync succeeded.
 fn an_office_account(root: &Path) -> anyhow::Result<()> {
     use suzatary_health::health::{Healths, Outcome, SourceKey};
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(root.join("instance.toml"))?;
-    std::io::Write::write_all(
-        &mut file,
-        format!(
-            "\n[[mail.accounts]]\nemail = \"{OFFICE_EMAIL}\"\nsubdir = \"office\"\nsync = \"plugin\"\n\
-             plugin = \"office\"\ninbox_folders = [\"INBOX\"]\n\
-             \n[[plugins]]\nname = \"office\"\n{}origins = [\"https://api.example.test\"]\n",
-            spelled(&Pin::of_nothing(Whence::Release(gmail())))
-        )
-        .as_bytes(),
-    )?;
+    declared_too(root, &an_account(OFFICE_EMAIL, "office", ""))?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     read.source_health().join(&Healths::one(
         SourceKey::Mail(AccountEmail::new(OFFICE_EMAIL)?),
@@ -1052,16 +1091,12 @@ fn an_office_account(root: &Path) -> anyhow::Result<()> {
 
 /// A second sink `--connected gmail` appends, whose last delivery its server refused.
 fn a_refused_pager(root: &Path) -> anyhow::Result<()> {
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(root.join("instance.toml"))?;
-    std::io::Write::write_all(
-        &mut file,
-        format!(
+    declared_too(
+        root,
+        &format!(
             "\n[[plugins]]\nname = \"pager\"\n{}origins = [\"https://pager.example.test\"]\n",
             spelled(&pager_pin())
-        )
-        .as_bytes(),
+        ),
     )?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     read.source_health()

@@ -1,8 +1,6 @@
 //! What a plugin does for the person: the name its connections stand under.
 
-use suzatary_health::health::plugin::{MAX_DOES, ManifestError, PluginName};
-
-use super::Role;
+use suzatary_health::health::plugin::{MAX_DOES, ManifestError};
 
 /// The placeholder a connection's label is put in.
 const LABEL: &str = "{label}";
@@ -27,15 +25,6 @@ impl Does {
         } else {
             Err(ManifestError::BadDoes(text.to_owned()))
         }
-    }
-
-    /// What is known of a table whose bundle does not say: how it is used, and its name.
-    #[must_use]
-    pub fn by_use(table: &PluginName, role: &Role) -> Self {
-        Self(match role {
-            Role::Sink => format!("Sending through {table}"),
-            Role::Reader(_) | Role::Source | Role::Unread => format!("Reading from {table}"),
-        })
     }
 
     /// The words of the only connection they name, `None` where they ask for its label.
