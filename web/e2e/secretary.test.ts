@@ -1071,7 +1071,7 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
   );
   const round = await app.page.evaluate<string>("location.hash");
   await app.page.click(".receipt a");
-  await app.page.waitFor(`location.hash === "#/secretary/memory"`, { timeout: 15000 });
+  await app.page.waitFor(`location.hash.split("~")[0] === "#/secretary/memory"`, { timeout: 15000 });
   await app.page.waitFor(
     `document.querySelector('.memorygroup[data-kind="preference"] .memoryfacttext')?.textContent === "${fact}"`,
     { timeout: 15000 },
