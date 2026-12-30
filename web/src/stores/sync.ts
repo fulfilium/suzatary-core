@@ -240,14 +240,12 @@ async function drawn(chain: string, entries: readonly Entry[]): Promise<Entry[]>
 /** The ask for the box's fold of a chain, while it is on its way. */
 const arriving = new Map<string, Promise<void>>()
 
-/** The texts of the rows on screen that have not come, fetched, and the fold read again where any did. */
+/** The texts of the rows on screen that have not come, fetched and kept: the blocks placed under their names fill. */
 export const drawMissing: () => Promise<void> = serial.of(async (): Promise<void> => {
   const chain = app.now().chain
   const shown = store.state()
   if (shown.type !== "Shown") return
-  const lacked = richkeep.lacking(shown.entries).length
-  if (lacked === 0) return
-  if (richkeep.lacking(await drawn(chain, shown.entries)).length < lacked && app.now().chain === chain) await foldHeld()
+  await drawn(chain, shown.entries)
 })
 
 /**

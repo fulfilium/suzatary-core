@@ -128,6 +128,7 @@ app.scene("a change made elsewhere draws its new text without downloading the fo
   // Long enough for the box to hear the write and name its heads back.
   await new Promise((done) => setTimeout(done, 3000));
   assert.equal(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden]) .prosopon-toastact")?.textContent ?? ""`), "", "no update line after the person's own act");
+  await app.page.waitFor(`document.querySelector('${row(id)} strong')?.textContent === "landing"`, { timeout: 15000 });
   const stop = await app.page.wire();
   const release = await app.page.holdRequests(["/api/life/fragments"]);
   atTheTerminal(["todo", "update", id, "--body", "Water the *kitchen* fern"]);
@@ -135,7 +136,8 @@ app.scene("a change made elsewhere draws its new text without downloading the fo
   await app.page.untilHeld();
   await statePicture(app.page, "drawn-text", "on-its-way");
   await release();
-  await app.page.waitFor(letIn(`document.querySelector('${row(id)} strong')?.textContent === "kitchen"`), { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${row(id)} strong')?.textContent === "kitchen"`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden]) .prosopon-toastact")?.textContent ?? ""`), "", "the text came with no second update line");
   await statePicture(app.page, "drawn-text", "come");
   const asked = stop().map((w) => w.url);
   assert.deepEqual(asked.filter((u) => u.endsWith("/fold")), []);

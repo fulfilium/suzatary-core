@@ -332,7 +332,8 @@ function heardTip(data: string): void {
   const reread = (): void => void pulled.then(followFold).catch(() => {});
   // This tab's own writes were answered in their own words; a move it cannot judge is read unsaid.
   void elsewhere(chain, was, now).then((news) => {
-    if (news.length === 0) return;
+    // The box holds the writes now, so it can draw the texts this tab wrote.
+    if (news.length === 0) return void pulled.then(drawMissing).catch(() => {});
     aside("updated with changes made elsewhere");
     reread();
   }, reread);

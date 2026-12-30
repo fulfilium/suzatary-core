@@ -11,10 +11,12 @@ use viewtree::{Node, view};
 
 use super::{Model, Msg, acts_field, measured_chip};
 use crate::actions::{Next, Past, Waiting};
-use crate::chrome::{chip, rich};
+use crate::chrome::chip;
 use crate::pile::{Placed, Why};
 use crate::places::Place as To;
-use crate::todoparts::{self as parts, Verb, applicable, conflicts, finish, headline, is_open};
+use crate::todoparts::{
+    self as parts, Verb, applicable, conflicts, finish, headline, is_open, markup, place,
+};
 
 /// A shut row says its todo's first goals; the open row says all.
 const GOALS_SHOWN: usize = 2;
@@ -299,11 +301,8 @@ impl Model {
             .as_ref()
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
-                rich(
-                    a.rich.detail.drawn().map(|(_, html)| html),
-                    &a.detail,
-                    "rowdetail",
-                )
+                let key = place(&a.rich.detail).filter(|_| !e.unconfirmed);
+                markup("rowdetail", key, &a.detail)
             });
         let verb = |v: Verb| button(v.label(), Go::Act(Msg::Act(id.clone(), v)));
         let offers = |v: Verb| self.writes() && applicable(e).contains(&v);
