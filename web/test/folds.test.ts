@@ -101,13 +101,22 @@ test("a reader whose heads arrive after the ask takes the fold when its answer n
   const c = folds.cache(() => known, () => NOTHING_TOLD, key, until, f.ask, () => 0)
   const first = c.of("life")
   known = new Map([["life", ["a"]]])
-  await first
+  // A reader before the answer lands waits for it.
+  const second = c.of("life")
+  assert.equal(await second, await first)
   assert.equal(await c.of("life"), await first)
   assert.deepEqual(f.asked, ["life"])
-  // Heads the answer did not name are another fold.
+  // Heads the answer did not name are another fold, also for a reader that waited.
+  known = new Map([["life", null]])
+  await c.again("life")
+  assert.equal(f.asked.length, 2)
+  const unheard = c.again("life")
   known = new Map([["life", ["b"]]])
-  await c.of("life")
-  assert.deepEqual(f.asked, ["life", "life"])
+  const waited = c.again("life")
+  assert.equal(f.asked.length, 3)
+  await unheard
+  await waited
+  assert.equal(f.asked.length, 4)
 })
 
 test("a fold is kept under the heads known when it was asked: heads that moved while it was on its way ask again", async () => {

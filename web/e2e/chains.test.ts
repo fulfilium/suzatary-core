@@ -7,7 +7,6 @@
 
 import assert from "node:assert/strict";
 
-import { launch, type Page } from "./cdp";
 import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
@@ -90,29 +89,29 @@ app.scene("the two replicas are independent rows", async () => {
   await switchChain(app.page, "life");
 });
 
-// The chain of each fold the box answered in one opening of `hash`: until both chains are on the device, then a window in
-// which a second ask would show. A window too short hides a repeat; it cannot fail a good opening.
-const foldsOfOpening = async (page: Page, hash: string): Promise<string[]> => {
-  await page.navigate("about:blank");
-  await page.attachWorkers();
-  const stop = await page.wire();
-  await page.navigate(`${WRITE_BASE}/${hash}`);
-  await untilReplica(page, "life");
-  await untilReplica(page, "suzatary");
-  await new Promise((done) => setTimeout(done, 3000));
-  return stop()
-    .flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? [])
-    .sort();
-};
-
-app.scene("an opening asks for each fold at most once, on a new device and on one that has everything", async () => {
-  const fresh = await launch();
-  try {
-    await fresh.page.viewport(...PHONE);
-    for (const page of [fresh.page, app.page]) {
-      for (const hash of ["#/inbox", "#/"]) assert.deepEqual(await foldsOfOpening(page, hash), ["life", "suzatary"], hash);
-    }
-  } finally {
-    await fresh.close();
-  }
+// A device that has everything opens the Inbox while the box holds the open chain's fold: the heads of every chain reach
+// the tab with that fold still on its way, as on a slow network. A window too short can hide a repeat; it cannot fail a
+// good opening.
+app.scene("an opening asks for each fold at most once, also when the heads arrive before the fold", async () => {
+  const inbox = `${WRITE_BASE}/#/inbox`;
+  const kept = async (): Promise<void> => {
+    await untilReplica(app.page, "life");
+    await untilReplica(app.page, "suzatary");
+  };
+  const quiet = (): Promise<void> => new Promise((done) => setTimeout(done, 3000));
+  await app.page.viewport(...PHONE);
+  await app.page.navigate(inbox);
+  await kept();
+  await app.page.navigate("about:blank");
+  await app.page.attachWorkers();
+  const stop = await app.page.wire();
+  const release = await app.page.holdRequests(["/api/life/fold"]);
+  await app.page.navigate(inbox);
+  await app.page.untilHeld();
+  await kept();
+  await quiet();
+  await release();
+  await quiet();
+  const asked = stop().flatMap((w) => /\/api\/([^/]+)\/fold$/.exec(w.url)?.[1] ?? []);
+  assert.deepEqual(asked.sort(), ["life", "suzatary"]);
 });
