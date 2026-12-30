@@ -382,7 +382,6 @@ impl Page for Route {
             | Route::Mail { .. }
             | Route::Briefings
             | Route::Calendar { .. }
-            | Route::Secretary { .. }
             | Route::Conversations => measure::LIST,
             Route::Todo { .. }
             | Route::Message { .. }
@@ -390,6 +389,7 @@ impl Page for Route {
             | Route::About
             | Route::Settings { .. }
             | Route::Briefing { .. }
+            | Route::Secretary { .. }
             | Route::Memory
             | Route::Conversation { .. }
             | Route::Unknown { .. } => measure::COLUMN,
