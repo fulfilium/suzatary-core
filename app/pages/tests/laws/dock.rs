@@ -688,6 +688,9 @@ fn an_address_with_weights_opens_the_pages_it_held() {
     let old = at("#/mail/m~|!(|(2%2F,3*),,,,,,,)");
     assert_eq!(old, at("#/mail/m~|!(|(%2F,*),,,,,,,)"));
     assert_eq!(old.1.tiles.len(), 2);
+    // A `~` of the page's own starts no tree, so its digits stay.
+    let (own, _) = at("#/add?text=takes%20~10%20min%20(2%20steps)");
+    assert!(own.contains("(2%20steps)"), "{own}");
 }
 
 /// A bare secretary address stands beside the page it is about, in that page's workspace, and its

@@ -503,10 +503,13 @@ impl Model {
 }
 
 /// An address as it is read. One kept from when a part had a weight, in the browser's history, has
-/// digits after a `(` or `,` of its tree, which no address prints: a page's own print starts with
-/// none.
+/// digits after a `(` or `,` of its tree, which no address prints. The tree is what follows the
+/// last `~` and starts as a row does; any other `~` is the page's own, as the layout reads it.
 fn unweighted(url: &str) -> String {
-    let Some((head, tree)) = url.split_once('~') else {
+    let tree = url
+        .rsplit_once('~')
+        .filter(|(_, tree)| tree.starts_with(['|', '-']));
+    let Some((head, tree)) = tree else {
         return url.to_owned();
     };
     let mut opens = false;
