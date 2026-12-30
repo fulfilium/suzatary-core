@@ -949,7 +949,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
     for (let i = 0; i < 5; i += 1) {
       const t0 = await app.page.evaluate<number>(`performance.now()`);
       await app.page.click(DOOR);
-      await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .talk, #view > .prosopon-tile .panelbody .empty") !== null`, { timeout: 20000 });
+      await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .prosopon-talk") !== null`, { timeout: 20000 });
       shows.push((await app.page.evaluate<number>(`performance.now()`)) - t0);
       await tapped(app.page, "#view > .prosopon-tile .hidesecretary", i === 0 ? "timed" : "settled");
       await app.page.waitFor(`document.querySelector("#view .panelbody") === null`, { timeout: 20000 });

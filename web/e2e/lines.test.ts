@@ -69,7 +69,7 @@ type Holds = { readonly kept: boolean; readonly holds: readonly string[] }
 const keyBytes = (keys: Readonly<Record<string, string>>, names: readonly string[]): string[] => names.flatMap((name) => keys[name] ?? [])
 
 const said = (who: string): string =>
-  `[...document.querySelectorAll(".talk .turnheld[data-who=${who}] .turntext")].map((t) => t.textContent).join("\\n")`
+  `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=${who}] .turntext")].map((t) => t.textContent).join("\\n")`
 
 app.scene("a conversation is read from the lines, its keys held beside its objects", async () => {
   await app.resize(PHONE)
@@ -315,12 +315,12 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   await app.open(WRITE_BASE)
   const kept = await converse(app.page, WRITE_BASE, "the prefetched one")
   const lacked = await converse(app.page, WRITE_BASE, "the one this device lacks")
-  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
+  await app.page.waitFor(`document.querySelector(".prosopon-talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
   // No content on the device, and a new load that opens the second conversation alone: the first's lines come by
   // prefetch or not at all.
   await write("suzatary", "content", `(s) => s.clear()`)
   await app.page.navigate(`${WRITE_BASE}/?prefetch=1#/secretary/${lacked}`)
-  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
+  await app.page.waitFor(`document.querySelector(".prosopon-talk .turnheld[data-who=person]") !== null`, { timeout: 15000 })
   // Every line of both conversations on the device: the content store holds each node the skeleton names for them.
   await app.page.waitFor(linesHeld([kept, lacked]), { timeout: 20000 })
   // The device keeps each line it wrote as content alone once the box took it and its keys landed: its own record of
@@ -335,7 +335,7 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   await app.page.failRequests(["/api/", "/events"])
   try {
     await app.page.navigate(`${WRITE_BASE}/?offline=1#/secretary/${kept}`)
-    await app.page.waitFor(`[...document.querySelectorAll(".talk .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes("the prefetched one"))`, { timeout: 15000 })
+    await app.page.waitFor(`[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes("the prefetched one"))`, { timeout: 15000 })
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".transcriptcontent .nothere").hidden`), true, "the prefetched conversation reads whole")
     await app.page.evaluate(`void (location.hash = "#/secretary/${lacked}")`)
     await app.page.waitFor(`document.querySelector(".transcriptcontent .nothere")?.hidden === false`, { timeout: 15000 })
@@ -344,21 +344,21 @@ app.scene("a conversation the device prefetched reads with no network, and one i
       new RegExp(`^Not on this device yet: ${dropped.length} lines? of this conversation \\(`),
     )
     await pictureAway("4-lacking")
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".talk .turnheld[data-who=person]") === null`), true, "never an empty conversation drawn as read")
+    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".prosopon-talk .turnheld[data-who=person]") === null`), true, "never an empty conversation drawn as read")
   } finally {
     await app.page.resumeRequests()
   }
 })
 
 const NOTHERE = `document.querySelector(".transcriptcontent .nothere")`
-const ASKED = `[...document.querySelectorAll(".talk .turnheld[data-who=person] .turntext")].map((t) => t.textContent)`
+const ASKED = `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=person] .turntext")].map((t) => t.textContent)`
 
 app.scene("a conversation this device does not hold says so with no box, and shows its lines when the box is back", async () => {
   await app.resize(PHONE)
   await app.page.attachWorkers()
   await app.open(WRITE_BASE)
   const id = await converse(app.page, WRITE_BASE, "the one that stays on the box")
-  await app.page.waitFor(`document.querySelector(".talk .turnheld[data-who=model]") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".prosopon-talk .turnheld[data-who=model]") !== null`, { timeout: 20000 })
   // A device that holds nothing of it: its database is deleted from a document that runs no app.
   await app.page.navigate(`${WRITE_BASE}/api/waiting`)
   await app.page.evaluate(FORGOTTEN)

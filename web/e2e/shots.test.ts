@@ -33,7 +33,7 @@ const thirtyAnswered = async (page: Page): Promise<void> => {
 };
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
-const ROUND_ENDED = `document.querySelector("#view .message .turnheld[data-who=model], #view .message .turnheld[data-who=box]") !== null && document.querySelector(".answerplace .answerstate") === null`;
+const ROUND_ENDED = `document.querySelector("#view .prosopon-message .turnheld[data-who=model], #view .prosopon-message .turnheld[data-who=box]") !== null && document.querySelector(".answerplace .answerstate") === null`;
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
 /** The post a row's Done makes, held while its picture is taken. */
@@ -2245,7 +2245,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.click(".answerplace .stopanswer");
-      await page.waitFor(`[...document.querySelectorAll(".message .reached")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+      await page.waitFor(`[...document.querySelectorAll(".prosopon-message .prosopon-reached")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
       // The Stop, let through, ends the held answer: a release file here would stay for the next slow answer.
@@ -2266,8 +2266,8 @@ const SHOTS: readonly Shot[] = [
       if (state === "before") return;
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.clickText(".answerplace .againbutton", "Regenerate");
-      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…" && document.querySelector(".answerplace .againbutton") === null`, { timeout: 8000 });
-      await page.evaluate(`(() => { document.querySelector(".message.mine .reached").scrollIntoView({ block: "center" }); return true; })()`);
+      await page.waitFor(`document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached")?.textContent === "Sending…" && document.querySelector(".answerplace .againbutton") === null`, { timeout: 8000 });
+      await page.evaluate(`(() => { document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached").scrollIntoView({ block: "center" }); return true; })()`);
     },
     undo: async (): Promise<void> => {
       await releaseOffline();
@@ -2406,10 +2406,10 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
-      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…"`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
       if (stage !== "sending") {
-        await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+        await page.waitFor(`document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
         await page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
       }
       if (stage === "list") await openPanel(page);
@@ -2417,7 +2417,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
-      await page.waitFor(`document.querySelector(".message.mine .reached") === null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached") === null`, { timeout: 20000 });
     },
   })),
   // A question sent in a conversation the device is still pulling: the pull is held at the box, so the window has not
@@ -2436,11 +2436,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
-      await page.waitFor(`document.querySelector(".message.mine .reached")?.textContent === "Sending…"`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached")?.textContent === "Sending…"`, { timeout: 8000 });
       if (stage === "landed") {
         await held();
         held = async () => {};
-        await page.waitFor(`document.querySelector(".turnheld[data-who=person]") !== null && document.querySelector(".message.mine .reached") === null`, { timeout: 20000 });
+        await page.waitFor(`document.querySelector(".turnheld[data-who=person]") !== null && document.querySelector(".prosopon-message.prosopon-mine .prosopon-reached") === null`, { timeout: 20000 });
       }
     },
   })),

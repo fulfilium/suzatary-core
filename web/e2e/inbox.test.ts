@@ -530,7 +530,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
 
   await app.page.failRequests(["/api/", "/events"]);
   await ask("and the second one");
-  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .reached")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .prosopon-reached")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
   await statePicture(app.page, "cardtalk", "offline");
   // The notice stands above the page and takes room there, so the page goes back to its place under it.
   await app.page.network({ offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });

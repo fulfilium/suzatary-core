@@ -381,7 +381,7 @@ app.scene("streaming never scrolls a drifted-up box", async () => {
 const BAR = "#strip .prosopon-topline";
 
 /** The last question asked, its round at the top of the box just below the strip: held there by its send (`anchor.ts`, `ToTurn`). */
-const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
+const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
 
 /**
  * A question held at the top stays held when the browser anchors the box, and the reader's own scroll up lets it go.
@@ -405,7 +405,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   const mark = async (step: string): Promise<void> => {
     const at = await app.page.evaluate<string>(`(() => {
       const box = document.scrollingElement ?? document.documentElement;
-      const question = document.querySelectorAll(".message")[2].getBoundingClientRect().top;
+      const question = [...document.querySelectorAll(".prosopon-message")].filter((r) => r.querySelector(".turnheld[data-who=person]") !== null)[2].getBoundingClientRect().top;
       const strip = document.querySelector("${BAR}").getBoundingClientRect().bottom;
       const room = document.querySelector(".answerroom");
       return \`scrollTop \${box.scrollTop}, anchor \${Math.round(question - strip)} px under the strip, height \${box.scrollHeight}, room \${room.dataset.room}\`;
@@ -428,7 +428,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   await app.page.wheel(-up);
   await app.page.evaluate<void>(`void document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { style: "height: 50px" }))`);
   // The whole wheel done: the question stands the wheel's distance under the strip, whatever frames it took.
-  await app.page.waitFor(`document.querySelectorAll(".message")[2].getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".prosopon-message")].filter((r) => r.querySelector(".turnheld[data-who=person]") !== null)[2].getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom >= ${up - 1}`, { timeout: 8000 });
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
   // At rest is read from the page: every block of the first `answers` answers drawn.
   const atRest = (answers: number): string =>
@@ -438,7 +438,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   await app.page.scrollSettled();
   await mark("the reader's wheel, then 50 px drawn above");
   // Not the scroll offset: a bar above that comes or goes moves the offset while the browser's anchoring keeps the view still.
-  const shown = `document.querySelectorAll(".message")[2].getBoundingClientRect().top`;
+  const shown = `[...document.querySelectorAll(".prosopon-message")].filter((r) => r.querySelector(".turnheld[data-who=person]") !== null)[2].getBoundingClientRect().top`;
   const before = await app.page.evaluate<number>(shown);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
@@ -472,7 +472,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
     `document.querySelector(".heldneighbour").replaceWith(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: ${height}px" }))`;
   // The observer hears the hold in the step that asks the move, so its frame runs after the move's, in the same frame.
   await app.page.evaluate<void>(`void (() => {
-    [...document.querySelectorAll(".talk .said > *")].at(-1).append(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: 600px" }));
+    [...document.querySelectorAll(".prosopon-talk .prosopon-said > *")].at(-1).append(Object.assign(document.createElement("div"), { className: "heldneighbour", style: "height: 600px" }));
     new MutationObserver((_, seen) => {
       if (document.querySelector(".answerroom").dataset.room !== "held") return;
       seen.disconnect();
@@ -484,7 +484,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   await app.page.waitFor(`window.heldChanged === true && document.querySelectorAll(".turnanswer").length === 3`, { timeout: 20000 });
   // The top of what the box shows: the strip's edge over the page, or a tile's top where the tile scrolls itself.
   const belowItsPlace = `(() => {
-    const round = [...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
+    const round = [...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
     let box = round.parentElement;
     while (box !== document.body && !["auto", "scroll"].includes(getComputedStyle(box).overflowY)) box = box.parentElement;
     const top = box === document.body ? document.querySelector("${BAR}").getBoundingClientRect().bottom : box.getBoundingClientRect().top;
@@ -505,7 +505,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   await after("a bar shown above", `document.querySelector(".transcriptcontent").prepend(Object.assign(document.createElement("div"), { className: "heldbar", style: "height: 36px" }))`);
   await after("the bar gone in the frame the question's round is drawn again", `(() => {
     document.querySelector(".heldbar").remove();
-    const round = [...document.querySelectorAll(".message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
+    const round = [...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null);
     for (const n of [...round.querySelectorAll("*")].reverse()) n.replaceWith(n.cloneNode(true));
   })()`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".answerroom").dataset.room`), "held", "the question is still held");
@@ -674,7 +674,7 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   const header = await app.page.evaluate<string>(`document.querySelector("${at} .frameheader").textContent`);
   assert.equal(/About /.test(header), false, "nothing is selected, so the secretary is the whole conversation");
   assert.match(header, /Whole conversation/);
-  await app.page.waitFor(`document.querySelector("${at} .talk") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${at} .prosopon-talk") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.scrollingElement.scrollTop`), 0, "showing the secretary must not scroll the todo list");
   await app.page.waitFor(`document.querySelector("${at} #compose") !== null`, { timeout: 15000 });
   const composeRect = await app.page.evaluate<{ top: number; bottom: number }>(
@@ -734,7 +734,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
 /** Pictures for the eye, where the gallery files its own. */
 const photographed = (name: string): Promise<void> => app.page.screenshot(join(PICTURES, `${name}.png`));
 
-const CURRENT_QUESTION = ".talk .turnheld[data-who=person]:not(.earlierattempt *)";
+const CURRENT_QUESTION = ".prosopon-talk .turnheld[data-who=person]:not(.earlierattempt *)";
 
 /** A picture with the first element at `selector` in the middle of the screen. */
 async function pictured(selector: string, name: string): Promise<void> {
@@ -799,7 +799,7 @@ app.scene("a photo sent in the chat stays through an edit of its question, and g
   await app.page.type("#compose", "what colour is this photo");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".talk .turnheld[data-who=person]")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
+    `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=person]")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
     { timeout: 20000 },
   );
 
@@ -1112,7 +1112,7 @@ const shown = (selector: string): string =>
   `(document.querySelector(${JSON.stringify(selector)})?.offsetParent ?? null) !== null`;
 
 /** The words of the turns of `who`: a model's turn is its blocks, and its source is a fold that draws nothing while shut. */
-const said = (who: string, within = ".talk"): string =>
+const said = (who: string, within = ".prosopon-talk"): string =>
   `[...document.querySelectorAll(${JSON.stringify(`${within} .turnheld[data-who=${who}]`)})].map((t) => t.textContent).join("\\n")`;
 
 app.scene("the thinking count runs from the question, not from the page's first draw", async () => {
@@ -1145,7 +1145,7 @@ app.scene("Stop ends the running answer, and its reply never lands", async () =>
   );
   assert.equal(
     await app.page.evaluate<number>(
-      `[...document.querySelectorAll(".talk .turnheld[data-who=model] .turntext")].filter((t) => (t.textContent ?? "").trim() === "").length`,
+      `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=model] .turntext")].filter((t) => (t.textContent ?? "").trim() === "").length`,
     ),
     0,
     "the act closes the question: no empty answer is drawn after it",
@@ -1165,7 +1165,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
     "the first answer is kept, set aside",
   );
   // The regenerated answer is drawn after the earlier attempt is set aside, so the count is waited for.
-  const current = `[...document.querySelectorAll(".talk .turnheld[data-who=model]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.trim() !== "").length`;
+  const current = `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.trim() !== "").length`;
   await app.page.waitFor(`${current} === 1`, { timeout: 20000 }).catch(() => undefined);
   assert.equal(await app.page.evaluate<number>(current), 1, "one current answer, the regenerated one");
 
@@ -1185,7 +1185,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   assert.equal(
     await app.page.evaluate<number>(
-      `[...document.querySelectorAll(".talk .turnheld[data-who=person]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.includes("ask me once more")).length`,
+      `[...document.querySelectorAll(".prosopon-talk .turnheld[data-who=person]")].filter((t) => t.closest(".earlierattempt") === null && t.textContent.includes("ask me once more")).length`,
     ),
     1,
     "the reworded question is the current one",
