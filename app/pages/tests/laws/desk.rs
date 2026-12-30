@@ -18,14 +18,19 @@ struct Host {
 
 impl Host {
     fn new(kept: Option<&str>, room: Viewport, url: &str) -> Host {
-        let mut desk = Model::new(kept);
-        let (w, h) = (room.w.0, room.h.0);
-        let moved = Desk::update(&mut desk, Msg::Said(Said::Room { w, h }));
-        assert_eq!(moved, Vec::new(), "a room moves no address");
+        let desk = Model::new(kept);
         let at = String::new();
         let mut host = Host { desk, at, room };
+        host.resize(room);
         host.go(url);
         host
+    }
+
+    fn resize(&mut self, room: Viewport) {
+        let (w, h) = (room.w.0, room.h.0);
+        let moved = Desk::update(&mut self.desk, Msg::Said(Said::Room { w, h }));
+        assert_eq!(moved, Vec::new(), "a room moves no address");
+        self.room = room;
     }
 
     fn go(&mut self, url: &str) {
@@ -41,6 +46,14 @@ impl Host {
             url: href.to_owned(),
         };
         for m in Desk::update(&mut self.desk, Msg::Requested(Requested { from, to })) {
+            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
+            self.go(&url);
+        }
+    }
+
+    fn close(&mut self, app: &str) {
+        let app = app.to_owned();
+        for m in Desk::update(&mut self.desk, Msg::Said(Said::Close { app })) {
             let (Navigate::Push { url } | Navigate::Replace { url }) = m;
             self.go(&url);
         }
@@ -101,6 +114,33 @@ fn the_secretary_is_shown_where_its_pane_was_left_on_another_page() {
     assert_eq!((host.here(), host.about()), (Route::Aside, page));
 }
 
+/// On a phone the desk without the todo prints as the secretary alone, which the strip's button names
+/// too: the button closes no pane.
+#[test]
+fn the_secretary_s_button_keeps_the_page_beside_it() {
+    let wide = Viewport {
+        w: tiles::Px(1408),
+        h: tiles::Px(800),
+    };
+    let phone = Viewport {
+        w: tiles::Px(380),
+        ..wide
+    };
+    let mut host = Host::new(None, wide, "#/todo/b");
+    host.press(Origin::Outside, &Route::Aside.href());
+    host.resize(phone);
+    let page = host.about();
+    let rows = host.desk.drawing(phone).drawing.rows;
+    let mut crumbs = rows.iter().flat_map(|r| &r.crumbs);
+    let back = crumbs.next().expect("the todo has a crumb").to.clone();
+    host.press(Origin::Outside, &back);
+    assert_eq!(host.here(), page);
+    host.press(Origin::Outside, &Route::Aside.href());
+    assert_eq!(host.here(), Route::Aside);
+    host.resize(wide);
+    assert!(host.tile(&page).is_some());
+}
+
 /// Two pages stand beside the secretary, and the second had the focus last: after Back from a
 /// message opened in it, the secretary is about the second again, also once that pane is closed.
 #[test]
@@ -131,7 +171,7 @@ fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
     let mut closes = tiles.iter().filter_map(|t| t.closes.as_ref());
     let close = closes.find(|c| c.app.href() == page.href());
     let close = close.expect("mail's pane closes");
-    host.press(Origin::Outside, &close.to);
+    host.close(close.app.href());
     assert!(host.tile(&page).is_none());
     assert_eq!(host.about(), page);
 }
@@ -155,6 +195,9 @@ proptest! {
             host.press(Origin::Outside, &Route::parse(&page).href());
             let shown = host.desk.drawing(room);
             let offered: Vec<&str> = shown.offered().collect();
+            if offered.is_empty() {
+                continue;
+            }
             let to = *offer.get(&offered);
             host.press(Origin::Outside, to);
             prop_assert_eq!(&host.at, to);

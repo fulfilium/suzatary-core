@@ -53,6 +53,9 @@ pub enum Msg {
 pub enum Said {
     /// The room's `w` and `h` in pixels at the 16px root.
     Room { w: u32, h: u32 },
+    /// "Close" at the head of the pane of the application at `app`. The desk without the pane may print
+    /// as a page alone, which a link to that page prints as too, so the press names the pane.
+    Close { app: String },
 }
 
 /// Where a request came from: the tile `key`, or outside every tile (the bar, a crumb).
@@ -121,6 +124,7 @@ impl Program for Desk {
                 m.room = Viewport { w: Px(w), h: Px(h) };
                 Vec::new()
             }
+            Msg::Said(Said::Close { app }) => m.closed(&Route::parse(&app)).into_iter().collect(),
         }
     }
 
@@ -241,22 +245,13 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// The addresses of desks drawn around the tiles: a press of one goes to its desk.
+    /// The addresses of desks drawn around the tiles, "Close" left out (`Said::Close`): a press of one goes
+    /// to its desk.
     pub fn offered(&self) -> impl Iterator<Item = &str> {
-        let Drawing { tiles, rows, .. } = &self.drawing;
-        let Bar { shown, more } = &self.bar;
-        let closes = tiles.iter().filter_map(|t| Some(&t.closes.as_ref()?.to));
+        let Drawing { rows, .. } = &self.drawing;
         let crumbs = rows.iter().flat_map(|r| &r.crumbs).map(|c| &c.to);
         let beside = self.beside.iter().map(|b| &b.to);
-        closes
-            .chain(crumbs)
-            .chain(shown.iter().chain(more).map(|t| &t.href))
-            .chain(beside)
-            .map(String::as_str)
-    }
-
-    fn offers(&self, address: &str) -> bool {
-        self.offered().any(|to| to == address)
+        crumbs.chain(beside).map(String::as_str)
     }
 }
 
@@ -328,9 +323,8 @@ impl Model {
     }
 
     /// The address a request names. A link in a drawn tile opens its page from that tile, in the way
-    /// the tile stands in. A press outside every tile on an address the desk offers there (a crumb, a
-    /// button of the bar, "Close") goes to the desk that address prints, and any other (the palette, a
-    /// key) is the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
+    /// the tile stands in. A press outside every tile (a crumb, a button of the bar, the palette, a key) is the
+    /// layout's to read (`tiles::go`). A request to push is a new entry where something new comes
     /// into view (`tiles::entry`), and the reader's entry again where it does not.
     fn requested(&mut self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
@@ -347,17 +341,34 @@ impl Model {
                 let from = tiles::act(self.tiles.clone(), Act::Focus(id));
                 tiles::act(from, Act::Link(Route::parse(&href)))
             }
-            None if self.drawing(self.room).offers(&href) => tiles::parse(bare(&href), &self.tiles),
             None if href == Route::Aside.href() => self.with_secretary(),
             None => tiles::go(bare(&href), &self.tiles),
         };
+        match (push, self.moved(target)) {
+            (true, moved) => moved,
+            (false, Navigate::Push { url } | Navigate::Replace { url }) => {
+                Navigate::Replace { url }
+            }
+        }
+    }
+
+    /// The desk without the pane of `app`. A press of a pane another press closed asks for nothing.
+    fn closed(&mut self, app: &Route) -> Option<Navigate<String>> {
+        let mut panes = self.tiles.panes().paths().into_iter();
+        let pane = panes.find(|path| path.first().page() == app)?;
+        let left = Act::Leave(pane.focused().id());
+        Some(self.moved(tiles::act(self.tiles.clone(), left)))
+    }
+
+    /// The desk is `target` after a press. The address carries no line: the desk acted on is kept, so its
+    /// print reads as itself.
+    fn moved(&mut self, target: tiles::Desk<Route>) -> Navigate<String> {
         let entry = tiles::entry(&self.tiles, &target, self.room, &measures());
-        // The address carries no line: the desk acted on is kept, so its print reads as itself.
         self.stand(target);
         let url = self.address();
-        match (push, entry) {
-            (true, Entry::Push) => Navigate::Push { url },
-            (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
+        match entry {
+            Entry::Push => Navigate::Push { url },
+            Entry::Replace => Navigate::Replace { url },
         }
     }
 
@@ -486,7 +497,7 @@ fn tab(app: &App<Face>) -> destination::Tab {
         Stands::Drawn => Standing::Shown,
         Stands::Behind | Stands::Fits { .. } | Stands::Away => Standing::Away,
     };
-    destination::tab(&app.leaf.route, app.to.clone(), stands)
+    destination::tab(&app.leaf.route, stands)
 }
 
 fn beside(app: &App<Face>) -> Option<&str> {

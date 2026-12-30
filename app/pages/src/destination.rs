@@ -99,7 +99,7 @@ pub(crate) struct Bar {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
-    /// `#` first: the desk with this application in focus, as the person left it.
+    /// `#` first: the application's first page, whose press opens the application as the person left it.
     pub(crate) href: String,
     pub(crate) route: Route,
     pub(crate) part: Part,
@@ -108,11 +108,11 @@ pub(crate) struct Tab {
 
 /// The destination whose first page is `first`, as the bar draws it.
 #[must_use]
-pub(crate) fn tab(first: &Route, href: String, stands: Standing) -> Tab {
+pub(crate) fn tab(first: &Route, stands: Standing) -> Tab {
     let d = of(first);
     Tab {
         label: d.label.to_owned(),
-        href,
+        href: first.href(),
         route: d.route,
         part: d.part,
         stands,

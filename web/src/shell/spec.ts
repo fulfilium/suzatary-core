@@ -1,6 +1,6 @@
 // What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk and its pages are the table's.
 
-import type { DeskLeaf, Navigate } from "../wire/generated/pages"
+import type { DeskLeaf } from "../wire/generated/pages"
 import type { tiles } from "../prosopon/tiles"
 import desk from "./desk"
 import pages from "../pages/table"
@@ -15,19 +15,18 @@ export namespace spec {
     readonly kept: () => string | null
     readonly moved: () => void
     readonly arrived: (desk: desk.T) => void
-    // Asks, from outside every tile, for the desk with a pane closed.
-    readonly close: (to: Navigate<string>) => void
+    readonly close: desk.T["close"]
   }
 
   // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it. Its
-  // address is a desk, as a crumb's is, so it is asked from outside the tile it stands in.
-  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, close: Around["close"]): (() => void) => {
+  // address is the desk without the pane, for a tab of its own; the press names the pane to the desk.
+  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, close: desk.T["close"]): (() => void) => {
     const link = el("a", { class: names.of("button") })
     link.addEventListener("click", e => {
-      const url = address.followed(e)
-      if (url === null) return
+      const closes = place.closes()
+      if (address.followed(e) === null || closes === null) return
       e.preventDefault()
-      close({ type: "Push", url })
+      close(closes.app.href)
     })
     const head = el("div", { class: "tilehead" }, link)
     const draw = (): void => {

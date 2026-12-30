@@ -11,6 +11,8 @@ export namespace desk {
   export type T = tiles.Circuit<DeskLeaf> & {
     // What the view carries now.
     readonly shown: () => Shown
+    // Closes the pane of the application whose first page is at `app`.
+    readonly close: (app: string) => void
     // The reference the secretary beside a page is about: `named` is the one a page says for itself.
     readonly subject: (chain: string, named: string | null) => string | null
   }
@@ -50,6 +52,7 @@ export namespace desk {
     return {
       changed: url => step(made.changed(JSON.stringify(url))),
       room: ({ w, h }) => said({ type: "Room", w, h }),
+      close: app => said({ type: "Close", app }),
       pulling: (before, after, by) => JSON.parse(made.pulling(before, after, JSON.stringify(by))),
       pull: (before, after, by) => step(made.pull(before, after, JSON.stringify(by))),
       requested: (from, to) => step(made.requested(JSON.stringify({ from: from === null ? { type: "Outside" } : { type: "Tile", key: from }, to }))),
