@@ -124,7 +124,6 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   const online = await app.page.evaluate<number>(levels);
   assert.ok(online > 0, "the box's prices drew no level");
   await app.page.failRequests(["/api/", "/events"]);
-  await app.page.evaluate(`(localStorage.setItem("suzatary.fold.life", JSON.stringify({ ...JSON.parse(localStorage.getItem("suzatary.fold.life")), fetchedAt: 1000 })), true)`);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 20000 });
@@ -141,7 +140,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   // And holding the functions, the tab prices every goal the box priced.
   await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
   // The device's own fold is kept under the date the box was last heard, not under now.
-  assert.equal(await app.page.evaluate<number>(`JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt`), 1000);
+  const [fetchedAt, origin] = await app.page.evaluate<readonly [number, number]>(`[JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt, performance.timeOrigin]`);
+  assert.ok(fetchedAt < origin, `an offline page that started at ${origin} dated its list ${fetchedAt}`);
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {
