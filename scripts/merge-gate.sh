@@ -240,7 +240,8 @@ pages_live() (
 # at its end instead, against the bundle the units serve.
 # shellcheck disable=SC2329
 journeys_live() (
-  live_bundle && "$train" journeys
+  live_bundle && before="$(scripts/before-web.sh)" &&
+    SUZATARY_E2E_BEFORE="$before" "$train" journeys
 )
 # push-dry and public-check run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the
 # step, not the lane. Dry: it commits nothing and reaches no remote.

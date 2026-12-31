@@ -3,7 +3,7 @@ use super::ending::Reached;
 use super::{Deploy, io, say};
 use crate::Error;
 use crate::data_tree::DataTree;
-use crate::journeys::{self, BOUND, Bundle, StoresCopy, pair};
+use crate::journeys::{self, BOUND, Bundle, StoresCopy, Verdict, pair};
 use crate::steps::table::WEB_OUTPUTS;
 use std::ffi::OsString;
 use std::path::Path;
@@ -90,17 +90,18 @@ impl Deploy {
         }
         let run = journeys::Journeys {
             copy: &copy,
-            bundle: Bundle::Served {
-                serving: checked.roots.join("web-dist-serving"),
-                // A page of the app the owner ran until this deploy, as journey 6 deploys under it.
-                before: checked.roots.join("previous-dist"),
-            },
+            bundle: Bundle::Served(checked.roots.join("web-dist-serving")),
+            // A page of the app the owner ran until this deploy, as journey 6 deploys under it.
+            before: checked.roots.join("previous-dist"),
             checkout: &checked.tree,
             scratch: &dir,
             inputs,
             bound,
         };
         let verdict = run.run(env)?;
+        if matches!(verdict, Verdict::OutOfTime { .. }) {
+            say("SUZATARY_DEPLOY_JOURNEYS sets the bound");
+        }
         say(verdict.report(started.elapsed().as_secs(), bound)?);
         Ok(())
     }

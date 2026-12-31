@@ -1,4 +1,4 @@
-//! `suzatary-dev fixture-copy`: the deploy's copy of the served stores, made a world the live
+//! `suzatary-dev fixture-copy`: a copy of the served stores, made a world the live
 //! journeys write in; the fixture's root signs its trust registry, so a trusted device is trusted in the copy alone.
 
 use std::path::PathBuf;

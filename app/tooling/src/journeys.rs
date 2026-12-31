@@ -6,6 +6,7 @@ use crate::data_tree::DataTree;
 use crate::error::io;
 use crate::supervisor::{Cut, Status, Supervisor};
 use std::ffi::OsString;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -13,8 +14,8 @@ use std::time::Duration;
 /// The seconds a run takes at most, unless a deploy is told otherwise.
 pub(crate) const BOUND: u64 = 480;
 
-/// A copy of a served data tree, the only stores the journeys can be run on. It is made in a
-/// directory that did not exist, so it is never the tree it copies.
+/// A copy of a served data tree, the only stores a [`Journeys`] run takes. It is made in a
+/// directory that did not exist, so it is never the tree it copies; a link stays the link it was.
 pub(crate) struct StoresCopy(PathBuf);
 
 impl StoresCopy {
@@ -24,7 +25,11 @@ impl StoresCopy {
     /// cards' values.
     pub(crate) fn of(tree: &DataTree, dir: &Path) -> Result<StoresCopy, Error> {
         let to = dir.join("copy");
-        std::fs::create_dir(&to).map_err(io(&to))?;
+        // The copy holds the owner's words.
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&to)
+            .map_err(io(&to))?;
         copy_tree(tree.root(), &to)?;
         let instance = to.join("instance.toml");
         // A link into the served tree would carry a write back to it.
@@ -63,18 +68,27 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether a variable changes what `web-e2e.sh` runs.
+fn knob(name: &str) -> bool {
+    name.starts_with("SUZATARY_E2E_")
+        || name.starts_with("E2E_")
+        || matches!(name, "SUZATARY_FIXTURE_BIN" | "SUZATARY_KEEP_SCRATCH")
+}
+
 /// The bundle a run reads.
 pub(crate) enum Bundle {
     /// The checkout's `web/dist`, built from it by the caller.
     Built,
-    /// The bundle at `serving`, under which journey 6 deploys a page of the one at `before`.
-    Served { serving: PathBuf, before: PathBuf },
+    /// The bundle at this path.
+    Served(PathBuf),
 }
 
 /// One run of the journeys.
 pub(crate) struct Journeys<'a> {
     pub(crate) copy: &'a StoresCopy,
     pub(crate) bundle: Bundle,
+    /// An older release's bundle, a page of which journey 6 deploys `bundle` under.
+    pub(crate) before: PathBuf,
     /// The checkout whose journeys and scripts run.
     pub(crate) checkout: &'a Path,
     /// A directory of the caller's for the run's temporary files, state and log.
@@ -129,7 +143,7 @@ impl Verdict {
             Verdict::Unrun(why) => Err(red(why)),
             Verdict::OutOfTime { journeys } => Err(Error::Said(format!(
                 "journeys-live: out of time after {seconds}s, {journeys} journeys green, 0 failed \
-                 (the bound is {bound}s, SUZATARY_DEPLOY_JOURNEYS)"
+                 (the bound is {bound}s)"
             ))),
         }
     }
@@ -164,22 +178,24 @@ impl Journeys<'_> {
             let made = self.scratch.join(made);
             std::fs::create_dir_all(&made).map_err(io(&made))?;
         }
+        // A knob left in the caller's shell would run part of the journeys, or another binary.
+        for (name, _) in std::env::vars_os() {
+            if name.to_str().is_some_and(knob) {
+                env.env_remove(name);
+            }
+        }
         // The run is told where the stores are by the copy alone.
-        for unset in [
-            "XDG_RUNTIME_DIR",
-            "SUZATARY_E2E_SHOTS",
-            "SUZATARY_INSTANCE",
-            "SUZATARY_DATA_TREE",
-        ] {
+        for unset in ["XDG_RUNTIME_DIR", "SUZATARY_INSTANCE", "SUZATARY_DATA_TREE"] {
             env.args(["-u", unset]);
         }
         env.arg(pair("TMPDIR", &self.scratch.join("tmp")))
             .arg(pair("XDG_STATE_HOME", &self.scratch.join("state")))
             .arg(pair("SUZATARY_E2E_COPY", &self.copy.0))
-            .arg("SUZATARY_E2E_FIXTURES=proposed before copy");
+            .arg("SUZATARY_E2E_FIXTURES=proposed before copy")
+            .arg(pair("SUZATARY_E2E_BEFORE", &self.before));
         let serving = match &self.bundle {
             Bundle::Built => PathBuf::new(),
-            Bundle::Served { serving, before } => {
+            Bundle::Served(serving) => {
                 // The checkout's own build is not the bundle under test, which is copied after
                 // the generated sources, since `web-e2e.sh` refuses one older than they are.
                 let dist = self.checkout.join("web/dist");
@@ -189,7 +205,6 @@ impl Journeys<'_> {
                     }
                     Err(_) | Ok(()) => {}
                 }
-                env.arg(pair("SUZATARY_E2E_BEFORE", before));
                 serving.clone()
             }
         };
@@ -229,13 +244,19 @@ pub(crate) fn pair(name: &str, path: &Path) -> OsString {
 }
 
 /// `train journeys`: the journeys of this checkout, over a copy of the stores it is asked about,
-/// against the bundle built in its `web/dist` and the fixture and web inputs of its environment.
-/// The live half's `journeys-live` step, which builds both first.
+/// against the bundle built in its `web/dist`, the fixture and web inputs of its environment, and
+/// the older bundle at `SUZATARY_E2E_BEFORE`. The live half's `journeys-live` step builds them all
+/// first, outside this run's bound.
 pub(crate) fn here() -> Result<(), Error> {
     let checkout = crate::git::top()?;
     let Some(tree) = DataTree::asked(&checkout, None)? else {
         eprintln!("journeys-live: skipped: no instance file");
         return Ok(());
+    };
+    let Some(before) = std::env::var_os("SUZATARY_E2E_BEFORE") else {
+        return Err(Error::Usage(
+            "SUZATARY_E2E_BEFORE names the older bundle (scripts/before-web.sh)".into(),
+        ));
     };
     let scratch = crate::scratch::Scratch::new()?;
     let copy = StoresCopy::of(&tree, scratch.path())?;
@@ -243,6 +264,7 @@ pub(crate) fn here() -> Result<(), Error> {
     let verdict = Journeys {
         copy: &copy,
         bundle: Bundle::Built,
+        before: before.into(),
         checkout: &checkout,
         scratch: scratch.path(),
         inputs: Vec::new(),
