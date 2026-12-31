@@ -18,7 +18,6 @@ use crate::places::{GLANCE, Question};
 use crate::rank::{Folded, Needle, rank};
 use crate::route::Route;
 use crate::runtime::Effect;
-use components::cap;
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -484,7 +483,7 @@ impl Find {
 fn drawn(r: &Row) -> Vec<Node<Ev>> {
     let hint = match &r.hint {
         Hint::Words(words) => vec![viewtree::node::text(words.as_str())],
-        Hint::Keys(keys) => keys.iter().flatten().map(|&key| cap(key)).collect(),
+        Hint::Keys(keys) => keys.iter().flatten().map(|&key| key.keycap()).collect(),
     };
     vec![
         view! { Span "pallabel" [r.label.as_str()] },
