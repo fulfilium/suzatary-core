@@ -4,6 +4,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Context as _;
+use suzatary_stores::stores::Kind;
 
 use super::fixture::{HOST, fixture_signers};
 use super::fixture_live::{COPY_LOGIN, Place, Who, retarget};
@@ -60,24 +61,19 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
 /// the instance file or the tree can each name a store of the deployment's own.
 fn contained(instance: &Instance, root: &Path) -> anyhow::Result<()> {
     let secretary = &instance.secretary;
-    let stores = [
-        secretary.conversations.clone(),
-        secretary.line_store(),
-        secretary.line_keys(),
-        secretary.line_runs(),
-        secretary.card_keys(),
-        secretary.renders.clone(),
-        secretary.inbox.clone(),
-        secretary.memory.clone(),
-        secretary.memory_texts(),
-        secretary.digests.clone(),
-        secretary.digest_texts(),
-        secretary.topics.memberships.clone(),
-        secretary.topics.aliases.clone(),
-    ];
-    let chains = instance.chains.iter().map(|chain| chain.events.clone());
+    let stores = Kind::ALL
+        .iter()
+        .flat_map(|kind| instance.directories(*kind))
+        .map(|(_, store)| store)
+        // What a writer keeps that is no store of a kind.
+        .chain([
+            secretary.renders.clone(),
+            secretary.line_runs(),
+            secretary.card_keys(),
+            instance.mail.heartbeat.clone(),
+        ]);
     let root = root.canonicalize()?;
-    for store in chains.chain(stores) {
+    for store in stores {
         // A store nothing wrote yet is judged by the nearest directory that exists.
         let there = store
             .ancestors()
