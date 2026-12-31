@@ -213,6 +213,8 @@ impl Press {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use serde_json::json;
 
     use super::{ConversationPayload, Found, Presses};
