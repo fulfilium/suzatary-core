@@ -335,8 +335,8 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
         .iter()
         .find(|entry| entry.title() == "Review")
         .expect("today's review");
-    assert_eq!(review.content.status(), Status::Cancelled);
-    no_address_is_kept(&ics, review.content.attendees());
+    assert_eq!(review.status(), Status::Cancelled);
+    no_address_is_kept(&ics, &review.attendees());
 
     // A cursor that is there and cannot be read fails the run rather than reading as none and
     // reporting the whole window again.
