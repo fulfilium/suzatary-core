@@ -21,7 +21,7 @@ const subjects = (): Promise<string[]> =>
 app.scene("Mail is a search away: the query goes to its own address, and the list holds what matches", async () => {
   await app.open(BASE);
   await app.page.evaluate(`location.hash = "#/mail"`);
-  await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".mailpage .count") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailpage h1.pagetitle").textContent`), "Mail");
   assert.equal(
     await app.page.evaluate<string | null>(`document.querySelector(".mailpage .prosopon-choice [aria-current=true]")?.textContent ?? null`),
