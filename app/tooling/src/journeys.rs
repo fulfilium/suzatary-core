@@ -14,10 +14,11 @@ use std::time::Duration;
 /// The seconds a run takes at most, unless a deploy is told otherwise.
 pub(crate) const BOUND: u64 = 480;
 
-/// A copy of a served data tree, the only stores a [`Journeys`] run takes. It is made in a
-/// directory that did not exist, so it is never the tree it copies, and its instance file names
-/// the copy wherever the served one named the tree. A link stays the link it was, and the
-/// writing server refuses a store that one leads out of the copy.
+/// A copy of a served data tree and of each chain kept outside it, the only stores a
+/// [`Journeys`] run takes. It is made in a directory that did not exist, so it is never the tree
+/// it copies, and its instance file names the copy wherever the served one named the tree or
+/// such a chain. A link stays the link it was, and the writing server refuses a store that one
+/// leads out of the copy.
 pub(crate) struct StoresCopy(PathBuf);
 
 impl StoresCopy {
@@ -38,15 +39,32 @@ impl StoresCopy {
         if instance.symlink_metadata().is_ok() {
             std::fs::remove_file(&instance).map_err(io(&instance))?;
         }
+        // A public chain may be a clone of its own beside the tree.
+        let real = tree.root().canonicalize().map_err(io(tree.root()))?;
+        let mut outside = Vec::new();
+        for (name, store) in tree.chains() {
+            if store.is_dir() && !store.canonicalize().map_err(io(store))?.starts_with(&real) {
+                let held = to.join("outside-chains").join(name);
+                copy_tree(store, &held)?;
+                outside.push((name.as_str(), held));
+            }
+        }
         let served = std::fs::read_to_string(tree.instance()).map_err(io(tree.instance()))?;
-        std::fs::write(&instance, repointed(&served, tree.root(), &to)?).map_err(io(&instance))?;
+        let text = repointed(&served, tree.root(), &to, &outside)?;
+        std::fs::write(&instance, text).map_err(io(&instance))?;
         Ok(StoresCopy(to))
     }
 }
 
 /// The instance file `text` with every absolute path under `from` moved to the same place under
-/// `to`: a relative one follows the file, an absolute one would still name the served tree.
-fn repointed(text: &str, from: &Path, to: &Path) -> Result<String, Error> {
+/// `to`: a relative one follows the file, an absolute one would still name the served tree. Each
+/// chain of `outside` is named where the copy holds it.
+fn repointed(
+    text: &str,
+    from: &Path,
+    to: &Path,
+    outside: &[(&str, PathBuf)],
+) -> Result<String, Error> {
     fn walk(item: &mut toml_edit::Value, moved: &impl Fn(&str) -> Option<String>) {
         match item {
             toml_edit::Value::String(named) => {
@@ -92,6 +110,23 @@ fn repointed(text: &str, from: &Path, to: &Path) -> Result<String, Error> {
         .parse()
         .map_err(|e| Error::Malformed(format!("the instance file: {e}")))?;
     table(doc.as_table_mut(), &moved);
+    let held = |chain: &mut dyn toml_edit::TableLike| {
+        let name = chain.get("name").and_then(toml_edit::Item::as_str);
+        if let Some((_, at)) = outside.iter().find(|(held, _)| Some(*held) == name) {
+            chain.insert("events", toml_edit::value(at.display().to_string()));
+        }
+    };
+    match doc.get_mut("chains") {
+        Some(toml_edit::Item::ArrayOfTables(all)) => {
+            all.iter_mut().for_each(|chain| held(chain));
+        }
+        Some(toml_edit::Item::Value(toml_edit::Value::Array(all))) => all
+            .iter_mut()
+            .filter_map(toml_edit::Value::as_inline_table_mut)
+            .for_each(|chain| held(chain)),
+        Some(toml_edit::Item::None | toml_edit::Item::Table(_) | toml_edit::Item::Value(_))
+        | None => {}
+    }
     Ok(doc.to_string())
 }
 
@@ -390,17 +425,22 @@ mod tests {
     use super::{DataTree, StoresCopy};
 
     #[test]
-    fn a_copy_names_itself_where_the_served_instance_file_named_the_tree() {
+    fn a_copy_names_itself_where_the_served_instance_file_named_the_stores() {
         let scratch = crate::scratch::Scratch::new().expect("a scratch directory");
         let tree = scratch.path().join("tree");
         for made in [".git", "events", "inbox"] {
             std::fs::create_dir_all(tree.join(made)).expect("a directory");
         }
+        let beside = scratch.path().join("clone");
+        std::fs::create_dir_all(beside.join("store")).expect("a directory");
+        std::fs::write(beside.join("store/object"), "a word").expect("writes");
         let served = tree.display();
         let file = tree.join("instance.toml");
         let text = format!(
             "data = \"{served}\"\n[secretary]\ninbox = \"{served}/inbox\" # the inbox\n\
-             [[chains]]\nevents = \"{served}/events\"\n"
+             [[chains]]\nname = \"life\"\nevents = \"{served}/events\"\n\
+             [[chains]]\nname = \"open\"\nevents = \"{}/store\"\n",
+            beside.display()
         );
         std::fs::write(&file, text).expect("writes");
 
@@ -412,5 +452,10 @@ mod tests {
         let text = std::fs::read_to_string(copy.0.join("instance.toml")).expect("reads");
         assert!(!text.contains(&served.to_string()), "{text}");
         assert!(text.contains("/inbox\" # the inbox"), "{text}");
+        assert!(!text.contains(&beside.display().to_string()), "{text}");
+        assert!(
+            copy.0.join("outside-chains/open/object").is_file(),
+            "{text}"
+        );
     }
 }
