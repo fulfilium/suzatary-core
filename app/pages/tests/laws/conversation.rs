@@ -114,6 +114,7 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
         prop::option::of(Just("A name".to_owned())).prop_map(Msg::Named),
         outcome().prop_map(move |answer| host(Input::Answered {
             ask: Ask::Said(Box::new(conversation::Spoken {
+                press: 0,
                 text: "hello".to_owned(),
                 references: Vec::new(),
                 files: Vec::new(),
@@ -343,10 +344,11 @@ fn a_refused_message_tried_again_leaves_and_returns_with_a_failed_send() {
     answer["payload"]["read"]["waiting"] = json!([{"line": "own", "ruling": {"type": "Refused", "why": "too long",
         "words": {"type": "Question", "text": "again please", "references": [], "files": [], "attachments": []}}}]);
     assert!(drawn_after(&mut rt, &answer).contains("The box refused"));
-    rt.step(Msg::Resend("own".to_owned()));
+    rt.step(Msg::Resend(conversation::Question::Line("own".to_owned())));
     assert!(!drawn_after(&mut rt, &answer).contains("The box refused"));
     rt.step(Msg::Host(Box::new(Input::Answered {
         ask: Ask::Said(Box::new(conversation::Spoken {
+            press: 0,
             text: "again please".to_owned(),
             references: Vec::new(),
             files: Vec::new(),
@@ -447,10 +449,10 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// A round's question is the reader's message and its answer the secretary's after it, in the
-    /// rounds' order. What the box refused is on the reader's side, last, or before a question still
-    /// unanswered, whose answer must grow at the end.
+    /// rounds' order. What the box refused is on the reader's side, after what is done. The questions
+    /// the box owes come last, then the one row their answer grows in.
     #[test]
-    fn each_round_is_a_question_and_then_its_answer(answered in proptest::collection::vec(any::<bool>(), 0..6), refused: bool) {
+    fn each_round_is_a_question_and_then_its_answer(answered in proptest::collection::vec(any::<bool>(), 0..6), refused: bool, thinking: bool) {
         let mut turns: Vec<Value> = Vec::new();
         let mut rounds = Vec::new();
         let mut expected = Vec::new();
@@ -472,18 +474,22 @@ proptest! {
             rounds.push(json!({"key": round, "opening": opening, "trace": [], "answer": answer,
                 "proposals": [], "earlier": []}));
         }
+        let owed = if thinking { answered.iter().rev().take_while(|a| !**a).count() } else { 0 };
         let waiting = if refused {
-            let at = expected.len() - usize::from(answered.last() == Some(&false));
-            expected.insert(at, ("mine", "refused words;".to_owned()));
+            expected.insert(expected.len() - owed, ("mine", "refused words;".to_owned()));
             json!([{"line": "own", "ruling": {"type": "Refused", "why": "too long",
                 "words": {"type": "Question", "text": "refused words;", "references": [], "files": [], "attachments": []}}}])
         } else {
             json!([])
         };
+        if owed > 0 {
+            expected.push(("theirs", String::new()));
+        }
+        let state = if owed > 0 { "thinking" } else { "idle" };
         let total = turns.len();
         let answer = json!({"type": "Read", "about": "Asked", "payload": {"html": {}, "drawn": [], "read": {
             "id": "talk", "title": "talk", "model": "", "opened": "2026-10-05T04:00:00", "lines": [], "turns": turns,
-            "waiting": waiting, "proposals": [], "unplaced": [], "state": "idle", "first": 0, "total": total, "again": null,
+            "waiting": waiting, "proposals": [], "unplaced": [], "state": state, "first": 0, "total": total, "again": null,
             "rounds": rounds}}});
         let at = conversation::At::Talk { about: ABOUT.to_owned() };
         let (mut rt, _) = Runtime::<conversation::Conversation>::start(conversation::Flags { context: context(true), at });
@@ -499,4 +505,73 @@ proptest! {
             prop_assert!(words.contains(want), "{} in {:?}", want, said);
         }
     }
+}
+
+/// A question keeps one name from the press, through the window that holds it, to its answer.
+#[test]
+fn a_question_keeps_its_name_from_the_press_to_its_answer() {
+    use conversation::{Ask, Msg};
+    let (mut rt, _) = Runtime::<conversation::Conversation>::start(conversation::Flags {
+        context: context(true),
+        at: conversation::At::Talk {
+            about: ABOUT.to_owned(),
+        },
+    });
+    let window = |turns: Value, rounds: Value, state: &str, lines: Value| {
+        let total = turns.as_array().map(Vec::len);
+        json!({"type": "Read", "about": "Asked", "payload": {"html": {}, "drawn": [], "read": {
+            "id": "talk", "title": "talk", "model": "", "opened": "2026-10-05T04:00:00", "lines": lines,
+            "turns": turns, "waiting": [], "proposals": [], "unplaced": [], "state": state, "first": 0,
+            "total": total, "again": null, "rounds": rounds}}})
+    };
+    let sealed = |rt: &Runtime<conversation::Conversation>| {
+        let sealed = <conversation::Conversation as viewtree::Program>::sealed(rt.model());
+        sealed
+            .unanswered
+            .into_iter()
+            .map(|key| key.0)
+            .collect::<Vec<_>>()
+    };
+    drawn_after(&mut rt, &window(json!([]), json!([]), "idle", json!([])));
+    rt.step(Msg::Composer(composer::Ev::Typed("hello".to_owned())));
+    rt.step(Msg::Composer(composer::Ev::Send));
+    assert_eq!(sealed(&rt), ["question/pressed-0"]);
+    rt.step(Msg::Host(Box::new(Input::Answered {
+        ask: Ask::Said(Box::new(conversation::Spoken {
+            press: 0,
+            text: "hello".to_owned(),
+            references: Vec::new(),
+            files: Vec::new(),
+            mode: composer::Mode::Asking,
+            resent: None,
+        })),
+        answer: Answer::Done {
+            body: Text::printed(&json!({"conversation": "talk", "line": "aa"})),
+        },
+    })));
+    let question = json!({"index": 0, "text": "hello", "at": "2026-10-05T04:00:01", "attempt": "current", "gone": null,
+        "who": "person", "references": [], "attachments": [], "queued": true});
+    let round = |answer: Value| json!([{"key": 0, "opening": 0, "trace": [], "answer": answer, "proposals": [], "earlier": []}]);
+    drawn_after(
+        &mut rt,
+        &window(
+            json!([question]),
+            round(json!(null)),
+            "queued",
+            json!(["aa"]),
+        ),
+    );
+    assert_eq!(sealed(&rt), ["question/pressed-0"]);
+    let answer = json!({"index": 1, "text": "Hi.", "at": "2026-10-05T04:00:02", "attempt": "current", "gone": null,
+        "who": "model", "blocks": [{"source": "Hi.", "plain": "Hi.", "kind": "prose", "drawing": {"is": "source"}}]});
+    drawn_after(
+        &mut rt,
+        &window(
+            json!([question, answer]),
+            round(json!(1)),
+            "idle",
+            json!(["aa", "bb"]),
+        ),
+    );
+    assert!(sealed(&rt).is_empty());
 }

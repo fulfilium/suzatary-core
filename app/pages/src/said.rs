@@ -5,29 +5,21 @@ use viewtree::Node;
 use viewtree::gap::Mark;
 use viewtree::optic::Optic;
 
+use crate::asked::Question;
 use crate::conversation::Msg;
 
-/// Which message it is. A round is a question and what answered it.
+/// Which message it is: a question, or what answers it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Key {
-    Asked(String),
-    Answered(String),
-    /// An answer to a question no round holds yet.
-    Landing,
-    /// A question sent from this page that the window does not hold yet.
-    Sent,
-    /// A question the box refused, by its line.
-    Refused(String),
+    Asked(Question),
+    Answered(Question),
 }
 
 impl Key {
     pub(crate) fn name(&self) -> String {
         match self {
-            Key::Asked(round) => format!("asked/{round}"),
-            Key::Answered(round) => format!("answered/{round}"),
-            Key::Landing => "landing".to_owned(),
-            Key::Sent => "sent".to_owned(),
-            Key::Refused(line) => format!("refused/{line}"),
+            Key::Asked(question) => format!("asked/{}", question.name()),
+            Key::Answered(question) => format!("answered/{}", question.name()),
         }
     }
 }
@@ -71,10 +63,9 @@ pub(crate) fn view(items: &Vec<Item>) -> Node<Msg> {
         Key::name,
         |key, tap| match tap {
             Tap::Said(msg) => msg,
-            // Only a refused message has Try again: another's name is no line.
+            // Only a refused message has Try again.
             Tap::Again => Msg::Resend(match key {
-                Key::Refused(line) => line.clone(),
-                Key::Asked(_) | Key::Answered(_) | Key::Landing | Key::Sent => key.name(),
+                Key::Asked(question) | Key::Answered(question) => question.clone(),
             }),
         },
     )

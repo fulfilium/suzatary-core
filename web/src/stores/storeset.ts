@@ -44,7 +44,8 @@ export namespace storeset {
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
   // What a seal tells the page: the conversation the line is of.
-  export type LineTold = { readonly conversation: string }
+  // A line kept: its conversation, and the name of the words said in it, null where the tab could not spell them.
+  export type LineTold = { readonly conversation: string; readonly line: string | null }
   // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
   // the id the core gave it.
   export type Decided = { readonly row: string; readonly todo: string | null }
@@ -435,7 +436,8 @@ export namespace storeset {
       measure("write:seal", start, { store: "lines" })
       if (line.type !== "SetUp") {
         void handOverLines(formed).catch(failed("lines"))
-        return { conversation: line.conversation }
+        // A question's line is the last of them: an edit's first asks it again.
+        return { conversation: line.conversation, line: formed.type === "Spelled" ? formed.names[formed.names.length - 1] : null }
       }
       switch (formed.type) {
         case "Unspelled":
@@ -454,7 +456,7 @@ export namespace storeset {
       const said = d.orThrow("the box's answer to a line", held.answer(name), answers.LineAnswer)
       switch (said.type) {
         case "Taken":
-          return { conversation }
+          return { conversation, line: name }
         case "Unsent":
           throw new Error(UNANSWERED)
         case "LetGo":

@@ -2468,7 +2468,8 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
-.answerstate {
+.answerstate,
+.answerawaited {
   margin: 0;
   font: var(--t-note);
   color: var(--note);

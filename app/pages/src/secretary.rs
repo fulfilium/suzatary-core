@@ -1203,13 +1203,14 @@ mod tests {
 
     fn sealed(rt: &mut Runtime<Secretary>, words: &str) -> Vec<Effect> {
         let spoken = Spoken {
+            press: 0,
             text: words.to_owned(),
             references: Vec::new(),
             files: Vec::new(),
             mode: composer::Mode::Asking,
             resent: None,
         };
-        let body = Text::printed(&json!({"conversation": "default"}));
+        let body = Text::printed(&json!({"conversation": "default", "line": null}));
         rt.step(Msg::Host(Box::new(Input::Answered {
             ask: Ask::Said(Box::new(spoken)),
             answer: Answer::Done { body },
@@ -1334,6 +1335,7 @@ mod tests {
         let mut rt = page(&["garden"]);
         typed_and_sent(&mut rt, "water the ferns");
         let spoken = Spoken {
+            press: 0,
             text: "water the ferns".to_owned(),
             references: Vec::new(),
             files: Vec::new(),
