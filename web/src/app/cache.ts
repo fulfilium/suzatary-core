@@ -1,7 +1,7 @@
 // The last fold, slimmed and dated, so the app opens instantly offline and the page says it is stale;
 // the service worker never serves a chain silently, since an undated number has no provenance.
 
-import type { Authored, Entry } from "../wire/generated/wire";
+import type { Authored, Entry, FieldDrawing } from "../wire/generated/wire";
 import type { CachedFold } from "../wire/generated/pages";
 import d from "../wire/decoder";
 import lo from "../algebra/lo";
@@ -16,25 +16,49 @@ export function cacheKey(): string {
 // `localStorage` throws when full; a fold that would not fit is not kept rather than evicting the reader's settings.
 export const MAX_CHARS = 700_000;
 
+// `suzatary_plan::measured::ACTOR`: the one writer whose rationale a shut row shows, on its "measured" chip.
+const MEASURED = "measure"
+
+// The row finds the box's HTML on this device by the block's name, so the copy holds the name alone.
+const named = (body: FieldDrawing): FieldDrawing => (body.kind === "drawn" ? { kind: "awaited", name: body.name } : body)
+
 function slimAuthored(authored: Authored): Authored {
-  return { ...authored, detail: "", rich: { ...authored.rich, detail: { kind: "source" } } };
+  const unread: FieldDrawing = { kind: "source" }
+  return {
+    ...authored,
+    detail: "",
+    source: null,
+    rationale: authored.actor === MEASURED ? authored.rationale : [],
+    rich: { body: named(authored.rich.body), detail: unread, rationale: unread, waiting_on: unread },
+  }
 }
 
-/** One entry without `detail`, `rich.detail` and `stream`, which a card never draws. */
+/** One entry with only what a shut row of the list reads. */
 export function slim(entry: Entry): Entry {
   return {
     ...entry,
     stream: [],
     authored: entry.authored === null ? null : slimAuthored(entry.authored),
-  };
+    candidates: entry.candidates.map(slimAuthored),
+  }
 }
+
+// The list draws the open todos and those closed on the owner's day. Two days hold that day in every zone.
+const CLOSED_KEPT_MS = 2 * 86_400_000
+const listed = (at: string) => (entry: Entry): boolean => entry.state === "open" || Date.parse(at) - Date.parse(entry.at) < CLOSED_KEPT_MS
 
 export function printFold(fold: CachedFold): string {
   return JSON.stringify({
     at: fold.at,
     fetchedAt: fold.fetchedAt,
-    entries: fold.entries.map(slim),
-  });
+    entries: fold.entries.filter(listed(fold.at)).map(slim),
+  })
+}
+
+/** When the box was last heard for a printed fold, read off its head so the rest is not parsed. */
+export function keptAt(printed: string | null): number | undefined {
+  const head = /^\{"at":"[^"]*","fetchedAt":(\d+),/.exec(printed ?? "")
+  return head === null ? undefined : Number(head[1])
 }
 
 /** A cache from a build with another `Entry` shape is refused by the decoder, costing one fetch. */
