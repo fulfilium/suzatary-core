@@ -106,9 +106,16 @@ impl Heard {
             })
     }
 
+    /// Where the control that asks `act` stands; none once the box has done it, whether or not the
+    /// history has been read again.
+    #[must_use]
+    pub(crate) fn standing(&self, act: &Act) -> Option<Pending> {
+        (!self.latest(act).is_some_and(Standing::did)).then(|| self.about(act))
+    }
+
     /// The control that asks `act`: `idle` at rest, `doing` in a span of `class` while the box has
     /// not answered, the box's refusal beside `idle` until the person asks again, and nothing once
-    /// the box has done it, whether or not the history has been read again.
+    /// the box has done it.
     pub(crate) fn control<M>(
         &self,
         act: &Act,
@@ -116,10 +123,7 @@ impl Heard {
         doing: &str,
         idle: impl FnOnce() -> Node<M>,
     ) -> Option<Node<M>> {
-        if self.latest(act).is_some_and(Standing::did) {
-            return None;
-        }
-        Some(match self.about(act) {
+        self.standing(act).map(|standing| match standing {
             Pending::Quiet => idle(),
             Pending::Waiting => view! { Span {Class => class} [inline_wait(), doing] },
             Pending::Refused { e } => view! { Span {Class => class} [para("problem", e), idle()] },

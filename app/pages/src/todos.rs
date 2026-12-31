@@ -575,7 +575,7 @@ impl Model {
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
                         Some(Msg::Act(e.todo.clone(), Verb::Reopen))
                     }
-                    // Taken before a reading shows it: the act is still the tap's to undo.
+                    // While the tap stands, the act is still its to undo.
                     (pile::Way::Going | pile::Way::Done { .. }, Some(Acting::Verb(v))) => {
                         (v.back() == Back::Act).then(|| back(v))
                     }
@@ -856,9 +856,11 @@ impl Model {
         if self.late.open_on(todo).is_some() {
             self.late.forget();
         }
-        let title = self.entry(todo).map_or_else(|| todo.to_owned(), headline);
+        let (title, links) = self
+            .entry(todo)
+            .map_or_else(|| (todo.to_owned(), 0), |e| (headline(e), e.stream.len()));
         self.taps
-            .take(todo, acting, &title, self.at_ms(), &self.unsent);
+            .take(todo, acting, &title, self.at_ms(), links, &self.unsent);
         vec![parts::Asked::begin(
             &self.chain,
             todo,
@@ -887,11 +889,12 @@ impl Model {
             return Vec::new();
         };
         let applies = self.writes() && applicable(e).contains(&verb);
-        let title = headline(e);
+        let (title, links) = (headline(e), e.stream.len());
         let effects = press(&self.chain, e, self.context.gate, verb, Ask::Act);
         if applies {
+            let at = self.at_ms();
             self.taps
-                .take(todo, Acting::Verb(verb), &title, self.at_ms(), &self.unsent);
+                .take(todo, Acting::Verb(verb), &title, at, links, &self.unsent);
         }
         effects
     }

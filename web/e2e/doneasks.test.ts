@@ -1,5 +1,5 @@
 /**
- * Photographs of a box ask's states, and the watch row's height across them. `E2E_ASKS_SWITCH` is the file the fixture
+ * Photographs of a box ask's states, and the place of what stands below a fact's and a watch's row across them. `E2E_ASKS_SWITCH` is the file the fixture
  * box reads at each pass of its executor: empty answers, `hold` leaves each ask waiting, `refuse <words>` declines it.
  * The pictures go to `$SUZATARY_SHOTS`, else a temp directory.
  */
@@ -36,20 +36,24 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await shot("receipt-rest")
   const round = await app.page.evaluate<string>("location.hash")
   await app.page.click(".receipt a")
-  await app.page.waitFor(`document.querySelector(".memoryfact .act.forget") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".memoryfacts .prosopon-item-press:not(.prosopon-item-spent)") !== null`, { timeout: 20000 })
   await shot("fact-rest")
+  // From the page's own top, as for the watch below.
+  const calloutTop = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".memorypage .callout").getBoundingClientRect().top - document.querySelector(".memorypage").getBoundingClientRect().top`)
+  const resting = await calloutTop()
   box("refuse No such fact.")
-  await app.page.click(".memoryfact .act.forget")
-  await nudged(`document.querySelector(".memoryfact .memorydoing .problem") !== null`)
+  await app.page.click(".memoryfacts .prosopon-item-press:not(.prosopon-item-spent)")
+  await nudged(`document.querySelector(".memoryfacts")?.textContent.includes("No such fact.")`)
   await shot("fact-refused")
   box("hold")
-  await app.page.click(".memoryfact .act.forget")
-  await app.page.waitFor(`document.querySelector(".memorydoing")?.textContent.includes("Forgetting")`, { timeout: 20000 })
+  await app.page.click(".memoryfacts .prosopon-item-press:not(.prosopon-item-spent)")
+  await app.page.waitFor(`document.querySelector(".memoryfacts")?.textContent.includes("Forgetting")`, { timeout: 20000 })
   await shot("fact-waiting")
+  assert.equal(await calloutTop(), resting, "a fact on its way moves what stands below it")
   const release = await app.page.holdRequests(["/api/secretary/memory"])
   try {
     box("")
-    await app.page.waitFor(`document.querySelector(".memoryfact") !== null && document.querySelector(".memoryfact .memorydoing") === null && document.querySelector(".memoryfact .act.forget") === null`, { timeout: 20000 })
+    await app.page.waitFor(`document.querySelector(".memoryfacts li") !== null && !document.querySelector(".memoryfacts").textContent.includes("Forgetting") && document.querySelector(".memoryfacts .prosopon-item-press") === null`, { timeout: 20000 })
     await shot("fact-done")
   } finally {
     await release()
@@ -59,29 +63,30 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await shot("receipt-done")
 })
 
-app.scene("a watch's Cancel at rest, waiting, refused and done before the watches are read again", async () => {
+app.scene("a watch's Stop watching at rest, waiting, refused and done before the watches are read again", async () => {
   await app.resize(PHONE)
   box("")
   await app.page.navigate(`${WRITE_BASE}/#/mail`)
   // "Asking the box again" stands above the switch while the page shows its cached reading; the resting height is the one after it goes.
-  await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null && document.querySelector(".mailpage .stale") === null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".watchlist .prosopon-item-press:not(.prosopon-item-spent)") !== null && document.querySelector(".mailpage .stale") === null`, { timeout: 20000 })
   await shot("watch-rest")
   // From the page's own top: the sync bar above the page comes and goes by itself and moves the whole page.
   const switchTop = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".facets").getBoundingClientRect().top - document.querySelector(".mailpage").getBoundingClientRect().top`)
   const resting = await switchTop()
   box("refuse The box holds no such watch.")
-  await app.page.click(".watchrow .act-cancel")
-  await nudged(`document.querySelector(".watchrow .watchdoing .problem") !== null`)
+  await app.page.click(".watchlist .prosopon-item-press:not(.prosopon-item-spent)")
+  await nudged(`document.querySelector(".watchlist")?.textContent.includes("The box holds no such watch.")`)
   await shot("watch-refused")
   assert.equal(await switchTop(), resting, "a refusal in the watch row moves the account switch")
   box("hold")
-  await app.page.click(".watchrow .act-cancel")
-  await nudged(`document.querySelector(".watchrow .watchdoing")?.textContent.includes("Cancelling")`)
+  await app.page.click(".watchlist .prosopon-item-press:not(.prosopon-item-spent)")
+  await nudged(`document.querySelector(".watchlist")?.textContent.includes("Cancelling")`)
   await shot("watch-waiting")
+  assert.equal(await switchTop(), resting, "a watch on its way moves the account switch")
   const release = await app.page.holdRequests(["/api/mail/watches"])
   try {
     box("")
-    await nudged(`document.querySelector(".watchrow") !== null && document.querySelector(".watchrow .watchdoing") === null && document.querySelector(".watchrow .act-cancel") === null`)
+    await nudged(`document.querySelector(".watchlist li") !== null && !document.querySelector(".watchlist").textContent.includes("Cancelling") && document.querySelector(".watchlist .prosopon-item-press") === null`)
     await shot("watch-done")
   } finally {
     await release()

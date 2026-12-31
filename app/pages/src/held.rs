@@ -210,7 +210,7 @@ pub(crate) enum Standing {
     Refused {
         why: String,
     },
-    /// The device keeps the decision, and no object spells it yet.
+    /// The device keeps the decision, and no object spells it yet, or no row shows it yet.
     Kept {},
     /// Kept, and its store has no first copy on this device yet to spell it over.
     AwaitingCopy {},

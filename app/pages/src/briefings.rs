@@ -3,7 +3,8 @@
 use suzatary_api::wire::BriefingsPayload;
 use viewtree::{Node, view};
 
-use crate::chrome::{Masthead, empty};
+use crate::chrome::Masthead;
+use crate::listed::listed;
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};
@@ -51,16 +52,15 @@ impl View for Briefings {
         p: &BriefingsPayload,
         _: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
-        let briefs = if p.briefs.is_empty() {
-            empty("No morning brief has been written yet.")
-        } else {
-            rows(p.briefs.iter().map(|b| {
-                let key = format!("{}/{}", b.conversation, b.turn);
-                (key, row(&b.date, b.words, &b.title))
-            }))
-            .into()
-        };
-        let mut out = vec![briefs];
+        let briefs = p.briefs.iter().map(|b| {
+            let key = format!("{}/{}", b.conversation, b.turn);
+            (key, row(&b.date, b.words, &b.title))
+        });
+        let mut out = vec![listed(
+            "briefs",
+            briefs.collect(),
+            "No morning brief has been written yet.",
+        )];
         if !p.briefings.is_empty() {
             out.extend([
                 view! { H2 ["Saved before 11 September 2026"] },
