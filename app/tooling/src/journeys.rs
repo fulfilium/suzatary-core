@@ -15,7 +15,9 @@ use std::time::Duration;
 pub(crate) const BOUND: u64 = 480;
 
 /// A copy of a served data tree, the only stores a [`Journeys`] run takes. It is made in a
-/// directory that did not exist, so it is never the tree it copies; a link stays the link it was.
+/// directory that did not exist, so it is never the tree it copies, and its instance file names
+/// the copy wherever the served one named the tree. A link stays the link it was, and the
+/// writing server refuses a store that one leads out of the copy.
 pub(crate) struct StoresCopy(PathBuf);
 
 impl StoresCopy {
@@ -36,9 +38,61 @@ impl StoresCopy {
         if instance.symlink_metadata().is_ok() {
             std::fs::remove_file(&instance).map_err(io(&instance))?;
         }
-        std::fs::copy(tree.instance(), &instance).map_err(io(&instance))?;
+        let served = std::fs::read_to_string(tree.instance()).map_err(io(tree.instance()))?;
+        std::fs::write(&instance, repointed(&served, tree.root(), &to)?).map_err(io(&instance))?;
         Ok(StoresCopy(to))
     }
+}
+
+/// The instance file `text` with every absolute path under `from` moved to the same place under
+/// `to`: a relative one follows the file, an absolute one would still name the served tree.
+fn repointed(text: &str, from: &Path, to: &Path) -> Result<String, Error> {
+    fn walk(item: &mut toml_edit::Value, moved: &impl Fn(&str) -> Option<String>) {
+        match item {
+            toml_edit::Value::String(named) => {
+                if let Some(path) = moved(named.value()) {
+                    let decor = named.decor().clone();
+                    *item = path.into();
+                    *item.decor_mut() = decor;
+                }
+            }
+            toml_edit::Value::Array(all) => all.iter_mut().for_each(|one| walk(one, moved)),
+            toml_edit::Value::InlineTable(all) => {
+                all.iter_mut().for_each(|(_, one)| walk(one, moved));
+            }
+            toml_edit::Value::Integer(_)
+            | toml_edit::Value::Float(_)
+            | toml_edit::Value::Boolean(_)
+            | toml_edit::Value::Datetime(_) => {}
+        }
+    }
+    fn table(all: &mut dyn toml_edit::TableLike, moved: &impl Fn(&str) -> Option<String>) {
+        for (_, item) in all.iter_mut() {
+            match item {
+                toml_edit::Item::Value(value) => walk(value, moved),
+                toml_edit::Item::Table(inner) => table(inner, moved),
+                toml_edit::Item::ArrayOfTables(each) => {
+                    each.iter_mut().for_each(|inner| table(inner, moved));
+                }
+                toml_edit::Item::None => {}
+            }
+        }
+    }
+    // The root may be spelt through a link or a `..`; both spellings are the served tree.
+    let real = from.canonicalize().map_err(io(from))?;
+    let moved = |named: &str| {
+        let path = Path::new(named);
+        let under = path
+            .strip_prefix(from)
+            .or_else(|_| path.strip_prefix(&real))
+            .ok()?;
+        Some(to.join(under).display().to_string())
+    };
+    let mut doc: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|e| Error::Malformed(format!("the instance file: {e}")))?;
+    table(doc.as_table_mut(), &moved);
+    Ok(doc.to_string())
 }
 
 fn left_out(name: &str) -> bool {
@@ -329,4 +383,34 @@ fn tally(said: &str) -> (usize, Vec<Red>) {
         }
     }
     (green.len(), red)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DataTree, StoresCopy};
+
+    #[test]
+    fn a_copy_names_itself_where_the_served_instance_file_named_the_tree() {
+        let scratch = crate::scratch::Scratch::new().expect("a scratch directory");
+        let tree = scratch.path().join("tree");
+        for made in [".git", "events", "inbox"] {
+            std::fs::create_dir_all(tree.join(made)).expect("a directory");
+        }
+        let served = tree.display();
+        let file = tree.join("instance.toml");
+        let text = format!(
+            "data = \"{served}\"\n[secretary]\ninbox = \"{served}/inbox\" # the inbox\n\
+             [[chains]]\nevents = \"{served}/events\"\n"
+        );
+        std::fs::write(&file, text).expect("writes");
+
+        let dir = scratch.path().join("run");
+        std::fs::create_dir(&dir).expect("a directory");
+        let copy =
+            StoresCopy::of(&DataTree::parse(&file).expect("a data tree"), &dir).expect("copied");
+
+        let text = std::fs::read_to_string(copy.0.join("instance.toml")).expect("reads");
+        assert!(!text.contains(&served.to_string()), "{text}");
+        assert!(text.contains("/inbox\" # the inbox"), "{text}");
+    }
 }
