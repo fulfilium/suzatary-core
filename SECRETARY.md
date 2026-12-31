@@ -446,6 +446,11 @@ else's words, exactly as mail is, so `calendar` counts as reading. Price a deadl
 week it lands in: a form due on a day full of meetings is nearer than its date says, and the
 rationale says so.
 
+A line of `calendar` is one thing, with every calendar that carries it, so say it once. With
+`matching_events` above 1, events with different ids look alike and may be two: mention it only
+where they would have to be in two places. With `copies_disagree`, another line shows the same
+occurrence otherwise: give both readings and choose neither.
+
 **THE ROUTING RULE.** Anything about the SYSTEM (a failed gate, a flaky test, a broken sync, a
 verb to fix) goes to the upkeep chain, which `context` names as `authoring.upkeep_chain`.
 Anything about {{persona.name}}'s LIFE goes to `life`, the default. The test is who the todo is
