@@ -33,7 +33,7 @@ pub use name::{CalendarName, OccurrenceId};
 pub use occurrence::Occurrence;
 pub use provider::Provider;
 pub use readback::{Read, ReadBack, Sent, confirms};
-pub use reading::{Calendar, Day, Entry};
+pub use reading::{Calendar, Day, Entry, Likeness};
 pub use suzatary_address::{AttendeeName, MAX_NAME, NotAName};
 pub use when::When;
 

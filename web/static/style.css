@@ -2283,7 +2283,6 @@ h1[tabindex="-1"]:focus {
 
 .calendarweek .calendarentry {
   display: flex;
-  flex-wrap: wrap;
   gap: 0 var(--s-with);
   padding: var(--s-near) 0;
   border-top: 1px dashed var(--rule);
@@ -2291,8 +2290,16 @@ h1[tabindex="-1"]:focus {
 
 .calendarweek .calendartime {
   font-variant-numeric: tabular-nums;
-  min-width: 7.5em;
+  flex: 0 0 7.5em;
   color: var(--note);
+}
+
+.calendarweek .calendarwhat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-with);
+  min-width: 0;
 }
 
 .calendarweek .calendartitle {

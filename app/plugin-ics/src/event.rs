@@ -200,6 +200,27 @@ impl Zones {
         Duration::try_seconds(seconds)
     }
 
+    /// The instance an override replaces, in its series' form: a date naming one of a timed
+    /// series is that day's instance at the series' time, and a time naming one of an all-day
+    /// series is its date.
+    fn original(
+        &self,
+        event: &Component<'_>,
+        master: Option<&Component<'_>>,
+        said: Said<'_>,
+    ) -> Option<Moment<'_>> {
+        let named = self.moment(event, "RECURRENCE-ID", said)?;
+        let series = master.and_then(|master| self.moment(master, "DTSTART", said));
+        Some(match (named, series) {
+            (Moment::Date(day), Some(Moment::Time(at, zone))) => {
+                Moment::Time(day.and_time(at.time()), zone)
+            }
+            (Moment::Time(at, _), Some(Moment::Date(_))) => Moment::Date(at.date()),
+            (Moment::Date(_), Some(Moment::Date(_)) | None)
+            | (Moment::Time(..), Some(Moment::Time(..)) | None) => named,
+        })
+    }
+
     /// Every instance of a master event under its start, or an override (of `master`) under the
     /// instance it replaces; its fields read from `event`, or from `master` where it says none.
     fn read(
@@ -211,7 +232,7 @@ impl Zones {
         out: &mut Items,
         said: Said<'_>,
     ) {
-        let original = self.moment(event, "RECURRENCE-ID", said);
+        let original = self.original(event, master, said);
         let Some(start) = self.moment(event, "DTSTART", said).or(original) else {
             said(format!("UID {uid} has no DTSTART and was left out"));
             return;

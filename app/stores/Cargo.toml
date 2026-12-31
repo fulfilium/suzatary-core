@@ -50,6 +50,7 @@ prodrome_fpl.workspace = true
 suzatary-stores = { path = ".", features = ["nothing"] }
 suzatary-mail = { workspace = true, features = ["nothing"] }
 suzatary-google = { workspace = true, features = ["nothing"] }
+chrono.workspace = true
 suzatary-testkit = { path = "../testkit" }
 suzatary-skeleton.workspace = true
 proptest.workspace = true
