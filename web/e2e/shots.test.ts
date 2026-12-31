@@ -1969,10 +1969,10 @@ const SHOTS: readonly Shot[] = [
   {
     name: "memory",
     hash: "#/secretary/memory",
-    ready: `document.querySelector(".memorypage .memorygroup, .memorypage .empty") !== null`,
+    ready: `document.querySelector(".memorypage .memoryfacts, .memorypage .prosopon-pile-without") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      if ((await page.evaluate<number>(`document.querySelectorAll(".memorypage .memorygroup").length`)) > 1) return;
+      if ((await page.evaluate<number>(`document.querySelectorAll(".memorypage .memoryfacts").length`)) > 1) return;
       const id = await page.evaluate<string>(
         opened("Gallery memory"),
       );
@@ -1982,7 +1982,7 @@ const SHOTS: readonly Shot[] = [
       await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
       await page.navigate(`${WRITE_BASE}/#/secretary/memory`);
-      await page.waitFor(`document.querySelectorAll(".memorypage .memorygroup").length > 1`, { timeout: 15000 });
+      await page.waitFor(`document.querySelectorAll(".memorypage .memoryfacts").length > 1`, { timeout: 15000 });
     },
   },
   /** Not mid-answer: the fixture model (`Scripted`) has no delay, so no `waitFor` can catch the queued turn before its answer. */

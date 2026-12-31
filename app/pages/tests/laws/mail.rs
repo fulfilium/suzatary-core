@@ -125,7 +125,7 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
     ));
     let pending = drawn(&rt);
     assert!(pending.contains("Cancelling"), "{pending}");
-    assert!(!pending.contains("act-cancel"), "{pending}");
+    assert!(pending.contains("item-spent"), "{pending}");
     rt.step(held(
         mail::Hold::Asks,
         &asking(
@@ -135,7 +135,10 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
     ));
     let refused = drawn(&rt);
     assert!(refused.contains("No such watch."), "{refused}");
-    assert!(refused.contains("act-cancel"), "{refused}");
+    assert!(
+        refused.contains("item-press") && !refused.contains("item-spent"),
+        "{refused}"
+    );
     rt.step(held(
         mail::Hold::Asks,
         &asking("a1", json!({"type": "Waiting"})),
@@ -154,7 +157,7 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
         "{done}"
     );
     assert!(
-        done.contains("w0") && !done.contains("act-cancel"),
+        done.contains("Watching for") && !done.contains("item-press"),
         "the row waits for the reread, without its control: {done}"
     );
 }

@@ -1,7 +1,7 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! word on its row, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use components::{Chosen, Go, Title, button, button_unavailable, choice, item, rows};
+use components::{Chosen, Go, button, button_unavailable, choice};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
@@ -9,15 +9,16 @@ use suzatary_base::capability::Datetime;
 use suzatary_mail::mail::{Disposed, MailRow};
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Data, Type};
-use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, para, told};
 use crate::form;
+use std::convert::Infallible;
+
+use crate::listed::{Fact, Line, Press, listed};
 use crate::mailrow::{arrived, badge, held, remembered, sender, subject};
-use crate::pending::{Asks, Heard};
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{self, Context, Effect, Gate, Input, Kept, Listening, Local};
 use crate::zone::when;
@@ -377,30 +378,37 @@ fn what(w: &MailWatch) -> String {
     }
 }
 
-/// The control closes the watch; see `Heard::control` for what it says while the box answers.
-fn cancel(m: &Model, w: &MailWatch) -> Option<Node<Msg>> {
-    let idle = || {
-        view! { Button "act act-cancel" {Type => "button", AriaLabel => format!("Stop watching for {}", what(w))} @click(Msg::Cancel(w.id.clone())) ["Cancel"] }
-    };
+fn watch_line(m: &Model, w: &MailWatch) -> Line<String> {
+    let until = when(&m.flags.context.offsets, &w.until);
+    let mut facts = vec![Fact::Words(format!("until {until}"))];
     let asked = runtime::Act::CancelWatch {
         watch: w.id.clone(),
     };
-    m.asks.control(&asked, "watchdoing", "Cancelling…", idle)
-}
-
-fn watch_row(m: &Model, w: &MailWatch) -> Node<Msg> {
-    let cancel = match m.flags.context.gate {
-        Gate::Writes => cancel(m, w),
-        Gate::Reads | Gate::Views => None,
+    let cancel = Press::Sends {
+        label: "Cancel",
+        act: w.id.clone(),
     };
-    let until = when(&m.flags.context.offsets, &w.until);
-    view! { Li "watchrow" {Data("watch") => &w.id} [
-        view! { Span "watchwhat" [format!("Watching for {}, until {until}", what(w))] },
-        cancel,
-    ] }
+    let press = match (m.flags.context.gate, m.asks.standing(&asked)) {
+        (Gate::Reads | Gate::Views, _) | (Gate::Writes, None) => Press::Without,
+        (Gate::Writes, Some(Pending::Quiet)) => cancel,
+        (Gate::Writes, Some(Pending::Waiting)) => {
+            facts.push(Fact::Words("Cancelling…".to_owned()));
+            Press::Spent { label: "Cancel" }
+        }
+        (Gate::Writes, Some(Pending::Refused { e })) => {
+            facts.push(Fact::Words(e));
+            cancel
+        }
+    };
+    Line {
+        title: format!("Watching for {}", what(w)),
+        facts,
+        opens: None,
+        press,
+    }
 }
 
-fn row(m: &Model, r: &MailRow) -> Node<Msg> {
+fn line(m: &Model, r: &MailRow) -> Line<Infallible> {
     let own = |words: &str| Some(words.to_owned());
     let facts = [
         sender(r),
@@ -413,9 +421,17 @@ fn row(m: &Model, r: &MailRow) -> Node<Msg> {
             Disposed::Undecided | Disposed::Noise | Disposed::Skip | Disposed::Unkeyed => None,
         },
     ];
-    item(Title::new(subject(r)).facts(facts.into_iter().flatten().chain(held(r))))
-        .opens(Go::Link(Place::Message(&r.id).href()))
-        .draw(Mark::Quiet)
+    Line {
+        title: subject(r).to_owned(),
+        facts: facts
+            .into_iter()
+            .flatten()
+            .chain(held(r))
+            .map(Fact::Words)
+            .collect(),
+        opens: Some(Place::Message(&r.id).href()),
+        press: Press::Without,
+    }
 }
 
 // From the box's roster, so a filter can find what is not shown.
@@ -448,15 +464,18 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         format!(" {noun} {what}"),
         view! { Span "countnote" ["newest first, with what triage made of each"] },
     ] };
-    let list = if shown.is_empty() {
-        view! { Div "maillist" [chrome::empty(if m.flags.query.is_empty() {
-            "Nothing in the inbox for this account."
-        } else {
-            "No message in the local corpus matches that query."
-        })] }
+    let empty = if m.flags.query.is_empty() {
+        "Nothing in the inbox for this account."
     } else {
-        view! { Div "maillist" [rows(shown.iter().map(|r| (key(r), row(m, r))))] }
+        "No message in the local corpus matches that query."
     };
+    let lines = shown.iter().map(|r| (key(r), line(m, r)));
+    let list = listed(
+        "maillist",
+        lines.collect(),
+        empty,
+        |_, never| match never {},
+    );
     let more = match &m.more {
         More::Ended => None,
         More::Asking { .. } => Some(button_unavailable("Load more", "Loading…")),
@@ -470,7 +489,8 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         .filter(|_| !shown.is_empty())
         .map(|more| view! { Div "mailfoot" [more, failed] });
     let watches = (!watches.is_empty()).then(|| {
-        view! { Ul "watchlist" {AriaLabel => "Watches on expected mail"} => watches.iter().map(|w| (w.id.clone(), watch_row(m, w))) }
+        let lines = watches.iter().map(|w| (w.id.clone(), watch_line(m, w)));
+        listed("watchlist", lines.collect(), "", |_, id| Msg::Cancel(id))
     });
     vec![
         watches,

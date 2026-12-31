@@ -28,14 +28,18 @@ fn memory_payload() -> impl Strategy<Value = Value> {
             round
         }),
     ];
-    let fact = (0u64..5, words(), kind, source).prop_map(|(id, fact, kind, said)| FactRow {
-        id: FactId(id),
+    let fact = (words(), kind, source).prop_map(|(fact, kind, said)| FactRow {
+        id: FactId(0),
         at: "2026-09-01T00:00:00".to_owned(),
         fact,
         kind,
         said,
     });
-    proptest::collection::vec(fact, 0..5).prop_map(|facts| {
+    // The box gives each fact an id of its own.
+    proptest::collection::vec(fact, 0..5).prop_map(|mut facts| {
+        for (id, fact) in (0u64..).zip(&mut facts) {
+            fact.id = FactId(id);
+        }
         printed(&MemoryPayload {
             facts,
             cap: 40,
