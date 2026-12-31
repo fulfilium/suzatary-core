@@ -166,9 +166,11 @@ impl Presses {
                 Sealed::Named(line) => p.lines.get(*at) == Some(line),
                 Sealed::Sealing | Sealed::Unnamed => t.text == press.words,
             };
-            let turn = match press.since {
-                Some(since) => persons.filter(|(_, t)| t.index >= since).find(of_it),
-                None => persons.rfind(of_it),
+            let turn = match (press.since, &press.line) {
+                (Some(since), _) => persons.filter(|(_, t)| t.index >= since).find(of_it),
+                // Any of these words may be an older turn: only the seal's answer can tell.
+                (None, Sealed::Sealing) => None,
+                (None, Sealed::Unnamed | Sealed::Named(_)) => persons.rfind(of_it),
             };
             if let Some((_, t)) = turn {
                 press.found = Found::Turn(t.index);
@@ -267,6 +269,8 @@ mod tests {
         let mut presses = Presses::default();
         let at = presses.press("why", None, None);
         assert_eq!(presses.find(&window(&[], &refused), &none), vec![]);
+        let while_sealing = window(std::slice::from_ref(&turn), &json!([]));
+        assert_eq!(presses.find(&while_sealing, &none), vec![]);
         presses.sealed_into(at, Some("new".to_owned()));
         let older = window(std::slice::from_ref(&turn), &refused);
         assert_eq!(presses.find(&older, &none), vec![]);
