@@ -19,6 +19,9 @@ the release, the deploy, the merge gate's steps and the lock.
   serves, in `<dir>/unserved.txt`, and refused when a cache cannot answer or the push is over its limit.
 - `train adopt-signatures`: device signatures adopted on the fetcher, the writers stopped for it
   and started again however it ends.
+- `train journeys` (the gate's `journeys-live` step): the core journeys over a copy of the stores,
+  against the checkout's `web/dist` and the fixture of its environment (`journeys.rs`, which the
+  deploy runs against the bundle the units serve).
 - `train context`: the context budget (`context.toml`, `scripts/context.sh`).
 - `train merge-gate` (the flags of `scripts/merge-gate.sh`, which builds the tool from its own
   checkout and runs it): the merge gate's step table (`steps::table`), where each tracked path
@@ -46,7 +49,7 @@ scripts (the merge gate, the deploy's) and the deployed or new
 `verbs.rs` takes the lock, reads the data the night judges at and writes the one row;
 `gate_run.rs` opens the worktree and runs the merge gate there; `report.rs` files the todo.
 `supervisor::Supervisor` runs the child in its own process group, as the subreaper of all it starts,
-and stops the group at a signal or past a bound. The deploy's journeys run through it too.
+and stops the group at a signal or past a bound. The journeys run through it too.
 
 ## Develop
 
