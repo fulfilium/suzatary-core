@@ -40,6 +40,22 @@ export namespace source {
       },
     }
   }
+
+  // Of values that are handed over out of turn, the one that arrived last stands: `arrived` is called as a value comes
+  // in, and answers how it is handed over.
+  export const newest = <A>(initial: A) => {
+    type At = { readonly at: number; readonly a: A }
+    const kept = create<At, At>({ at: 0, a: initial }, (was, e) => (e.at < was.at ? was : e))
+    let came = 0
+    return {
+      state: (): A => kept.state().a,
+      subscribe: (l: (a: A) => void): (() => void) => kept.subscribe(k => l(k.a)),
+      arrived: (): ((a: A) => void) => {
+        const at = (came += 1)
+        return a => kept.dispatch({ at, a })
+      },
+    }
+  }
 }
 export default source
 
