@@ -121,3 +121,21 @@ test("law: an event that changes nothing wakes nobody", () => {
   assert.equal(woken, 1);
   assert.deepEqual(lo.withDefault(source.state(), null), { count: 0, label: "a" });
 });
+
+test("law: the value that arrived last stands, in whatever order they are handed over", () => {
+  forAll(200, (r) => {
+    const source = sources.newest(-1);
+    const puts = Array.from({ length: 1 + r.int(8) }, (_, at) => {
+      const put = source.arrived();
+      return () => put(at);
+    });
+    const order = puts.map((put) => ({ put, key: r.int(1000) })).sort((a, b) => a.key - b.key);
+    let last = -1;
+    for (const { put } of order) {
+      put();
+      assert.ok(source.state() >= last);
+      last = source.state();
+    }
+    assert.equal(source.state(), puts.length - 1);
+  });
+});
