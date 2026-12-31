@@ -1939,6 +1939,25 @@ const SHOTS: readonly Shot[] = [
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
   },
+  /** A talk of several turns: each question is asked once the answer before it has ended. */
+  {
+    name: "conversation-talk",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery talk"));
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      for (const [turn, said] of ["give me a rendered answer", "and what is due this week?", "thank you"].entries()) {
+        await page.type("#compose", said);
+        await page.click(".composesend");
+        await page.waitFor(`document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]").length > ${turn} && document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
+      }
+      // The page opens at its end; the picture is of the talk from its first question.
+      await page.evaluate(`document.querySelector(".prosopon-talk .turnheld").scrollIntoView({ block: "start" })`);
+    },
+  },
   /** Four looks at the web, each ended by its one tap: the page, no answer, a site that moved, and a search that failed. */
   {
     name: "conversation-looks",
