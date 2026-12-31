@@ -1949,29 +1949,41 @@ pub struct Bulk {
     todos: Vec<Generated>,
 }
 
-/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, or
-/// `<chain>=<count>,depth=<rewrites>` for that many more rewrites of every todo, a history as deep as
-/// a todo of the live store has.
+/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, then optionally
+/// `,depth=<rewrites>` for that many more rewrites of every todo, a history as deep as a todo of the
+/// live store has, and `,why=<characters>` for a reason of that length on each write, as long as the
+/// live store's records are.
 #[derive(Debug, Clone)]
 pub struct Generated {
     chain: String,
     count: usize,
     depth: usize,
+    why: usize,
 }
 
 impl std::str::FromStr for Generated {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        let (chain, sizes) = s
-            .split_once('=')
-            .ok_or_else(|| format!("{s:?} is not <chain>=<count>[,depth=<rewrites>]"))?;
-        let (count, depth) = sizes.split_once(",depth=").unwrap_or((sizes, "0"));
-        Ok(Generated {
+        let spelling =
+            || format!("{s:?} is not <chain>=<count>[,depth=<rewrites>][,why=<characters>]");
+        let (chain, sizes) = s.split_once('=').ok_or_else(spelling)?;
+        let mut sizes = sizes.split(',');
+        let number = |n: &str| n.parse::<usize>().map_err(|e| format!("{n:?}: {e}"));
+        let mut generated = Generated {
             chain: chain.to_owned(),
-            count: count.parse().map_err(|e| format!("{count:?}: {e}"))?,
-            depth: depth.parse().map_err(|e| format!("{depth:?}: {e}"))?,
-        })
+            count: number(sizes.next().ok_or_else(spelling)?)?,
+            depth: 0,
+            why: 0,
+        };
+        for size in sizes {
+            match size.split_once('=').ok_or_else(spelling)? {
+                ("depth", n) => generated.depth = number(n)?,
+                ("why", n) => generated.why = number(n)?,
+                _ => return Err(spelling()),
+            }
+        }
+        Ok(generated)
     }
 }
 
@@ -2283,6 +2295,7 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
         chain,
         count,
         depth,
+        why,
     } = generated;
     let depth = i64::try_from(*depth)?;
     let count = *count;
@@ -2292,6 +2305,12 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
     let now = fpl::instant_of(SystemClock.now());
     let owner = CAST.owner.actor;
     let born = fpl::datetime_of(now - Duration::days(30))?;
+    let reason: String = "The office closes early. "
+        .chars()
+        .cycle()
+        .take(*why)
+        .collect();
+    let rationale = Vec::from_iter((!reason.is_empty()).then_some(reason));
     let mut events = Vec::new();
     for n in 0..count {
         let id = bulk_todo(n);
@@ -2318,7 +2337,7 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
                     "Le dossier n° {n}, à rendre"
                 )),
                 mk_decay(start, 0.05, due, Duration::days(14), Some(now - ago))?,
-                Vec::new(),
+                rationale.clone(),
                 "",
                 suzatary_record::record::MarkupSource::from_chain(""),
                 None,

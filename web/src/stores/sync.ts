@@ -9,7 +9,7 @@ import type { Held, UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
 import primed from "../app/primed"
 import lease from "../app/lease"
-import { cacheKey, fits, parseFold, printFold } from "../app/cache"
+import { cacheKey, fits, keptAt, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
 import remote from "./remote"
 import type questions from "./questions"
@@ -37,10 +37,11 @@ import { fragments } from "../wire/api"
 function keep({ at, by, entries }: Extract<onscreen.Fold, { type: "Shown" }>): void {
   if (by.type !== "Now") return
   // A device reading of an unheard box is no newer than the copy it replaces, so it keeps that copy's date.
-  const heard = by.fresh === "Stale" ? parseFold(kv.local.get(cacheKey()))?.fetchedAt : undefined
+  const heard = by.fresh === "Stale" ? keptAt(kv.local.get(cacheKey())) : undefined
   const fetchedAt = by.reader.type === "Box" ? by.reader.fetchedAt : (heard ?? time.now())
   const printed = printFold({ at, fetchedAt, entries })
-  // A fold too big is not kept, rather than evicting the reader's remembered filter for it.
+  // Dropped first, so a fold too big, or one the storage refuses, leaves no older list to draw.
+  kv.local.drop(cacheKey())
   if (fits(printed)) kv.local.set(cacheKey(), printed)
 }
 

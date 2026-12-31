@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { Authored, Entry } from "../src/wire/generated/wire";
-import { MAX_CHARS, fits, parseFold, printFold, slim } from "../src/app/cache";
+import { MAX_CHARS, fits, keptAt, parseFold, printFold, slim } from "../src/app/cache";
 import cast from "./cast";
 
 const body = `reply to ${cast.world.counsel.name}`;
@@ -58,16 +58,27 @@ function entry(over: Partial<Entry> = {}): Entry {
   };
 }
 
-test("slimming drops exactly what no card draws", () => {
+test("slimming drops what the first list has no use for", () => {
   const small = slim(entry());
   assert.deepEqual(small.stream, []);
   assert.equal(small.authored?.detail, "");
   assert.deepEqual(small.authored?.rich.detail, { kind: "source" });
-  // …and keeps everything that a card does.
   assert.equal(small.authored?.body, body);
-  assert.deepEqual(small.authored?.rich.body, { kind: "drawn", name: "k-body", html: "<p>body</p>" });
+  assert.deepEqual(small.authored?.rich.body, { kind: "awaited", name: "k-body" });
+  assert.deepEqual(small.authored?.rationale, []);
   assert.equal(small.value, 0.42);
   assert.equal(small.todo, "harrowreply");
+});
+
+test("an unconfirmed todo keeps the reason it is to be confirmed by", () => {
+  const asked = entry({ unconfirmed: true });
+  assert.deepEqual(slim(asked).authored?.rationale, asked.authored?.rationale);
+});
+
+test("a fold keeps the open todos and those closed lately", () => {
+  const closed = (todo: string, at: string) => entry({ todo, state: "completed", at });
+  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1, entries: [entry(), closed("lately", "2026-09-03T12:00:00"), closed("long", "2026-09-01T11:00:00")] });
+  assert.deepEqual(parseFold(printed)?.entries.map((e) => e.todo), ["harrowreply", "lately"]);
 });
 
 test("slimming a todo with no Authored record is not a crash", () => {
@@ -80,6 +91,7 @@ test("a fold round-trips, slimmed", () => {
   assert.notEqual(back, null);
   assert.equal(back?.at, "2026-09-04T11:00:00");
   assert.equal(back?.fetchedAt, 1234);
+  assert.equal(keptAt(printed), 1234);
   assert.equal(back?.entries[0]?.authored?.detail, "");
   assert.deepEqual(back?.entries[0]?.stream, []);
 });
