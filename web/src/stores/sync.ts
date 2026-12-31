@@ -36,7 +36,9 @@ import { fragments } from "../wire/api"
  */
 function keep({ at, by, entries }: Extract<onscreen.Fold, { type: "Shown" }>): void {
   if (by.type !== "Now") return
-  const fetchedAt = by.reader.type === "Box" ? by.reader.fetchedAt : time.now()
+  // A device reading of an unheard box is no newer than the copy it replaces, so it keeps that copy's date.
+  const heard = by.fresh === "Stale" ? parseFold(kv.local.get(cacheKey()))?.fetchedAt : undefined
+  const fetchedAt = by.reader.type === "Box" ? by.reader.fetchedAt : (heard ?? time.now())
   const printed = printFold({ at, fetchedAt, entries })
   // A fold too big is not kept, rather than evicting the reader's remembered filter for it.
   if (fits(printed)) kv.local.set(cacheKey(), printed)
@@ -407,7 +409,7 @@ watchReplica(() => {
 export const restoreChain = (): Promise<void> => Promise.all([foldHeld(), readUnsent(), readHeld()]).then(() => undefined)
 
 /**
- * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown and kept. Rejects so
+ * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown. Rejects so
  * the page shows the failure where the list would be; a fold landing after a chain switch is dropped.
  */
 export function refetchFold(): Promise<void> {

@@ -97,7 +97,7 @@ app.scene("the cached fold holds the person's own acts: a todo added is in it an
   const finished = await addTodo(app.page, "Finished before leaving");
   await tapped(app.page, rowDone(finished));
   await app.page.waitFor(`document.querySelector('${row(finished)}') === null`);
-  await app.page.evaluate(FORGET_COPY);
+  assert.equal(await app.page.evaluate<boolean>(FORGET_COPY), true, "the database is deleted under the running app");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
@@ -124,6 +124,7 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   const online = await app.page.evaluate<number>(levels);
   assert.ok(online > 0, "the box's prices drew no level");
   await app.page.failRequests(["/api/", "/events"]);
+  await app.page.evaluate(`(localStorage.setItem("suzatary.fold.life", JSON.stringify({ ...JSON.parse(localStorage.getItem("suzatary.fold.life")), fetchedAt: 1000 })), true)`);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 20000 });
@@ -139,6 +140,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   assert.ok(lines.length > 0, "the local fold drew no lines");
   // And holding the functions, the tab prices every goal the box priced.
   await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
+  // The device's own fold is kept under the date the box was last heard, not under now.
+  assert.equal(await app.page.evaluate<number>(`JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt`), 1000);
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {
