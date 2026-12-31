@@ -372,7 +372,7 @@ export namespace questions {
       const held = await stores.decisions.undoable(c.name)
       return { ...unsentIn(c.store), held }
     }
-    // The unsent list is read in the fold's own turn: every write the fold shows and the box has not taken is in it.
+    // The unsent writes are read in the fold's own turn: every one the fold shows and the box has not taken is listed.
     const listed = (c: chainsync.Chain, at: string | null, held: UnsentRead["held"]): Listed => {
       setNow()
       const untrusted = heldUnder(c)
@@ -402,10 +402,14 @@ export namespace questions {
         case "Outstanding":
           return null
         case "List":
-          return chains.ready(q.chain).then(async c => {
-            const held = await stores.decisions.undoable(c.name)
+          return chains.ready(q.chain).then(c => {
             const far = async (): Promise<Listed | null> => ((await near()) ? null : { type: "Unheld" })
-            return readAll(() => listed(c, q.at, held), q.here === true ? far : undefined)
+            // The held acts are read after the fetches, which may wait on the network while an act is taken or let go.
+            const read = async (): Promise<Listed> => {
+              const held = await stores.decisions.undoable(c.name)
+              return listed(c, q.at, held)
+            }
+            return readAll(read, q.here === true ? far : undefined)
           })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)

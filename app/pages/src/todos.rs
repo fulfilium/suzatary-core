@@ -571,7 +571,7 @@ impl Model {
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
                         Some(Msg::Act(e.todo.clone(), Verb::Reopen))
                     }
-                    // Taken before a reading shows it: the act is still the tap's to undo.
+                    // While the tap stands, the act is still its to undo.
                     (pile::Way::Going | pile::Way::Done { .. }, Some(Acting::Verb(v))) => {
                         (v.back() == Back::Act).then(|| back(v))
                     }

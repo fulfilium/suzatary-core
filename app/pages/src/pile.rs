@@ -22,7 +22,7 @@ use viewtree::Answer;
 pub(crate) enum Way {
     /// Kept on the device, where Undo still drops it: nothing has left. `at` orders the held items.
     Held { at: i64 },
-    /// Spelled, signed or sent: the box has not taken it.
+    /// Not known taken: the list names it unsent, or no row shows it yet.
     Going,
     /// The box took it, at `at`.
     Done { at: i64 },
@@ -281,7 +281,7 @@ fn refusals<'u>(unsent: &'u Unsents, todo: &'u str) -> impl Iterator<Item = &'u 
 }
 
 /// What the readings say of a todo: an act the device keeps first, then the tap, then the unsent act, the refusal, the row.
-/// An act is taken only where a row shows it and the list does not name it. A closed row is a later act the box took, so a
+/// A tapped act is taken only where a row shows it and the list does not name it. A closed row is a later act the box took, so a
 /// refusal of an earlier one does not stand on it.
 pub(crate) fn stands(
     taps: &Taps,
