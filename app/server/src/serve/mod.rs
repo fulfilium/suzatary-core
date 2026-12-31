@@ -1297,7 +1297,8 @@ fn heard(
         .map(|days| {
             days.iter()
                 .flat_map(|day| &day.entries)
-                .map(|entry| entry.id.calendar().clone())
+                .flat_map(suzatary_google::calendar::Entry::copies)
+                .map(|(id, _)| id.calendar().clone())
                 .collect()
         })
 }

@@ -1,16 +1,16 @@
 //! The store read: each occurrence's content, and the days a reader asks for.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
 use prodrome_declared::Declared;
 
-use super::{Content, Occurrence, OccurrenceId, When};
+use super::{Attendees, CalendarName, Content, Occurrence, OccurrenceId, Status, When};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Calendar {
-    /// Each occurrence's candidates, least object name first; one is a value, more a conflict.
-    occurrences: BTreeMap<OccurrenceId, Vec<Content>>,
+    /// What each occurrence's copy says: more than one where two syncs disagree.
+    occurrences: BTreeMap<OccurrenceId, BTreeSet<Content>>,
     /// Writes that did not read as an occurrence.
     unread: usize,
 }
@@ -23,18 +23,55 @@ pub struct Day {
     pub entries: Vec<Entry>,
 }
 
+/// One thing as a person reads it: the copies, from any calendar, that show the same time,
+/// title, place and status. An untitled one is joined with its own copies alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    pub id: OccurrenceId,
-    /// What it says: the least-named candidate when there are several.
-    pub content: Content,
+    first: (OccurrenceId, Content),
+    rest: Vec<(OccurrenceId, Content)>,
     /// Its start and end in the reader's clock, `None` all day.
     pub local: Option<(NaiveDateTime, NaiveDateTime)>,
-    /// Whether two syncs disagree about it and this is one of their readings.
-    pub conflicted: bool,
+    /// Whether a calendar has something else for an occurrence on this line.
+    pub disagrees: bool,
 }
 
 impl Entry {
+    /// The line of one copy, shown all day.
+    #[must_use]
+    pub fn alone(id: OccurrenceId, content: Content) -> Self {
+        Self {
+            first: (id, content),
+            rest: Vec::new(),
+            local: None,
+            disagrees: false,
+        }
+    }
+
+    /// Every copy the line joins, at least one.
+    pub fn copies(&self) -> impl Iterator<Item = &(OccurrenceId, Content)> {
+        std::iter::once(&self.first).chain(&self.rest)
+    }
+
+    #[must_use]
+    pub fn when(&self) -> &When {
+        self.first.1.when()
+    }
+
+    #[must_use]
+    pub fn title(&self) -> &str {
+        self.first.1.title()
+    }
+
+    #[must_use]
+    pub fn place(&self) -> &str {
+        self.first.1.place()
+    }
+
+    #[must_use]
+    pub fn status(&self) -> Status {
+        self.first.1.status()
+    }
+
     /// `09:00–09:30`, or `all day`.
     #[must_use]
     pub fn time(&self) -> String {
@@ -45,12 +82,67 @@ impl Entry {
         }
     }
 
-    /// The calendar's name: the provider's, once a sync has stored it, else the account's label.
+    /// The name of each calendar that carries it: the provider's, once a sync has stored it,
+    /// else the account's label.
     #[must_use]
-    pub fn calendar(&self) -> &str {
-        match self.content.calendar_name() {
-            "" => self.id.calendar().label(),
-            named => named,
+    pub fn calendars(&self) -> BTreeSet<&str> {
+        self.copies()
+            .map(|(id, content)| match content.calendar_name() {
+                "" => id.calendar().label(),
+                named => named,
+            })
+            .collect()
+    }
+
+    /// How many events, by `UID`, the line joins: above one, they are alike and may not be one.
+    #[must_use]
+    pub fn events(&self) -> usize {
+        let uids: BTreeSet<&str> = self.copies().map(|(id, _)| id.uid()).collect();
+        uids.len()
+    }
+
+    /// Everyone any copy names, and as many more as the fullest copy counts beyond them.
+    #[must_use]
+    pub fn attendees(&self) -> Attendees {
+        let mut named: Vec<&str> = Vec::new();
+        let mut people = 0;
+        for (_, content) in self.copies() {
+            let attendees = content.attendees();
+            let count = u32::try_from(attendees.named().len()).unwrap_or(u32::MAX);
+            people = people.max(count.saturating_add(attendees.unnamed()));
+            for name in attendees.named() {
+                if !named.contains(&name.as_str()) {
+                    named.push(name.as_str());
+                }
+            }
+        }
+        let count = u32::try_from(named.len()).unwrap_or(u32::MAX);
+        Attendees::of(named, people.saturating_sub(count))
+    }
+}
+
+/// What a line shows, which its copies agree on; `alone` keeps an untitled occurrence from
+/// matching any other.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Shown<'a> {
+    when: &'a When,
+    title: &'a str,
+    place: &'a str,
+    status: Status,
+    alone: Option<(&'a str, &'a str)>,
+}
+
+impl<'a> Shown<'a> {
+    fn of(id: &'a OccurrenceId, content: &'a Content) -> Self {
+        Self {
+            when: content.when(),
+            title: content.title(),
+            place: content.place(),
+            status: content.status(),
+            alone: content
+                .title()
+                .is_empty()
+                .then(|| (id.uid(), id.occurrence())),
         }
     }
 }
@@ -64,10 +156,7 @@ impl Calendar {
         for event in events {
             match Occurrence::of(event) {
                 Ok(Occurrence { id, content }) => {
-                    let candidates = read.occurrences.entry(id).or_default();
-                    if !candidates.contains(&content) {
-                        candidates.push(content);
-                    }
+                    read.occurrences.entry(id).or_default().insert(content);
                 }
                 Err(_) => read.unread += 1,
             }
@@ -78,12 +167,7 @@ impl Calendar {
     /// Adds another plugin's store, once: `unread` is summed.
     pub fn append(&mut self, other: Calendar) {
         for (id, candidates) in other.occurrences {
-            let held = self.occurrences.entry(id).or_default();
-            for content in candidates {
-                if !held.contains(&content) {
-                    held.push(content);
-                }
-            }
+            self.occurrences.entry(id).or_default().extend(candidates);
         }
         self.unread += other.unread;
     }
@@ -105,15 +189,50 @@ impl Calendar {
         self.occurrences.is_empty()
     }
 
+    /// Every copy held: what one calendar says of one occurrence.
+    pub fn copies(&self) -> impl Iterator<Item = (&OccurrenceId, &Content)> {
+        self.occurrences
+            .iter()
+            .flat_map(|(id, contents)| contents.iter().map(move |content| (id, content)))
+    }
+
     /// The id of every occurrence held.
     pub fn ids(&self) -> impl Iterator<Item = &OccurrenceId> {
         self.occurrences.keys()
     }
 
-    /// An occurrence's candidates: one is its content, more a conflict, none unknown.
-    #[must_use]
-    pub fn candidates(&self, id: &OccurrenceId) -> &[Content] {
-        self.occurrences.get(id).map_or(&[], Vec::as_slice)
+    /// The occurrences whose copies disagree: they show different things, or two calendars
+    /// carry their event and share no original start of it, as when one moved a one-off.
+    fn disputed(&self) -> BTreeSet<&OccurrenceId> {
+        let mut readings: BTreeMap<(&str, &str), BTreeSet<Shown>> = BTreeMap::new();
+        let mut starts: BTreeMap<&str, BTreeMap<&CalendarName, BTreeSet<&str>>> = BTreeMap::new();
+        for (id, content) in self.copies() {
+            readings
+                .entry((id.uid(), id.occurrence()))
+                .or_default()
+                .insert(Shown::of(id, content));
+            starts
+                .entry(id.uid())
+                .or_default()
+                .entry(id.calendar())
+                .or_default()
+                .insert(id.occurrence());
+        }
+        let apart = |uid| {
+            starts.get(uid).is_some_and(|calendars| {
+                calendars
+                    .values()
+                    .any(|one| calendars.values().any(|other| one.is_disjoint(other)))
+            })
+        };
+        self.ids()
+            .filter(|id| {
+                let differ = readings
+                    .get(&(id.uid(), id.occurrence()))
+                    .is_some_and(|shown| shown.len() > 1);
+                differ || apart(id.uid())
+            })
+            .collect()
     }
 
     /// `count` days from `first` in a reader's clock, `to_local` placing a UTC instant there;
@@ -125,25 +244,40 @@ impl Calendar {
         count: u32,
         to_local: &dyn Fn(NaiveDateTime) -> NaiveDateTime,
     ) -> Vec<Day> {
+        let mut lines: BTreeMap<Shown, Vec<(&OccurrenceId, &Content)>> = BTreeMap::new();
+        for (id, content) in self.copies() {
+            lines
+                .entry(Shown::of(id, content))
+                .or_default()
+                .push((id, content));
+        }
+        let disputed = self.disputed();
         let mut by_day: BTreeMap<NaiveDate, Vec<Entry>> = first
             .iter_days()
             .take(count as usize)
             .map(|date| (date, Vec::new()))
             .collect();
-        for (id, candidates) in &self.occurrences {
-            let content = &candidates[0];
-            let local = match content.when() {
+        for (shown, copies) in lines {
+            let local = match shown.when {
                 When::Timed { start, end } => Some((to_local(*start), to_local(*end))),
                 When::AllDay { .. } => None,
             };
-            for date in content.when().days(to_local) {
+            let disagrees = copies.iter().any(|(id, _)| disputed.contains(id));
+            let mut copies = copies
+                .into_iter()
+                .map(|(id, content)| (id.clone(), content.clone()));
+            let Some(first) = copies.next() else {
+                continue;
+            };
+            let entry = Entry {
+                first,
+                rest: copies.collect(),
+                local,
+                disagrees,
+            };
+            for date in shown.when.days(to_local) {
                 if let Some(entries) = by_day.get_mut(&date) {
-                    entries.push(Entry {
-                        id: id.clone(),
-                        content: content.clone(),
-                        local,
-                        conflicted: candidates.len() > 1,
-                    });
+                    entries.push(entry.clone());
                 }
             }
         }
@@ -151,10 +285,10 @@ impl Calendar {
             .into_iter()
             .map(|(date, mut entries)| {
                 entries.sort_by(|a, b| {
-                    (a.local.map(|(start, _)| start), a.content.title(), &a.id).cmp(&(
+                    (a.local.map(|(start, _)| start), a.title(), &a.first.0).cmp(&(
                         b.local.map(|(start, _)| start),
-                        b.content.title(),
-                        &b.id,
+                        b.title(),
+                        &b.first.0,
                     ))
                 });
                 Day { date, entries }

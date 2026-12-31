@@ -16,53 +16,56 @@ pub fn calendar(days: &[super::Day]) -> CalendarPage {
 }
 
 fn calendar_row(entry: &super::Entry) -> CalendarRow {
-    let status = entry.content.status().as_str();
-    let place = entry.content.place();
+    let status = entry.status().as_str();
+    let place = entry.place();
+    let events = entry.events();
     CalendarRow {
         time: entry.time(),
-        title: entry.content.title().to_owned(),
+        title: entry.title().to_owned(),
         place: (!place.is_empty()).then(|| place.to_owned()),
-        calendar: entry.calendar().to_owned(),
+        calendars: entry.calendars().into_iter().map(str::to_owned).collect(),
         status: status.to_owned(),
         notes: (status != "confirmed")
             .then(|| status.to_owned())
             .into_iter()
-            .chain(entry.conflicted.then(|| "two syncs disagree".to_owned()))
+            .chain((events > 1).then(|| format!("{events} matching events")))
+            .chain(entry.disagrees.then(|| "the copies disagree".to_owned()))
             .collect(),
     }
 }
 
+/// The page's rows as lines of text.
 #[must_use]
 pub fn calendar_text(days: &[super::Day]) -> String {
-    days.iter()
+    calendar(days)
+        .days
+        .iter()
         .map(|day| {
-            let head = day.date.format("%A %-d %B").to_string();
-            let lines: Vec<String> = day
-                .entries
-                .iter()
-                .map(|entry| {
-                    let place = if entry.content.place().is_empty() {
-                        String::new()
-                    } else {
-                        format!(", {}", entry.content.place())
-                    };
-                    let status = match entry.content.status() {
-                        super::Status::Confirmed => String::new(),
-                        other => format!(" ({})", other.as_str()),
-                    };
-                    format!(
-                        "  {} {}{place}{status}",
-                        entry.time(),
-                        entry.content.title()
-                    )
-                })
-                .collect();
+            let lines: Vec<String> = day.entries.iter().map(line).collect();
             if lines.is_empty() {
-                format!("{head}\n  nothing")
+                format!("{}\n  nothing", day.heading)
             } else {
-                format!("{head}\n{}", lines.join("\n"))
+                format!("{}\n{}", day.heading, lines.join("\n"))
             }
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn line(row: &CalendarRow) -> String {
+    let place = row
+        .place
+        .as_ref()
+        .map_or_else(String::new, |place| format!(", {place}"));
+    let notes = if row.notes.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", row.notes.join("; "))
+    };
+    format!(
+        "  {} {}{place}{notes} [{}]",
+        row.time,
+        row.title,
+        row.calendars.join(", ")
+    )
 }

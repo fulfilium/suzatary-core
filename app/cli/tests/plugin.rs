@@ -333,7 +333,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     let review = days[0]
         .entries
         .iter()
-        .find(|entry| entry.content.title() == "Review")
+        .find(|entry| entry.title() == "Review")
         .expect("today's review");
     assert_eq!(review.content.status(), Status::Cancelled);
     no_address_is_kept(&ics, review.content.attendees());

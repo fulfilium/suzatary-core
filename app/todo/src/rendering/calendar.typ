@@ -10,7 +10,7 @@
   el("span", "calendartime", row.time(r)),
   el("span", "calendartitle", if row.title(r) == "" { "(no title)" } else { row.title(r) }),
   if row.place(r) != none { el("span", "calendarplace", row.place(r)) },
-  el("span", "calendarname", row.calendar(r)),
+  el("span", "calendarname", row.calendars(r).join(" · ")),
   ..row.notes(r).map(note => el("span", "calendarstatus", note)),
 )
 
