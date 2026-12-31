@@ -583,6 +583,10 @@ fn slashed(
 }
 
 fn candidate(s: &[u8]) -> Option<usize> {
+    // Every scheme starts with one of these: a long answer is not compared with each at every byte.
+    if !matches!(s.first(), Some(b't' | b'm' | b'b' | b'p' | b'r' | b'n')) {
+        return None;
+    }
     let spelled = |scheme: &str| s.strip_prefix(scheme.as_bytes());
     let with = |scheme: &str, len: Option<usize>| len.map(|l| scheme.len() + l);
     if let Some(r) = spelled("todo:+") {
