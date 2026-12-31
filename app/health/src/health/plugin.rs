@@ -161,6 +161,12 @@ pub enum ManifestError {
         /// The server or origin it named.
         place: String,
     },
+    /// Words for what a plugin does that are no one line of at most [`MAX_DOES`] bytes.
+    #[error(
+        "`does` is {0:?}: it must be one line of at most {MAX_DOES} bytes, with no brace but \
+         {{label}}"
+    )]
+    BadDoes(String),
     /// A key, or a value of a closed list, that `[setup]` or one of its parts does not hold.
     #[error("{0:?} is not something a bundle's [setup] holds there")]
     SetupKey(String),
@@ -189,6 +195,9 @@ pub enum ManifestError {
         link: String,
     },
 }
+
+/// The most bytes of a bundle's `does`, which a page draws as a heading.
+pub const MAX_DOES: usize = 96;
 
 /// The most bytes of one text a bundle's `[setup]` holds: a title, a label or a step's text.
 pub const MAX_SETUP_TEXT: usize = 2048;

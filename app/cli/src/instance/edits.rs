@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::EditError;
-use suzatary_health::health::plugin::PluginName;
 use suzatary_services::plugin::{Manifest, Release, Roots, Shipped};
 
 /// The lock every edit of the instance file holds from read to write, across processes
@@ -31,15 +30,21 @@ impl InstanceEdits {
     }
 
     /// The edits of `instance`'s file, with the bundles its release ships and those its tables
-    /// admit, as this process finds them.
+    /// admit, as this process's environment names them.
     #[must_use]
     pub fn of(instance: &super::Instance) -> Self {
-        use crate::commands::plugin::{Bundles, bundled, components, roots};
-        let release = bundled::release(&components(instance, None));
-        let release = release.admitting(admitted(
-            &instance.plugins.manifests,
-            &roots(instance, &Bundles::default()),
-        ));
+        Self::reading(instance, &crate::commands::plugin::Bundles::default())
+    }
+
+    /// [`Self::of`], with the bundles where `bundles` names them.
+    #[must_use]
+    pub(crate) fn reading(
+        instance: &super::Instance,
+        bundles: &crate::commands::plugin::Bundles,
+    ) -> Self {
+        let roots = crate::commands::plugin::roots(instance, bundles);
+        let release = crate::commands::plugin::bundled::release(&roots.release)
+            .admitting(admitted(&instance.plugins.manifests, &roots));
         #[cfg(feature = "fixture")]
         let release = crate::commands::fixture::shipping_the_calendar(release);
         Self::new(instance.path.clone(), release)
@@ -67,16 +72,14 @@ impl InstanceEdits {
     }
 }
 
-/// The bundle each of `manifests` pins, with the setup its files declare, by the bundle's own
-/// name. A table whose files are not the ones it pins admits nothing.
-fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<(PluginName, Shipped)> {
+/// The bundle each of `manifests` pins, with the setup its files declare. A table whose files are
+/// not the ones it pins admits nothing.
+fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<Shipped> {
     manifests
         .iter()
         .filter_map(|manifest| {
             let files = crate::commands::plugin::bundled::Files::pinned(manifest, roots).ok()?;
-            let pin = manifest.pin().clone();
-            let setup = files.bundle.setup().cloned();
-            Some((pin.from.bundle().clone(), Shipped { pin, setup }))
+            Some(files.shipped(manifest.pin().clone()))
         })
         .collect()
 }
@@ -146,9 +149,10 @@ impl InstanceEdits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::plugin::bundled::{Files, MANIFEST};
+    use crate::commands::plugin::bundled::{Files, MANIFEST, a_component};
     use suzatary_connect::connect::{Connection, TemplateId, template};
-    use suzatary_services::plugin::Whence;
+    use suzatary_health::health::plugin::PluginName;
+    use suzatary_services::plugin::{Whence, World};
 
     /// A bundle an instance pins from the plugins repository is offered its setup, and a connect
     /// for it parses, with no copy of it in the release.
@@ -166,7 +170,7 @@ mod tests {
              label = \"your {label} key\", text = \"The key.\" }]\n",
         )
         .expect("a manifest");
-        std::fs::write(dir.join("weather.wasm"), b"component").expect("a component");
+        std::fs::write(dir.join("weather.wasm"), a_component("sync")).expect("a component");
         std::fs::write(dir.join("weather.schema"), "schema").expect("a schema");
         let roots = Roots {
             release: scratch.path().join("release"),
@@ -181,6 +185,7 @@ mod tests {
 
         let weather = PluginName::known("weather");
         assert_eq!(release.pin(&weather), Some(table.pin()));
+        assert_eq!(release.world(table.pin()), Some(World::Source));
         template(&release, &TemplateId::Bundle(weather)).expect("its template is offered");
         Connection::parse("weather", &["home".to_owned()])
             .and_then(|connection| connection.shipped(&release))

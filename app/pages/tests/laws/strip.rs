@@ -21,15 +21,17 @@ fn thing() -> impl Strategy<Value = Value> {
 
 /// A move, a held change, a line to the box and a build, each on its own.
 pub fn facts() -> impl Strategy<Value = Value> {
-    let back = |by: &str| json!({ "label": "Mail", "to": "#mail", "by": by });
     (
         prop::sample::select(vec!["#life", "#mail"]),
-        prop::sample::select(vec![Value::Null, back("Behind"), back("Link")]),
         prop::sample::select(vec![
-            json!({ "type": "Secretary" }),
-            json!({ "type": "Talk", "about": "todo:life/x" }),
-            json!({ "type": "Empty" }),
+            json!({ "type": "Here" }),
+            json!({ "type": "Offered" }),
         ]),
+        prop::sample::select(vec![
+            json!([]),
+            json!([{ "label": "Inbox", "to": "#/inbox" }, { "label": "Mail", "to": "#/mail" }]),
+        ]),
+        prop::sample::select(vec![json!([]), json!(["todo:life/x"])]),
         prop::sample::select(vec![
             json!({ "type": "Quiet" }),
             json!({ "type": "Connected" }),
@@ -38,9 +40,10 @@ pub fn facts() -> impl Strategy<Value = Value> {
         prop::collection::vec(thing(), 0..4),
         prop::option::of(words()),
     )
-        .prop_map(|(place, back, door, link, held, unsigning)| {
+        .prop_map(|(place, secretary, beside, talks, link, held, unsigning)| {
             json!({
-                "place": place, "back": back, "door": door, "link": link, "held": held,
+                "place": place, "secretary": secretary, "beside": beside, "talks": talks,
+                "link": link, "held": held,
                 "syncing": [], "left": [], "unsigning": unsigning,
                 "build": { "type": "Ready", "version": "2.3.0" },
             })
@@ -73,9 +76,8 @@ fn strip_msg() -> impl Strategy<Value = strip::Msg> {
         .prop_map(host),
         3 => Just(strip::Msg::Flip),
         1 => Just(strip::Msg::Keep),
-        1 => Just(strip::Msg::Secretary),
+        1 => Just(strip::Msg::Beside),
         1 => Just(strip::Msg::Reset("chain/life".to_owned())),
-        1 => Just(strip::Msg::Back("#mail".to_owned())),
     ]
 }
 

@@ -13,9 +13,8 @@ use crate::zone::{Offset, ms, next_day_ms};
 mod stale;
 pub(crate) use stale::Banner;
 
-/// The open chain's fold on screen, which the host steps with each reading as it lands
-/// (`web/src/app/store.ts`): nothing yet, or one reading's rows, each value as the screen
-/// observes it (its whole percent).
+/// The open chain's fold on screen, each value as the screen observes it (its whole percent).
+/// `web/src/app/store.ts` steps it with each reading.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenFold")]
@@ -30,8 +29,8 @@ pub enum Fold {
     },
 }
 
-/// Who read the rows: a reader about now, or the device's copy of an earlier fold of the box,
-/// which knows only when it was heard.
+/// Who read the rows: a reader about now, or the device's copy of an earlier reading,
+/// which knows only when the box was last heard.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenBy")]
@@ -105,7 +104,7 @@ pub enum Event {
     Reset,
 }
 
-/// The box's last fold as the device keeps it (`web/src/app/cache.ts` prints and parses it).
+/// The last reading about now as the device keeps it (`web/src/app/cache.ts` prints and parses it).
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 pub(crate) struct CachedFold {
     at: String,

@@ -2,8 +2,7 @@
 //! imports and exports carry.
 
 use suzatary_services::plugin::World;
-use wasmtime::Engine;
-use wasmtime::component::Component;
+use wasmparser::{BinaryReaderError, Parser, Payload};
 
 /// The version of the contract this host links. While the version is 0.x, every minor version is a
 /// break, and a patch only adds: a component built at any `0.8.x` loads, because the linker matches
@@ -71,13 +70,40 @@ pub(crate) fn world<'n>(names: impl IntoIterator<Item = &'n str>) -> Option<Worl
     found
 }
 
-/// The names of `component`'s imports and exports, read from its type before anything is linked.
-pub(crate) fn names(engine: &Engine, component: &Component) -> Vec<String> {
-    let kind = component.component_type();
-    kind.imports(engine)
-        .map(|(name, _)| name.to_owned())
-        .chain(kind.exports(engine).map(|(name, _)| name.to_owned()))
-        .collect()
+/// The world `component` implements at a version this host links, read from its bytes with nothing
+/// compiled. `None` for bytes the host would refuse to load for their contract.
+#[must_use]
+pub fn world_of(component: &[u8]) -> Option<World> {
+    let names = names(component).ok()?;
+    match built(names.iter().copied()) {
+        Built::Current => world(names),
+        Built::Unnamed | Built::Refused(_) => None,
+    }
+}
+
+/// The names of `component`'s own imports and exports, and none of a component or module inside
+/// it.
+pub(crate) fn names(component: &[u8]) -> Result<Vec<&str>, BinaryReaderError> {
+    let mut depth = 0_usize;
+    let mut names = Vec::new();
+    for payload in Parser::new(0).parse_all(component) {
+        match payload? {
+            Payload::ModuleSection { .. } | Payload::ComponentSection { .. } => depth += 1,
+            Payload::End(_) => depth = depth.saturating_sub(1),
+            Payload::ComponentImportSection(imports) if depth == 0 => {
+                for import in imports {
+                    names.push(import?.name.name);
+                }
+            }
+            Payload::ComponentExportSection(exports) if depth == 0 => {
+                for export in exports {
+                    names.push(export?.name.name);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(names)
 }
 
 #[cfg(test)]

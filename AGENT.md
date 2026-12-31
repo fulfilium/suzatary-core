@@ -689,10 +689,12 @@ only when nothing in §3 fits the service.
    against a hostile component, and the merge gate runs it. Never weaken a fence to make
    a connector work.
 6. **Ship it.** A bundle is a directory: `plugin.toml`, the component, the schema and
-   `tapes/`. `nix run .#plugin-check -- <bundle>` holds it to the host's laws offline and
-   prints the digests the table pins. A bundle for this deployment alone is committed under
-   the data repository's `plugins/<name>/` (`data:plugins/<name>`); the deploy refuses bytes
-   of another digest before it moves any unit.
+   `tapes/`. The `does` line of `plugin.toml` says in a few words what the plugin does for the
+   person (`does = "Notifications on your phone"`; `{label}` in it is the label of a link), and
+   Settings calls each connection by it. `nix run .#plugin-check -- <bundle>` holds the bundle
+   to the host's laws offline and prints the digests the table pins. A bundle for this
+   deployment alone is committed under the data repository's `plugins/<name>/`
+   (`data:plugins/<name>`); the deploy refuses bytes of another digest before it moves any unit.
 7. **Admission is the person's.** Show them every origin and every credential name. Only
    once they confirm that exact text does the table go into `instance.toml` and get
    committed. A new origin later means a new confirmation.

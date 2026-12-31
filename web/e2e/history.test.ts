@@ -74,6 +74,8 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.waitFor(listed);
     const pick = (await everyTodo(app.page)).at(-2) ?? "";
     await openInPlace(app.page, pick);
+    // The row shows its text as source until its HTML is held, and the source is a line higher.
+    await app.page.waitFor(`document.querySelector(".rowdetail > .assource") === null`);
     const link = `${rowActs(pick)} a[href^="#/todo/"]`;
     await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
     await app.page.evaluate(SETTLED);
@@ -135,7 +137,7 @@ app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
-app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
+app.scene("a deep link is a route printed, and the way above it leads to the list, from which Back is the page again", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
   await app.page.waitFor(`document.querySelector("${BACK}") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
@@ -145,7 +147,9 @@ app.scene("a deep link is a route printed, and its back is the fallback in its p
   assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
   await app.page.click(BACK);
   await app.page.waitFor(`location.hash.startsWith("#/~") && ${listed}`);
-  assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");
+  assert.equal(await app.page.evaluate<number>(`history.length`), length + 1, "the press is a step of the history");
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".prosopon-tile .todoview") !== null`);
 });
 
 app.scene("a hash typed by hand is a place in the log, and an address with a parameter no page reads opens its page", async () => {

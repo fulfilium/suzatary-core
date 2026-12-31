@@ -5,7 +5,7 @@ use std::fmt;
 use prodrome_data::literal::{ProdromeError, Value};
 use serde::{Deserialize, Serialize};
 
-use super::{Group, Params, Seen, Standing, Step, Table, Template, TemplateId};
+use super::{Declared, Group, Params, Seen, Standing, Step, Table, Template, TemplateId};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
 use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
@@ -152,19 +152,21 @@ impl Connection {
         }
     }
 
-    /// The sources its health is read from; none for what the box reads nothing from.
+    /// The register its health is read from, in the use the tables of `declared` make of it; none
+    /// for what the box records no use of.
     #[must_use]
-    pub fn sources(&self) -> Vec<SourceKey> {
+    pub fn source(&self, declared: &Declared) -> Option<SourceKey> {
         match (&self.template.table, &self.params) {
             (Table::Proton | Table::Plugin(..), Params::Address(email))
             | (Table::Plugin(..), Params::Plugin { email, .. }) => {
-                vec![SourceKey::Mail(AccountEmail::folded(email))]
+                Some(SourceKey::Mail(AccountEmail::folded(email)))
             }
-            (Table::Link(fragment), Params::Label(label)) => vec![SourceKey::Link {
-                plugin: fragment.plugin.clone(),
-                credential: CredentialName::link(&fragment.plugin, label),
-            }],
-            (Table::Folder, _) => vec![SourceKey::Drive],
+            (Table::Link(fragment), Params::Label(label)) => {
+                let (table, role) = declared.running(&fragment.plugin)?;
+                let credential = CredentialName::link(&fragment.plugin, label);
+                role.key_of(table.allowed(), &credential)
+            }
+            (Table::Folder, _) => Some(SourceKey::Drive),
             (
                 Table::Link(_),
                 Params::Nothing
@@ -176,7 +178,7 @@ impl Connection {
             | (
                 Table::Plugin(..) | Table::Proton | Table::Always | Table::Model | Table::Sender,
                 _,
-            ) => Vec::new(),
+            ) => None,
         }
     }
 

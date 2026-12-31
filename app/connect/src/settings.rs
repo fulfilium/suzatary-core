@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::connect;
 
 pub use declaration::Declaration;
+pub(crate) use help::key_of;
 pub use help::{Help, Page, Words};
 use suzatary_services::plugin::Manifest;
 use suzatary_services::repos::Declared;

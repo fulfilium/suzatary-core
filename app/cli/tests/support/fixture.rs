@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use suzatary_inbox::secretary::addition::{Addition, Provenance};
-use suzatary_services::plugin::{Pin, Release, Whence};
+use suzatary_services::plugin::{Does, Pin, Release, Whence};
 
 use anyhow::Context as _;
 use chrono::{Duration, Timelike};
@@ -85,7 +85,7 @@ pub const SECRET_ASK_KEY: &str = suzatary_connect::connect::ROUTINE_TOKEN;
 /// The one calendar link `--settings` declares, on the `ics` plugin, which nothing stores.
 pub const SETTINGS_CALENDAR_LINK: &str = "PLUGIN_ICS_WORK";
 /// The `[[plugins]]` table `--settings` appends, as an operator adds one by hand: `File` never
-/// writes a plugin back. It is pinned to the fixture's release (`fixture_release`).
+/// writes a plugin back. It is pinned to the fixture's release (`fixture_bundles`).
 fn settings_calendar() -> String {
     let pin = calendar_pin();
     format!(
@@ -95,15 +95,28 @@ fn settings_calendar() -> String {
     )
 }
 
-/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender: the
-/// offer asks for a table of that name and nothing the table holds.
+/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender.
 fn settings_fcm() -> String {
     format!(
-        "\n[[plugins]]\nname = \"fcm\"\nfrom = \"data:plugins/fcm\"\ncomponent = \"sha256:{}\"\n\
-         schema = \"sha256:{}\"\norigins = [\"https://fcm.example.test\"]\n",
-        "0".repeat(64),
-        "1".repeat(64)
+        "\n[[plugins]]\nname = \"fcm\"\n{}origins = [\"https://fcm.example.test\"]\n",
+        spelled(&fcm_pin())
     )
+}
+
+fn fcm() -> suzatary_health::health::plugin::PluginName {
+    suzatary_health::health::plugin::PluginName::known("fcm")
+}
+
+fn pager_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/pager").expect("a bundle in the data repository"))
+}
+
+fn fcm_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/fcm").expect("a bundle in the data repository"))
+}
+
+fn adding_pin() -> Pin {
+    Pin::of_nothing(Whence::parse("data:plugins/adding").expect("a bundle in the data repository"))
 }
 
 fn ics() -> suzatary_health::health::plugin::PluginName {
@@ -137,50 +150,84 @@ fn gmail_tables() -> String {
     let pin = Pin::of_nothing(Whence::Release(gmail()));
     ["gmail", "gmail2"]
         .map(|name| {
-            let grant = name.to_ascii_uppercase();
             format!(
                 "\n[[plugins]]\nname = \"{name}\"\n{}\
-                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
-                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
-                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
-                spelled(&pin)
+                 origins = [\"https://api.example.test\"]\n{}",
+                spelled(&pin),
+                gmail_grant(name)
             )
         })
         .concat()
 }
 
-fn fixture_release() -> Release {
+/// The grant of the table `name`, signed in as the Gmail bundle's client.
+fn gmail_grant(name: &str) -> String {
+    let grant = name.to_ascii_uppercase();
+    format!(
+        "\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n"
+    )
+}
+
+/// The bundles every fixture box ships.
+fn fixture_bundles() -> [suzatary_services::plugin::Shipped; 5] {
     let bundle: suzatary_services::plugin::Bundle =
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
     let shipped = suzatary_services::plugin::Shipped {
         pin: calendar_pin(),
+        world: Some(suzatary_services::plugin::World::Source),
         setup: bundle.setup().cloned(),
+        does: bundle.does().cloned(),
     };
     let gmail_bundle: suzatary_services::plugin::Bundle =
         toml::from_str(GMAIL_BUNDLE).expect("the gmail bundle");
     let gmail_shipped = suzatary_services::plugin::Shipped {
         pin: Pin::of_nothing(Whence::Release(gmail())),
+        world: Some(suzatary_services::plugin::World::Mailbox),
         setup: gmail_bundle.setup().cloned(),
+        does: gmail_bundle.does().cloned(),
     };
-    Release::new([(ics(), shipped), (gmail(), gmail_shipped)].into())
+    let fcm_shipped = suzatary_services::plugin::Shipped {
+        pin: fcm_pin(),
+        world: Some(suzatary_services::plugin::World::Sink),
+        setup: None,
+        does: Some(Does::parse("Notifications on your phone").expect("words")),
+    };
+    let pager_shipped = suzatary_services::plugin::Shipped {
+        pin: pager_pin(),
+        does: None,
+        ..fcm_shipped.clone()
+    };
+    let adding_shipped = suzatary_services::plugin::Shipped {
+        pin: adding_pin(),
+        does: Some(Does::parse("Adding events to your calendar").expect("words")),
+        ..fcm_shipped.clone()
+    };
+    [
+        shipped,
+        gmail_shipped,
+        fcm_shipped,
+        pager_shipped,
+        adding_shipped,
+    ]
 }
 
-/// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
-/// as every deployed release does.
+/// The release a fixture box finds: `found`, after the fixture's own bundles, whose calendar has
+/// the setup the links server's stand-in has none of.
 #[must_use]
 pub fn shipping_the_calendar(found: Release) -> Release {
-    found.or_shipping(fixture_release())
+    found.admitting(fixture_bundles())
 }
 
 /// The fixture calendar's pin. With `$SUZATARY_PLUGINS` naming the fence plugin's output (the e2e
-/// links server), it is that output's `calendar` bundle, whose `emit` mode stands in for a calendar
+/// links server), it is that output's `ics` bundle, whose `emit` mode stands in for a calendar
 /// connector; otherwise it is a bundle no server here syncs.
 fn calendar_pin() -> Pin {
     let release = std::env::var_os(crate::commands::plugin::COMPONENTS)
         .map(|root| crate::commands::plugin::bundled::release(std::path::Path::new(&root)))
         .unwrap_or_default();
-    let calendar = suzatary_health::health::plugin::PluginName::known("calendar");
-    (release.pin(&calendar).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
+    (release.pin(&ics()).cloned()).unwrap_or_else(|| Pin::of_nothing(Whence::Release(ics())))
 }
 
 /// `settings` is opt-in because a real `secretspec` must never reach this box's own store;
@@ -223,11 +270,8 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     )
     .write(&root.join("instance.toml"), FIXTURE_HEADER, true)?;
     if settings {
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(root.join("instance.toml"))?;
-        std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
-        std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
+        declared_too(root, &settings_calendar())?;
+        declared_too(root, &settings_fcm())?;
         secretspec(root)?;
     }
     for connected in connected {
@@ -607,13 +651,10 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
         Connected::Calendar => a_connected_calendar(root),
         Connected::Gmail => {
-            let mut file = std::fs::OpenOptions::new()
-                .append(true)
-                .open(root.join("instance.toml"))?;
-            Ok(std::io::Write::write_all(
-                &mut file,
-                gmail_tables().as_bytes(),
-            )?)
+            declared_too(root, &gmail_tables())?;
+            an_office_account(root)?;
+            an_account_with_a_calendar_to_fill(root)?;
+            a_refused_pager(root)
         }
     }
 }
@@ -910,8 +951,11 @@ fn a_connected_calendar(root: &Path) -> anyhow::Result<()> {
     use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 
     let calendar = suzatary_connect::connect::Connection::parse("ics", &[CONNECTED.to_owned()])?;
-    crate::instance::InstanceEdits::new(root.join("instance.toml"), fixture_release())
-        .add_connection(&calendar)?;
+    crate::instance::InstanceEdits::new(
+        root.join("instance.toml"),
+        Release::new(fixture_bundles()),
+    )
+    .add_connection(&calendar)?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let store = read.conversation_stores();
     let conversations = store.conversations();
@@ -976,6 +1020,91 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
     read.source_health()
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
+    a_sink_once_read_as_a_source(read)
+}
+
+/// The `fcm` sink as a box holds it whose timer once ran it as a source: that failure stands in
+/// the register, and nothing was delivered.
+fn a_sink_once_read_as_a_source(read: &crate::instance::Instance) -> anyhow::Result<()> {
+    use suzatary_health::health::{Failure, Healths, Outcome, SourceKey};
+    let at = chrono::NaiveDate::from_ymd_opt(2026, 9, 14)
+        .and_then(|day| day.and_hms_opt(9, 0, 0))
+        .context("the fixture's instant")?;
+    read.source_health().join(&Healths::one(
+        SourceKey::Plugin(fcm()),
+        at,
+        Outcome::Failed(Failure::Unclassified),
+        "the component exports no source",
+    ))?;
+    Ok(())
+}
+
+const OFFICE_EMAIL: &str = "office@example.test";
+
+/// Appends `tables` to the instance file.
+fn declared_too(root: &Path, tables: &str) -> anyhow::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("instance.toml"))?;
+    std::io::Write::write_all(&mut file, tables.as_bytes())?;
+    Ok(())
+}
+
+/// The mail account `email`, read by the table `name` of the Gmail bundle, which holds `grants`.
+fn an_account(email: &str, name: &str, grants: &str) -> String {
+    format!(
+        "\n[[mail.accounts]]\nemail = \"{email}\"\nsubdir = \"{name}\"\nsync = \"plugin\"\n\
+         plugin = \"{name}\"\ninbox_folders = [\"INBOX\"]\n\
+         \n[[plugins]]\nname = \"{name}\"\n{}origins = [\"https://api.example.test\"]\n{grants}",
+        spelled(&Pin::of_nothing(Whence::Release(gmail())))
+    )
+}
+
+/// An account, and the sink that adds events to its calendar with the account's own grant.
+fn an_account_with_a_calendar_to_fill(root: &Path) -> anyhow::Result<()> {
+    let account = an_account("studio@example.test", "studio", &gmail_grant("studio"));
+    declared_too(
+        root,
+        &format!(
+            "{account}\n[[plugins]]\nname = \"adding\"\n{}origins = [\"https://api.example.test\"]\n\
+             \n[[plugins.grants]]\nname = \"PLUGIN_STUDIO_ACCOUNT\"\npurpose = [\"send\"]\n\
+             parts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/events/v1/\"]\n",
+            spelled(&adding_pin())
+        ),
+    )
+}
+
+/// The account `--connected gmail` appends beside the two tables of the bundle's setup: its table
+/// declares no grant, where the setup asks for one, and its last sync succeeded.
+fn an_office_account(root: &Path) -> anyhow::Result<()> {
+    use suzatary_health::health::{Healths, Outcome, SourceKey};
+    declared_too(root, &an_account(OFFICE_EMAIL, "office", ""))?;
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    read.source_health().join(&Healths::one(
+        SourceKey::Mail(AccountEmail::new(OFFICE_EMAIL)?),
+        prodrome_data::instant::instant_of(SystemClock.now()),
+        Outcome::Succeeded,
+        "",
+    ))?;
+    Ok(())
+}
+
+/// A second sink `--connected gmail` appends, whose last delivery its server refused.
+fn a_refused_pager(root: &Path) -> anyhow::Result<()> {
+    declared_too(
+        root,
+        &format!(
+            "\n[[plugins]]\nname = \"pager\"\n{}origins = [\"https://pager.example.test\"]\n",
+            spelled(&pager_pin())
+        ),
+    )?;
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    read.source_health()
+        .join(&suzatary_services::plugin::delivered(
+            &suzatary_health::health::plugin::PluginName::known("pager"),
+            prodrome_data::instant::instant_of(SystemClock.now()),
+            Err("its server answered 503 to the last message"),
+        ))?;
     Ok(())
 }
 

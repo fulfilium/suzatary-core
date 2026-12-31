@@ -52,33 +52,30 @@ impl Declared {
         self.connections().remove(&key)
     }
 
-    /// Every source these tables declare: what a connection is read from, and what a run
-    /// records under. A device is declared by its trusted key and no table.
+    /// Every register these tables are read from or delivered through, each in the use the tables
+    /// make of it now. A device is declared by its trusted key and no table.
     #[must_use]
     pub fn sources(&self) -> BTreeSet<SourceKey> {
-        let mut sources: BTreeSet<SourceKey> = self
-            .connections()
-            .values()
-            .flat_map(Connection::sources)
-            .collect();
-        sources.extend(
-            self.accounts
-                .accounts()
-                .iter()
-                .map(|account| SourceKey::Mail(account.email.clone())),
-        );
-        for manifest in &self.plugins {
-            let plugin = manifest.allowed();
-            if Role::reading(plugin.name(), &self.accounts).is_none() {
-                sources.insert(plugin.ran());
-            }
-            sources.extend(
-                plugin
-                    .credentials()
-                    .map(|credential| plugin.link(credential)),
-            );
-        }
-        sources
+        let accounts = self.accounts.accounts().iter();
+        let tables = self.plugins.iter().flat_map(|manifest| {
+            Role::of(manifest, &self.accounts, &self.release).keys(manifest.allowed())
+        });
+        accounts
+            .map(|account| SourceKey::Mail(account.email.clone()))
+            .chain(tables)
+            .chain((!self.drive.is_empty()).then_some(SourceKey::Drive))
+            .collect()
+    }
+
+    /// Every register a clean-up keeps: those of [`Self::sources`], and each register of a table
+    /// whose bundle is not in hand, since what cannot be read now may be a sink whose deliveries
+    /// are the only record of it.
+    #[must_use]
+    pub fn held(&self) -> BTreeSet<SourceKey> {
+        let unread = (self.plugins.iter())
+            .filter(|table| self.release.world(table.pin()).is_none())
+            .flat_map(|table| Role::any_key(table.allowed()));
+        self.sources().into_iter().chain(unread).collect()
     }
 
     /// Every connection these tables hold, plus the data repository, which every deployment has.
@@ -180,6 +177,12 @@ impl Declared {
             .credentials()
             .filter_map(|name| Label::of_suffix(name.label()).ok())
             .collect()
+    }
+
+    /// The table named `plugin`, with what runs it.
+    pub(super) fn running(&self, plugin: &PluginName) -> Option<(&Manifest, Role)> {
+        let table = self.manifest(plugin)?;
+        Some((table, Role::of(table, &self.accounts, &self.release)))
     }
 
     fn manifest(&self, plugin: &PluginName) -> Option<&Manifest> {

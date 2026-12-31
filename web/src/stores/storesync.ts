@@ -124,8 +124,6 @@ export namespace storesync {
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
 
-  // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
-  export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
   // The conversations whose answer is being written, by the lines on this device.
   export const answering = (lane: lanes.Lane): Promise<remote.Stood<readonly string[]>> => over({ type: "Answering" }, false, lane)
 
@@ -249,12 +247,6 @@ export namespace storesync {
       const moved = moves.state().moved
       if (moved === "All" || moved.includes(id)) listener()
     })
-
-  // A move of the conversation `id`, or words that made it whole on this device.
-  export const watchWhole = (id: string, listener: () => void): (() => void) => {
-    const unhear = [watchConversation(id, listener), came.subscribe(() => (came.state().whole.has(id) ? listener() : undefined))]
-    return () => unhear.forEach(u => u())
-  }
 
   export const watchProgress = (listener: (lines: readonly BarLine[]) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
 

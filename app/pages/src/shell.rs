@@ -1,17 +1,16 @@
 //! The shell's questions to the views module (`ask`) and their answers.
 
 use serde::{Deserialize, Serialize};
+use suzatary_base::reference::Reference;
 use ts_rs::TS;
 
 use crate::destination::Bar;
-use crate::dock::{self, Presses, Say};
 use crate::keys::{self, Action, Press, Shortcut};
 use crate::login::{self, Login};
 use crate::nav::{Nav, Standing};
 use crate::outbox::{self, Stepped};
 use crate::route::Route;
-
-pub use crate::dock::Press as Pressed;
+use crate::subject;
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(tag = "type")]
@@ -27,19 +26,12 @@ pub enum Ask {
     },
     Outbox(outbox::Asked),
     Login(login::Asked),
-    Dock {
+    /// What the secretary beside `route` is about.
+    Subject {
         route: Route,
-        say: Say,
-    },
-    Hidden {
-        about: String,
-        under: Route,
-        say: Say,
-    },
-    Went {
-        about: String,
-        #[ts(type = "Record<string, DockPress>")]
-        presses: Presses,
+        chain: String,
+        /// The reference that page names itself by.
+        named: Option<String>,
     },
 }
 
@@ -53,8 +45,7 @@ pub enum Answered {
     Login(Login),
     Key(Option<Action>),
     Shortcuts(Vec<Shortcut>),
-    Dock(dock::Said),
-    Presses(#[ts(type = "Record<string, DockPress>")] Presses),
+    Subject(#[ts(type = "string | null")] Option<Reference>),
 }
 
 #[must_use]
@@ -65,8 +56,10 @@ pub fn answer(a: Ask) -> Answered {
         Ask::Nav { bar, standing } => Answered::Nav(Nav::of(&bar, standing)),
         Ask::Outbox(asked) => Answered::Outbox(outbox::step(asked)),
         Ask::Login(asked) => Answered::Login(login::of(asked)),
-        Ask::Dock { route, say } => Answered::Dock(dock::of(&route, &say)),
-        Ask::Hidden { about, under, say } => Answered::Presses(dock::hidden(&about, &under, &say)),
-        Ask::Went { about, presses } => Answered::Presses(dock::went(&about, &presses)),
+        Ask::Subject {
+            route,
+            chain,
+            named,
+        } => Answered::Subject(subject::of(&route, &chain, named.as_deref())),
     }
 }

@@ -476,10 +476,16 @@ export class Page {
     });
   }
 
-  /** A real reload; the sentinel tells the fresh document from the old, since a reload does not change `location.href`. */
+  /** A real reload. */
   async reload(): Promise<void> {
+    await this.reloadedBy(() => this.command("Page.reload", {}));
+  }
+
+  /** Does `load`, which makes the page load again, and waits for the new document: the sentinel tells it from the old,
+   * since a reload does not change `location.href`. */
+  async reloadedBy(load: () => Promise<unknown>): Promise<void> {
     await this.evaluate(`window.__e2eReloading = true`);
-    await this.command("Page.reload", {});
+    await load();
     await this.waitFor(`window.__e2eReloading === undefined && document.readyState === "complete" && ${Page.STARTED}`, {
       timeout: 20000,
     });

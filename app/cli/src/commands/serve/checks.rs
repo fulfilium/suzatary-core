@@ -37,7 +37,11 @@ impl suzatary_connect::settings::Checks for Synced {
             SourceKey::Plugin(plugin) | SourceKey::Link { plugin, .. } => {
                 Self::plugin(&instance, plugin);
             }
-            SourceKey::Mail(_) | SourceKey::Drive | SourceKey::Search | SourceKey::Device(_) => {
+            SourceKey::Delivery(_)
+            | SourceKey::Mail(_)
+            | SourceKey::Drive
+            | SourceKey::Search
+            | SourceKey::Device(_) => {
                 tracing::info!("check: {source} is not read on request");
             }
         }

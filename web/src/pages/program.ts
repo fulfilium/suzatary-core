@@ -75,14 +75,13 @@ export namespace program {
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
 
   type Shown = "Drawn" | "Hidden"
-  // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its requests of the
-  // application, a page to go to and to be let go.
+  // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its request of the
+  // application, a page to go to.
   export type Placed = {
     readonly opens: () => Opens
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void
     readonly request: (to: Navigate<string>) => void
-    readonly release: () => void
   }
 
   const context = (placed: Placed): Context => {
@@ -258,7 +257,7 @@ export namespace program {
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetChain(app.now().chain, new Set(e.losses)),
     Strip: e => facts.press(e.press),
-    Release: (_e, at) => at.around.placed.release(),
+    Shut: (_e, at) => shut(at.root),
     // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
     // after the page is left, and the notice's button stays good for as long.
     Undoable: (e, at) => {
@@ -273,8 +272,11 @@ export namespace program {
     },
     Restore: (e, at) => rested.restore(at.around.box(), e),
     // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.
-    Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
+    Press: (e, at) => (shut(at.root), queueMicrotask(() => void pass(e.key))),
   }
+
+  // Heard by the box the page is drawn in, which lets it go.
+  const shut = (root: Element): void => void root.dispatchEvent(new Event("shut", { bubbles: true }))
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Source, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {

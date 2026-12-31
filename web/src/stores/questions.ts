@@ -14,7 +14,7 @@ import type {
   SkeletonScope,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Dressed, Held, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Dressed, Held, Streamed, Days, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { ChainStore, Chains, Core, Window } from "./core"
 import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
@@ -41,7 +41,6 @@ import {
   unsentIn,
   searchOf,
   streamOf,
-  talksOf,
   tapsOf,
   thirtyOf,
 } from "./core"
@@ -84,9 +83,6 @@ export namespace questions {
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
   export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
-
-  // The talk about one thing, or that a line of the conversation is here without its words, so the talk cannot be read.
-  export type Talked = Talk | "Unread"
 
   type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
@@ -149,9 +145,6 @@ export namespace questions {
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
-    // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
-    // memoized transcript and one pass over its turns.
-    Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
     // The ids of the conversations whose answer is being written: no title is read for it.
     Answering: { q: Record<never, never>; a: readonly string[] }
     // Read back to the turn it must reach, grouped into rounds.
@@ -476,13 +469,6 @@ export namespace questions {
           return inboxThread.held
             .then(of => conversation(id, turn, () => sync.over(() => conversationScope(id), (): One => ({ type: "Held", payload: conversationOf(held, of, id, window, memory) }))))
             .catch((e: unknown): One => notHere(conversationScope(id), e))
-        }
-        case "Talk": {
-          const { id, about } = q
-          return sync.engine.sync.restored
-            .get()
-            .then(turn)
-            .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
         case "Answering":
           return sync.engine.sync.restored

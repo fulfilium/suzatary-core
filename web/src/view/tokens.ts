@@ -21,6 +21,7 @@ export namespace tokens {
     "column": 480,
     "beside": 352,
     "crumb": 64,
+    "crumbs": 48,
     "reading": 800,
   }
 }

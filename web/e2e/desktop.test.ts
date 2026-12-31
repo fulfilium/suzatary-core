@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BACK, BASE, DESKTOP, DOOR, MIDDLE, NEWS, SETTLED, STRIP, suite, WIDE, WRITE_BASE, ROWS } from "./harness";
+import { BACK, BASE, CLOSE, DESKTOP, DOOR, MIDDLE, NEWS, SETTLED, STRIP, suite, WIDE, WRITE_BASE, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -21,12 +21,12 @@ const box = (selector: string): Promise<Box> =>
     `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
   );
 
-/** The panel's Hide button once its header is drawn: the header fills when the conversation has loaded, and the button moves with it. */
-const hidePlace = async (): Promise<{ at: Box; header: string }> => {
+/** The panel's Close once its header is drawn: the header fills when the conversation has loaded, and the button moves with it. */
+const closePlace = async (): Promise<{ at: Box; header: string }> => {
   await app.page.waitFor(`(document.querySelector("#view > .prosopon-tile .frameheader")?.textContent ?? "") !== ""`);
   await app.page.evaluate(SETTLED);
   return {
-    at: await box("#view > .prosopon-tile .hidesecretary"),
+    at: await box(CLOSE),
     header: await app.page.evaluate<string>(`document.querySelector("#view > .prosopon-tile .frameheader").textContent`),
   };
 };
@@ -90,22 +90,22 @@ app.scene("at 1440 px the strip holds still across pages, the todo read is the w
   await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .todoview .todobody") !== null`);
   // Nothing in the conversation is about this todo, so the strip offers its door and no tile holds the secretary.
   await app.page.waitFor(`document.querySelector("${DOOR}") !== null`);
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "a hidden secretary stands in no tile");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "a secretary nobody opened stands in no tile");
   const list = await box(".prosopon-tile:has(.todospane)");
   const pane = await box(".prosopon-tile:has(.todoview)");
   assert.ok(pane.width > list.width, `the todo (${pane.width} px) is wider than the list (${list.width} px)`);
   await app.resize(DESKTOP);
 });
 
-// The address is the whole root's print: the workspace left holds its two tiles in it.
-app.scene("at 1440 px a reload restores the tiles of the workspace left, and Back returns to it", async () => {
+// The address names the panes drawn, and the device keeps the way of an application left.
+app.scene("at 1440 px a reload keeps the way of the application left, and Back returns to the one opened", async () => {
   await app.resize(WIDE);
   await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`);
   const two = `document.querySelector(".prosopon-tile .todospane") !== null && document.querySelector(".prosopon-tile .todoview .todobody") !== null`;
   const lit = `document.querySelector(".tabbar .tab.active .tablabel")?.textContent`;
   await app.page.waitFor(two);
   await app.page.clickText(".tabbar .tab .tablabel", "Inbox");
-  await app.page.waitFor(`${lit} === "Inbox" && location.hash.startsWith("#/inbox~")`);
+  await app.page.waitFor(`${lit} === "Inbox" && location.hash === "#/inbox"`);
   await app.page.reload();
   await app.page.waitFor(`${lit} === "Inbox"`);
   await app.page.clickText(".tabbar .tab .tablabel", "Todos");
@@ -116,7 +116,7 @@ app.scene("at 1440 px a reload restores the tiles of the workspace left, and Bac
 });
 
 // The list no longer fits beside the todo and the secretary, so it stands behind them rather than squeeze either.
-app.scene("at 1100 px with the secretary open, the todo stands beside it under the way back to the list, and hiding it brings the list back", async () => {
+app.scene("at 1100 px with the secretary open, the todo stands beside it under the way back to the list, and closing it brings the list back", async () => {
   await app.resize(MIDDLE);
   await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`);
   await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .todoview .todobody") !== null`);
@@ -125,14 +125,14 @@ app.scene("at 1100 px with the secretary open, the todo stands beside it under t
   await app.page.waitFor(`(document.querySelector("#view.prosopon-tiled .prosopon-tile .panelbody .frameheader")?.textContent ?? "") !== "" && document.querySelector("${BACK}")?.textContent.includes("Todos") === true && document.querySelector("#view .todospane") === null`);
   const pane = await box(".prosopon-tile:has(.todoview)");
   assert.ok(pane.x + pane.width <= (await box(".prosopon-tile:has(.panelbody)")).x + 0.5, "the todo stands before the secretary");
-  await app.page.click("#view > .prosopon-tile .hidesecretary");
+  await app.page.click(CLOSE);
   await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .prosopon-tile .todospane") !== null && document.querySelector("#view .panelbody") === null`);
   // The door is back, a real button where the secretary is not drawn.
   await app.page.waitFor(`(document.querySelector("${DOOR}")?.getBoundingClientRect().width ?? 0) > 0`);
   await app.resize(DESKTOP);
 });
 
-app.scene("the secretary's doors keep their places, a hidden secretary stands in no tile, and tiles drawn together fit the window", async () => {
+app.scene("the secretary's doors keep their places, a closed secretary stands in no tile, and tiles drawn together fit the window", async () => {
   // A page of many things: its door is the strip's under the wide chrome.
   await app.open(WRITE_BASE, "#/");
   await app.page.waitFor(`document.querySelector("${DOOR}") !== null`);
@@ -141,15 +141,15 @@ app.scene("the secretary's doors keep their places, a hidden secretary stands in
   await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null && document.querySelector("${DOOR}") === null`);
   assert.ok((await box(".prosopon-tile:has(.panelbody)")).width > 0, "an open secretary has its tile");
   assert.equal(await app.page.evaluate<string | null>(`document.querySelector("#view > .prosopon-tile .panelbody").getAttribute("aria-label")`), "Secretary", "a named region");
-  const hide = await hidePlace();
-  await app.page.click("#view > .prosopon-tile .hidesecretary");
+  const close = await closePlace();
+  await app.page.click(CLOSE);
   await app.page.waitFor(`document.querySelector("${DOOR}") !== null && document.querySelector("#view .panelbody") === null`);
   assert.deepEqual(await box(DOOR), door, "the door is where it was");
   await app.page.click(DOOR);
   await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`);
-  const again = await hidePlace();
-  assert.deepEqual(again.at, hide.at, `and its Hide where it was: first read under "${hide.header}", then under "${again.header}"`);
-  await app.page.click("#view > .prosopon-tile .hidesecretary");
+  const again = await closePlace();
+  assert.deepEqual(again.at, close.at, `and its Close where it was: first read under "${close.header}", then under "${again.header}"`);
+  await app.page.click(CLOSE);
   await app.page.waitFor(`document.querySelector("#view .panelbody") === null`);
   // A page about one thing: its door is the strip's too, where it was.
   await app.page.evaluate(`location.hash = "#/todo/${todos.flat.id}"`);
@@ -161,6 +161,6 @@ app.scene("the secretary's doors keep their places, a hidden secretary stands in
   await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`);
   await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))`);
   await app.page.waitFor(fits);
-  await app.page.click("#view > .prosopon-tile .hidesecretary");
+  await app.page.click(CLOSE);
   await app.page.waitFor(`document.querySelector("#view .panelbody") === null`);
 });

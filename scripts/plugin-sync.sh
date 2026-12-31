@@ -3,8 +3,10 @@
 # proposals filed in the Inbox. Run by suzatary-plugins.service. Binary and components are
 # rooted, so a collection cannot take them between build and read.
 #
-# No lock: a sync is monotone and idempotent, under each plugin store's `store.lock` and the
-# Inbox's own lock.
+# It ends by removing the health of connections and devices that are gone.
+#
+# No lock of its own: each plugin store, the Inbox and the health register is written under its
+# own lock, and a second run changes nothing.
 set -euo pipefail
 
 REPO="${SUZATARY_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

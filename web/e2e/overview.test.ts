@@ -50,8 +50,18 @@ app.scene("only what is connected is drawn, grouped, and no line names a key", a
   );
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector('${calendarLine} h3').textContent`),
-    "Work",
-    "a link is named for what the owner calls it",
+    "Your Work calendar",
+    "a link is named by what its plugin does, with what the owner calls it",
+  );
+  assert.equal(
+    await app.page.evaluate<string>(`document.querySelector('.settingsline[data-line="plugin:fcm"] h3').textContent`),
+    "Notifications on your phone",
+    "a sink is named by what it does, and never by its table",
+  );
+  assert.equal(
+    await app.page.evaluate<string>(`document.querySelector('.settingsline[data-line="plugin:fcm"] .settingshealth').textContent`),
+    "Ready. No delivery is recorded yet.",
+    "a failure from a day the sink was run as a source is not the sink's",
   );
   const said = await app.page.evaluate<string>(`document.body.textContent`);
   const answered = await app.page.evaluate<string>(`fetch("/api/overview").then((r) => r.text())`);

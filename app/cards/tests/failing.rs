@@ -18,6 +18,7 @@ use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::proposer::Proposer;
+use suzatary_services::plugin::{self, Bundle, Pin, Shipped, Whence};
 use suzatary_stores::stores::InMemory;
 
 fn at(hour: u32) -> Instant {
@@ -64,9 +65,7 @@ impl World {
 
     fn link(&mut self, at: Instant, outcome: Outcome) {
         let key = work()
-            .sources()
-            .into_iter()
-            .next()
+            .source(&self.declared)
             .expect("a calendar reads its link");
         self.health = self
             .health
@@ -259,7 +258,7 @@ fn a_synced_link_of_a_plugin_that_fills_no_calendar_is_offered_no_removal() {
     let link = Connection::parse("forecast", &["Home".to_owned()]).expect("a link");
     world.declared = world.declared.with(&link).expect("declared");
     world.health = world.health.join(&Healths::one(
-        link.sources().into_iter().next().expect("a link source"),
+        link.source(&world.declared).expect("a link source"),
         at(1),
         Outcome::Succeeded,
         "it answered",
@@ -268,5 +267,48 @@ fn a_synced_link_of_a_plugin_that_fills_no_calendar_is_offered_no_removal() {
     assert!(
         !format!("{owed:?}").contains("Home"),
         "the forecast link was offered for removal: {owed:?}"
+    );
+}
+
+/// A link of a sink fails by its deliveries: a read of it, from when it was loaded as a source,
+/// asks for nothing.
+#[test]
+fn a_sinks_link_is_asked_for_by_its_deliveries_alone() {
+    let text = suzatary_connect::connect::ICS_BUNDLE
+        .replace("\"ics\"", "\"adder\"")
+        .replace("PLUGIN_ICS_", "PLUGIN_ADDER_");
+    let bundle: Bundle = toml::from_str(&text).expect("a bundle");
+    let adder = bundle.name().clone();
+    let mut world = World::new();
+    world.declared.release = world.declared.release.clone().admitting([Shipped {
+        pin: Pin::of_nothing(Whence::Release(adder.clone())),
+        world: Some(plugin::World::Sink),
+        does: bundle.does().cloned(),
+        setup: bundle.setup().cloned(),
+    }]);
+    let link = Connection::parse("adder", &["Home".to_owned()]).expect("a link");
+    world.declared = world.declared.with(&link).expect("declared");
+    world.settables = Settables::derive(
+        suzatary_connect::settings::MODEL_TOKEN,
+        None,
+        &world.declared.plugins,
+    );
+    let table = (world.declared.plugins.iter())
+        .find(|table| *table.name() == adder)
+        .expect("its table");
+    let deliveries = SourceKey::Delivery(adder.clone());
+    for read in plugin::Role::any_key(table.allowed()) {
+        if read != deliveries {
+            let refused = Outcome::Failed(Failure::of_status(401));
+            world.health = (world.health).join(&Healths::one(read, at(1), refused, "it answered"));
+        }
+    }
+    assert_eq!(world.owed(at(2)), Owed::default());
+
+    let refused = Outcome::Failed(Failure::of_status(401));
+    world.health = (world.health).join(&Healths::one(deliveries, at(3), refused, "it answered"));
+    assert!(
+        format!("{:?}", world.owed(at(4))).contains("PLUGIN_ADDER_HOME"),
+        "a refused delivery asks for its key again"
     );
 }

@@ -70,7 +70,7 @@ impl<'a> Place<'a> {
             },
             Place::Message(id) => Route::Message { id: id.to_owned() },
             Place::Thread(id) => Route::Thread { id: id.to_owned() },
-            Place::Ask(reference) => Route::Aside {
+            Place::Ask(reference) => Route::Talk {
                 about: reference.to_owned(),
             },
             Place::Secretary(topics) => Route::Secretary {

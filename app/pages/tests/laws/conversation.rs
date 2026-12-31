@@ -156,16 +156,27 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
     ]
 }
 
+fn at() -> impl Strategy<Value = conversation::At> {
+    let about = || ABOUT.to_owned();
+    prop::sample::select(vec![
+        conversation::At::Page {
+            id: "talk".to_owned(),
+            focus: true,
+            at: None,
+        },
+        conversation::At::Talk { about: about() },
+        conversation::At::Aside {
+            about: about().parse().ok(),
+        },
+        conversation::At::Aside { about: None },
+    ])
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     #[test]
-    fn conversation_laws(writes: bool, panel: bool, msgs in proptest::collection::vec(conversation_msg(), 0..16)) {
-        let at = if panel {
-            conversation::At::Panel { about: "todo:life/renewcard".to_owned() }
-        } else {
-            conversation::At::Page { id: "talk".to_owned(), focus: true, at: None }
-        };
+    fn conversation_laws(writes: bool, at in at(), msgs in proptest::collection::vec(conversation_msg(), 0..16)) {
         page_laws::<conversation::Conversation>(|| conversation::Flags { context: context(writes), at: at.clone() }, &msgs);
     }
 }
@@ -327,7 +338,7 @@ fn a_refused_message_tried_again_leaves_and_returns_with_a_failed_send() {
     use conversation::{Ask, Msg};
     let flags = conversation::Flags {
         context: context(true),
-        at: conversation::At::Panel {
+        at: conversation::At::Talk {
             about: ABOUT.to_owned(),
         },
     };
@@ -367,7 +378,7 @@ fn a_question_draws_the_same_queued_and_answered() {
     let drawn = |queued: bool| {
         let flags = conversation::Flags {
             context: context(true),
-            at: conversation::At::Panel {
+            at: conversation::At::Talk {
                 about: ABOUT.to_owned(),
             },
         };
@@ -394,7 +405,7 @@ proptest! {
     /// the reference.
     #[test]
     fn the_panel_draws_what_a_page_opened_on_the_lines_held_now_draws((touches, steps) in arrivals()) {
-        let flags = || conversation::Flags { context: context(true), at: conversation::At::Panel { about: ABOUT.to_owned() } };
+        let flags = || conversation::Flags { context: context(true), at: conversation::At::Talk { about: ABOUT.to_owned() } };
         let (mut long, _) = Runtime::<conversation::Conversation>::start(flags());
         let mut device = Device { touches, ..Device::default() };
         for step in &steps {

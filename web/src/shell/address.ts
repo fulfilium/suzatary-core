@@ -18,6 +18,10 @@ export namespace address {
     return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
   }
 
+  // The address in the bar, spelled as the desk prints it. The browser writes `%3E` for the `>(` that opens a path of the
+  // tree, which stands after the last `~`; a page inside the tree spells its own `>` as `%253E`.
+  const shown = (): string => window.location.hash.replace(/~[^~]*$/, tree => tree.replaceAll("%3E(", ">("))
+
   const mark = (push: boolean): void => {
     const l = app.now().log
     const href = routelog.address(l)
@@ -47,17 +51,6 @@ export namespace address {
     window.history.back()
   }
 
-  // To `href`, the place the reader came from: Back where the log's entry before is that place, else in its stead.
-  // Resolves once the address has moved, Back's when the browser says it moved.
-  export const close = (to: string): Promise<void> => {
-    const log = app.now().log
-    const previous = log.entries[log.at - 1]
-    if (previous !== to) return Promise.resolve(replaced(to))
-    const moved = new Promise<void>(done => window.addEventListener("popstate", () => done(), { once: true }))
-    window.history.back()
-    return moved
-  }
-
   // A document load, so the box answers the path (a consent it sends on).
   export const leave = (href: string): void => {
     window.location.assign(href)
@@ -65,7 +58,7 @@ export namespace address {
 
   // The browser moved (its back or forward, a hash typed or set): the log reads the entry it moved to.
   const moved = (state: unknown): void => {
-    const to = window.location.hash
+    const to = shown()
     const at = markOf(state)
     if (at === null) {
       // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
@@ -106,7 +99,7 @@ export namespace address {
   // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
   export const install = (requested: (to: Navigate<string>) => void): string => {
     window.history.scrollRestoration = "manual"
-    const first = window.location.hash
+    const first = shown()
     window.addEventListener("popstate", e => moved(e.state))
     window.addEventListener("hashchange", () => moved(window.history.state))
     document.addEventListener("click", e => {

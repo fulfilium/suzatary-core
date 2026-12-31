@@ -88,5 +88,5 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   assert.ok(declared.includes(one), "the fixture declares its calendar inline");
   writeFileSync(INSTANCE, declared.replace(one, `credentials = ["PLUGIN_ICS_WORK", "PLUGIN_ICS_HOME"]`));
   await app.page.waitFor(letIn(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`), { timeout: 30000 });
-  assert.equal(await text(`${home} h3`), "Home");
+  assert.equal(await text(`${home} h3`), "Your Home calendar");
 });

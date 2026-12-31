@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 
 use crate::connect::{ROUTINE_TOKEN, RoutineId};
+use suzatary_health::health::Label;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_services::plugin::Release;
 
 /// How to find one secret's value.
@@ -44,18 +46,30 @@ impl Help {
         Some(Self { text, link })
     }
 
-    /// What the owner calls the secret `name`, never the name itself; a bundle's link has its
-    /// words only where `release` ships the bundle.
+    /// What the owner calls the secret `name`, never the name itself; a plugin's key has its
+    /// bundle's words only where `release` holds the bundle.
     #[must_use]
     pub fn label(name: &str, release: &Release) -> String {
         match (Words::of(name, release), credential(name)) {
             (Some(words), _) => words.called(name),
-            (None, Some((plugin, _))) => {
-                format!("a credential of the {} plugin", plugin.to_lowercase())
+            (None, Some((plugin, suffix))) => {
+                let plugin = plugin.to_lowercase();
+                let does = PluginName::parse(&plugin)
+                    .ok()
+                    .and_then(|bundle| release.does_of(&bundle));
+                match does {
+                    Some(does) => format!("the key of “{}”", does.labelled(&Label::read(suffix))),
+                    None => key_of(&plugin),
+                }
             }
             (None, None) => "a key this deployment declares".to_owned(),
         }
     }
+}
+
+/// A key of the plugin named `plugin`, where its bundle's words are not in hand.
+pub(crate) fn key_of(plugin: &str) -> String {
+    format!("a key of “{plugin}”")
 }
 
 /// A plugin credential's plugin and the rest of its name: `ICS` and `WORK` of `PLUGIN_ICS_WORK`.
@@ -79,11 +93,7 @@ impl Words {
     #[must_use]
     pub fn called(&self, name: &str) -> String {
         match credential(name) {
-            Some((_, suffix)) => self.label.replace(
-                "{label}",
-                &suzatary_health::health::Label::of_suffix(suffix)
-                    .map_or_else(|_| suffix.to_owned(), |label| label.shown()),
-            ),
+            Some((_, suffix)) => self.label.replace("{label}", &Label::read(suffix)),
             None => self.label.clone().into_owned(),
         }
     }

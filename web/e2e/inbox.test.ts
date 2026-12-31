@@ -543,6 +543,9 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.waitFor(`document.getElementById("stale").hidden`, { timeout: 30000 });
 
   await app.resize([1440, 900]);
+  // The page keeps the room of the notice that stood at its foot until it is scrolled out of it.
+  await app.page.evaluate(`scrollTo(0, 0)`);
+  await app.page.waitFor(`getComputedStyle(document.documentElement).getPropertyValue("--room") === "0px"`, { timeout: 5000 });
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
   const wide = await app.page.evaluate<number>(top);
   await tapped(app.page, reply);
@@ -550,6 +553,16 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const beside = await app.page.evaluate<number>(top);
   assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
+
+  // Words half typed in the card's own talk stand there after another page was read.
+  await app.page.type("#compose", "half a thought");
+  await app.page.evaluate(`[...document.querySelectorAll(".tabbar a")].find((a) => a.textContent.trim() === "Todos").click()`);
+  await app.page.waitFor(`document.querySelector("#view .panelcard") === null && document.querySelector("#view .todo-next") !== null`, { timeout: 20000 });
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`document.querySelector("#view .panelcard .proposal") !== null`, { timeout: 20000 });
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#compose").value`), "half a thought");
+  await statePicture(app.page, "cardtalk", "halftyped");
+  await app.page.evaluate(`(() => { const c = document.querySelector("#compose"); c.value = ""; c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 
   await app.resize(PHONE);
   await app.page.refuseObjects(["/objects"], "this device may not ask here");

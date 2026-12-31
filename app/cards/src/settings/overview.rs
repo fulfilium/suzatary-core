@@ -8,6 +8,7 @@ use suzatary_health::health::Label;
 use suzatary_health::health::Reading;
 use suzatary_health::health::Remedy;
 use suzatary_inbox::secretary::slot_consent::SlotConsent;
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 
 use crate::wire::cards as wire;
@@ -18,7 +19,7 @@ use suzatary_connect::settings::Help;
 use suzatary_connect::settings::Settables;
 use suzatary_connect::settings::remote::Pushed;
 use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::PluginName;
+use suzatary_health::health::plugin::{CredentialName, PluginName};
 use suzatary_health::health::{Health, Healths};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
@@ -26,7 +27,7 @@ use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::FCM;
 use suzatary_services::plugin::Release;
-use suzatary_services::plugin::{Manifest, Role};
+use suzatary_services::plugin::{Does, Manifest, Role};
 
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -289,24 +290,13 @@ pub struct Observed<'a> {
 }
 
 impl Observed<'_> {
-    /// The join of `sources`' readings, unobserved until one reports.
-    fn read(&self, sources: &[SourceKey]) -> (Checked, Standing) {
-        let healths: Vec<&Health> = sources
-            .iter()
-            .filter_map(|key| self.registers.health.health(key))
-            .collect();
-        let checked = Checked::of(
-            healths
-                .iter()
-                .copied()
-                .find(|health| health.succeeded().is_some()),
-        );
-        let standing = healths
-            .iter()
-            .map(|health| Standing::of_health(Some(health.reading())))
-            .reduce(Standing::join)
-            .unwrap_or(Standing::Unobserved);
-        (checked, standing)
+    /// What the last use of `source` came to.
+    fn read(&self, source: &SourceKey) -> (Checked, Standing) {
+        let health = self.registers.health.health(source);
+        (
+            Checked::of(health),
+            Standing::of_use(source, health.map(Health::reading)),
+        )
     }
 
     fn secret(&self, name: &str, release: &Release) -> Standing {
@@ -692,15 +682,9 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
         .map(|account| {
             let detail = match MailCredential::of(account) {
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
-                MailCredential::Plugin => {
-                    "Read by its mail plugin, under the grants its table declares.".to_owned()
-                }
+                MailCredential::Plugin => "Read with the account's own sign-in.".to_owned(),
             };
-            let sources = connected
-                .connection(Group::Mail, account.email.as_str())
-                .map(Connection::sources)
-                .unwrap_or_default();
-            let (checked, read) = observed.read(&sources);
+            let (checked, read) = observed.read(&SourceKey::Mail(account.email.clone()));
             Overview::line(
                 Group::Mail,
                 Slot::Account(account.email.to_string()),
@@ -725,84 +709,147 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
         .fold(Overview::default(), Overview::join)
 }
 
+/// One line to draw of a `[[plugins]]` table: of one credential, or of the table itself where it
+/// has none.
+struct Drawn<'a> {
+    table: &'a Manifest,
+    role: Role,
+    /// Its bundle's own words, `None` where they are not in hand.
+    does: Option<&'a Does>,
+    /// The mail account whose grant it uses.
+    account: Option<AccountEmail>,
+    credential: Option<&'a CredentialName>,
+}
+
+impl<'a> Drawn<'a> {
+    /// The lines of `table`. The Mail group draws a reader's account, and its health is the
+    /// account's, so a reader has a line per credential alone.
+    fn of(table: &'a Manifest, declared: &Declared<'a>) -> Vec<Self> {
+        let role = Role::of(table, declared.accounts, declared.release);
+        let account = (declared.plugins.iter())
+            .filter(|mail| mail.allowed().shares_a_grant(table.allowed()))
+            .find_map(
+                |mail| match Role::reading(mail.name(), declared.accounts)? {
+                    Role::Reader(email) => Some(email),
+                    Role::Source | Role::Sink | Role::Unread => None,
+                },
+            );
+        let mut credentials: Vec<_> = table.allowed().credentials().map(Some).collect();
+        if credentials.is_empty() {
+            match role {
+                Role::Reader(_) => {}
+                Role::Source | Role::Sink | Role::Unread => credentials.push(None),
+            }
+        }
+        credentials
+            .into_iter()
+            .map(|credential| Self {
+                table,
+                role: role.clone(),
+                does: declared.release.does(table.pin()),
+                account: account.clone(),
+                credential,
+            })
+            .collect()
+    }
+
+    /// What it does for the person, in its bundle's words. Its label stands where they ask for it,
+    /// and after them where the table has several lines, uses an account's grant or has another
+    /// name than its bundle, since another table may then have the same words.
+    fn called(&self) -> String {
+        let several = self.table.allowed().credentials().count() > 1;
+        let credential = (self.credential).map(|credential| Label::read(credential.label()));
+        let Some(does) = self.does else {
+            let used = self.by_use();
+            return match credential.filter(|_| several) {
+                Some(label) => format!("{used} ({label})"),
+                None => used,
+            };
+        };
+        let table = self.table.name().as_str();
+        let renamed = table != self.table.pin().from.bundle().as_str();
+        let account = self.account.as_ref().map(ToString::to_string);
+        let label = match (credential, account) {
+            (Some(label), _) if renamed => Some(format!("{label}, {table}")),
+            (Some(label), _) => Some(label),
+            (None, Some(account)) => Some(account),
+            (None, None) => renamed.then(|| table.to_owned()),
+        };
+        match (label, does.alone()) {
+            (Some(_), Some(words)) if self.credential.is_some() && !several && !renamed => {
+                words.to_owned()
+            }
+            (Some(label), _) => does.labelled(&label),
+            (None, Some(words)) => words.to_owned(),
+            (None, None) => self.by_use(),
+        }
+    }
+
+    /// How it is used, and its table's name.
+    fn by_use(&self) -> String {
+        let table = self.table.name();
+        match self.role {
+            Role::Sink => format!("Sending through {table}"),
+            Role::Reader(_) | Role::Source | Role::Unread => format!("Reading from {table}"),
+        }
+    }
+}
+
 /// Lines per plugin credential; an unreadable store says so on each.
 fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
-    declared
-        .plugins
-        .iter()
-        .flat_map(|manifest| {
-            let name = manifest.name();
-            let (group, store) = match observed
-                .registers
-                .plugins
-                .get(name)
-                .cloned()
-                .unwrap_or_default()
-            {
-                Store::Calendar => (Group::Calendar, Standing::Kept),
-                Store::Other => (Group::Plugins, Standing::Kept),
-                Store::Unreadable(why) => (
-                    Group::Plugins,
-                    Standing::Unreadable {
-                        words: format!("its store could not be read: {why}"),
-                    },
-                ),
-            };
-            let through = (group == Group::Plugins).then(|| format!("Through the {name} plugin."));
-            let credentials: Vec<Overview> = manifest
-                .allowed()
-                .credentials()
-                .map(|credential| {
-                    let (_, read) = observed.read(&[manifest.allowed().link(credential)]);
-                    let standing = observed
-                        .secret(credential.as_str(), declared.release)
-                        .join(read)
-                        .join(store.clone());
-                    Overview::line(
-                        group,
-                        Slot::Credential(name.clone(), credential.label().to_lowercase()),
-                        needing(
-                            line(
-                                Label::of_suffix(credential.label()).map_or_else(
-                                    |_| credential.label().to_owned(),
-                                    |label| label.shown(),
-                                ),
-                                through.clone(),
-                                standing,
-                            ),
-                            [secret(credential.as_str())]
-                                .into_iter()
-                                // Only a link not yet stored was refused for its origin.
-                                .chain(
-                                    (observed.secrets.get(credential.as_str())
-                                        != Some(&SecretState::Set))
-                                    .then(|| Need::Grant(name.clone())),
-                                )
-                                .chain(
-                                    Label::of_suffix(credential.label())
-                                        .map(|label| removal(Group::Calendar, label.as_str())),
-                                ),
-                        ),
-                    )
-                })
-                .collect();
-            if credentials.is_empty() {
-                // The Mail group draws a reader's account, and its health is the account's.
-                if Role::reading(name, declared.accounts).is_some() {
-                    return Vec::new();
-                }
-                let (_, ran) = observed.read(&[manifest.allowed().ran()]);
-                let standing = ran.join(store);
-                vec![Overview::line(
-                    group,
-                    Slot::Plugin(name.clone()),
-                    line(name.as_str(), through, standing),
-                )]
-            } else {
-                credentials
-            }
-        })
+    (declared.plugins.iter())
+        .flat_map(|table| Drawn::of(table, declared))
+        .map(|line| plugin(&line, declared, observed))
         .fold(Overview::default(), Overview::join)
+}
+
+fn plugin(drawn: &Drawn<'_>, declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
+    let called = drawn.called();
+    let name = drawn.table.name();
+    let (group, store) = match (observed.registers.plugins.get(name).cloned()).unwrap_or_default() {
+        Store::Calendar => (Group::Calendar, Standing::Kept),
+        Store::Other => (Group::Plugins, Standing::Kept),
+        Store::Unreadable(why) => (
+            Group::Plugins,
+            Standing::Unreadable {
+                words: format!("its store could not be read: {why}"),
+            },
+        ),
+    };
+    let standing_of = |source: Option<SourceKey>| {
+        source.map_or(Standing::Unobserved, |source| observed.read(&source).1)
+    };
+    let Some(credential) = drawn.credential else {
+        let standing = standing_of(drawn.role.key(name)).join(store);
+        return Overview::line(
+            group,
+            Slot::Plugin(name.clone()),
+            line(called, None, standing),
+        );
+    };
+    let standing = observed
+        .secret(credential.as_str(), declared.release)
+        .join(standing_of(
+            drawn.role.key_of(drawn.table.allowed(), credential),
+        ))
+        .join(store);
+    // Only a link not yet stored was refused for its origin.
+    let grant = (observed.secrets.get(credential.as_str()) != Some(&SecretState::Set))
+        .then(|| Need::Grant(name.clone()));
+    let removed = Label::of_suffix(credential.label())
+        .map(|label| removal(Group::Calendar, label.as_str()))
+        .ok();
+    Overview::line(
+        group,
+        Slot::Credential(name.clone(), credential.label().to_lowercase()),
+        needing(
+            line(called, None, standing),
+            [secret(credential.as_str())]
+                .into_iter()
+                .chain(grant)
+                .chain(removed),
+        ),
+    )
 }
 
 /// The Drive's line; a failure no sign-in mends replaces the step.
@@ -810,13 +857,7 @@ fn drive(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected
     if declared.drive.is_empty() {
         return Overview::default();
     }
-    let sources: BTreeSet<SourceKey> = declared
-        .drive
-        .iter()
-        .filter_map(|folder| connected.connection(Group::Drive, &folder.to_string()))
-        .flat_map(Connection::sources)
-        .collect();
-    let probed = (sources.iter()).find_map(|key| observed.registers.health.health(key));
+    let probed = observed.registers.health.health(&SourceKey::Drive);
     let reading = probed.map(suzatary_health::health::Health::reading);
     // A lapsed sign-in is the terminal step again.
     let steps = match &reading {
@@ -966,6 +1007,7 @@ fn troubles(observed: &Observed<'_>) -> Overview {
                 SourceKey::Mail(_)
                 | SourceKey::Plugin(_)
                 | SourceKey::Link { .. }
+                | SourceKey::Delivery(_)
                 | SourceKey::Drive => return None,
             };
             match reading {
@@ -1093,7 +1135,10 @@ pub(crate) mod tests {
 
     use super::world::{World, account, roster};
     use super::*;
-    use suzatary_services::plugin::World as Exports;
+    use suzatary_health::health::{Failure, Outcome};
+    use suzatary_services::plugin::{
+        Answer, Came, LastRun, Pin, Whence, World as Exports, delivered,
+    };
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
         let credentials: Vec<String> = links
@@ -1132,11 +1177,14 @@ pub(crate) mod tests {
         ]
     }
 
-    fn world() -> impl Strategy<Value = World> {
-        let jobs = proptest::sample::subsequence(jobs(), 0..=2);
-        let accounts =
-            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
-        let plugins = proptest::collection::btree_map(
+    fn exports() -> impl Strategy<Value = Exports> {
+        proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink])
+    }
+
+    /// Up to two tables, each with its links and what its store holds, by its name.
+    fn tables() -> impl Strategy<Value = BTreeMap<&'static str, (Vec<&'static str>, u8, Option<u8>)>>
+    {
+        proptest::collection::btree_map(
             proptest::sample::select(vec!["ics", "due", "rota"]),
             (
                 proptest::sample::subsequence(vec!["HOME", "WORK", "TOKEN"], 0..=3),
@@ -1144,19 +1192,26 @@ pub(crate) mod tests {
                 proptest::option::of(0u8..4),
             ),
             0..3,
-        );
+        )
+    }
+
+    fn world() -> impl Strategy<Value = World> {
+        let jobs = proptest::sample::subsequence(jobs(), 0..=2);
+        let accounts =
+            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
         (
             jobs,
             accounts,
-            plugins,
+            tables(),
             any::<bool>(),
             any::<bool>(),
             proptest::collection::vec(state(), 16),
             proptest::collection::vec(any::<(bool, bool, bool, bool)>(), 4),
             proptest::collection::vec((0u8..4, 0usize..8, 1u8..10), 0..6),
+            proptest::collection::vec(exports(), 3),
         )
             .prop_map(
-                |(jobs, accounts, plugins, coding, drive, states, flags, cards)| {
+                |(jobs, accounts, plugins, coding, drive, states, flags, cards, exports)| {
                     let manifests: Vec<Manifest> = plugins
                         .iter()
                         .map(|(name, (links, _, _))| manifest(name, links))
@@ -1166,6 +1221,9 @@ pub(crate) mod tests {
                         accounts: roster(
                             (accounts.iter().map(|(email, kind)| account(email, *kind))).collect(),
                         ),
+                        exports: (manifests.iter().map(|table| table.name().clone()))
+                            .zip(exports)
+                            .collect(),
                         plugins: manifests,
                         coding,
                         drive: if drive {
@@ -1304,12 +1362,40 @@ pub(crate) mod tests {
         (plugin, store, fetched)
     }
 
+    fn noon() -> suzatary_health::health::Instant {
+        chrono::NaiveDate::from_ymd_opt(2026, 10, 5)
+            .and_then(|day| day.and_hms_opt(12, 0, 0))
+            .expect("an instant")
+    }
+
+    /// `key`'s failure, in words that name it.
+    fn failed(key: SourceKey) -> Healths<SourceKey> {
+        let words = key.to_string();
+        Healths::one(key, noon(), Outcome::Failed(Failure::Unclassified), &words)
+    }
+
+    /// A run of `table` as a source that failed, and so did each fetch of its links.
+    fn read(table: &Manifest) -> Healths<SourceKey> {
+        let run = LastRun {
+            at: noon(),
+            came: Came::Failed {
+                why: "not read".to_owned(),
+            },
+        };
+        let fetches: Vec<_> = (table.allowed().credentials())
+            .map(|credential| (credential.clone(), Answer::Status(500)))
+            .collect();
+        run.health(table.allowed(), &fetches)
+    }
+
     fn standing() -> impl Strategy<Value = Standing> {
         prop_oneof![
             Just(Standing::Kept),
             "2026-10-0[1-3]".prop_map(|at| Standing::Synced { at }),
             "2026-10-0[1-3]".prop_map(|at| Standing::Answered { at }),
+            "2026-10-0[1-3]".prop_map(|at| Standing::Used { at }),
             Just(Standing::Unobserved),
+            Just(Standing::Ready),
             Just(Standing::Locked),
             Just(Standing::StoreFailed),
             "[a-c]{1,3}".prop_map(|words| Standing::Unreadable { words }),
@@ -1415,64 +1501,86 @@ pub(crate) mod tests {
             }
         }
 
-        /// What runs a table decides its line: the timer runs exactly the sources, and a table
-        /// no account reads draws the line of its own register, never a reader's.
+        /// A table's line says what the last use of its bundle's own kind came to, recorded as a
+        /// run of the timer and as a delivery record it: a failure of the other kind is not in
+        /// it, and a sink with no delivery recorded is ready.
         #[test]
-        fn a_tables_line_reads_the_register_of_what_runs_it(
-            world in world(),
-            worlds in proptest::collection::vec(
-                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink]),
-                8,
-            ),
-        ) {
-            let readers: Vec<&str> = world.accounts.plugins().collect();
-            let roles: Vec<(&Manifest, Role)> = world.plugins.iter().enumerate()
-                .map(|(i, table)| {
-                    let role = Role::reading(table.name(), &world.accounts)
-                        .unwrap_or_else(|| Role::in_world(worlds[i % worlds.len()]));
-                    (table, role)
-                })
-                .collect();
-            let timer: Vec<&str> = (roles.iter())
-                .filter(|(_, role)| *role == Role::Source)
-                .map(|(table, _)| table.name().as_str())
-                .collect();
-            let sources: Vec<&str> = (world.plugins.iter().zip(worlds.iter().cycle()))
-                .filter(|(table, world)| **world == Exports::Source && !readers.contains(&table.name().as_str()))
-                .map(|(table, _)| table.name().as_str())
-                .collect();
-            prop_assert_eq!(timer, sources);
-            // Every table has failed under its own key, as the timer used to record it, and a
-            // reader's account under its own.
-            let at = chrono::NaiveDate::from_ymd_opt(2026, 10, 5)
-                .and_then(|day| day.and_hms_opt(10, 0, 0))
-                .expect("an instant");
-            let failed = |key: SourceKey| {
-                let words = key.to_string();
-                Healths::one(key, at, suzatary_health::health::Outcome::Failed(suzatary_health::health::Failure::Unclassified), &words)
-            };
+        fn a_tables_line_reads_the_register_of_its_present_use(world in world(), used in any::<bool>()) {
             let mut world = world.clone();
-            for (table, role) in &roles {
-                world.links = world.links
-                    .join(&failed(SourceKey::Plugin(table.name().clone())))
-                    .join(&failed(role.key(table.name())));
+            world.links = Healths::default();
+            for state in world.secrets.values_mut() {
+                *state = SecretState::Set;
             }
-            let (overview, _) = world.read();
-            for (table, role) in roles.iter().filter(|(table, _)| table.allowed().credentials().next().is_none()) {
-                let own = overview.0.iter().find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()));
-                let unreadable = matches!(world.seen.get(table.name()), Some(Store::Unreadable(_)));
-                match (role, own) {
-                    (Role::Reader(_), line) => prop_assert!(line.is_none(), "{} draws a reader's line", table.name()),
-                    (_, Some((_, line))) if !unreadable => {
-                        let key = SourceKey::Plugin(table.name().clone()).to_string();
-                        prop_assert!(
-                            matches!(&line.standing, Standing::Failing { words, .. } if *words == key),
-                            "{} reads {:?}", table.name(), line.standing
-                        );
-                    }
-                    (_, line) => prop_assert!(line.is_some(), "{} draws no line", table.name()),
+            world.seen.retain(|_, store| !matches!(store, Store::Unreadable(_)));
+            let readers: Vec<String> = world.accounts.plugins().map(str::to_owned).collect();
+            let tables: Vec<(Manifest, Exports)> = world.plugins.iter()
+                .filter(|table| !readers.iter().any(|reader| reader == table.name().as_str()))
+                .map(|table| (table.clone(), world.exports[table.name()]))
+                .collect();
+            for (table, exports) in &tables {
+                if used || *exports != Exports::Source {
+                    world.links = world.links.join(&read(table));
+                }
+                if used || *exports != Exports::Sink {
+                    world.links = world.links.join(&delivered(table.name(), noon(), Err("not delivered")));
                 }
             }
+            let (overview, _) = world.read();
+            for (table, exports) in &tables {
+                let lines = overview.0.iter().filter(|((_, slot), _)| match slot {
+                    Slot::Plugin(name) | Slot::Credential(name, _) => name == table.name(),
+                    _ => false,
+                });
+                for (_, line) in lines {
+                    let says = match &line.standing {
+                        Standing::Failing { words, .. } if words == "not delivered" => "delivery",
+                        Standing::Failing { .. } => "run",
+                        Standing::Ready => "ready",
+                        Standing::Unobserved => "unobserved",
+                        other => return Err(TestCaseError::fail(format!("{other:?}"))),
+                    };
+                    let expected = match (exports, used) {
+                        (Exports::Sink, true) => "delivery",
+                        (Exports::Sink, false) => "ready",
+                        (Exports::Source, true) => "run",
+                        (Exports::Source, false) | (Exports::Mailbox, _) => "unobserved",
+                    };
+                    prop_assert_eq!(says, expected, "{}, {:?}", table.name(), exports);
+                }
+            }
+        }
+
+        /// An account's line says what its last sync came to, whatever its table grants.
+        #[test]
+        fn an_account_with_a_sync_never_reads_as_unchecked(world in world(), synced in any::<bool>()) {
+            let mut world = world.clone();
+            world.failing = Vec::new();
+            let outcome = if synced { Outcome::Succeeded } else { Outcome::Failed(Failure::Unclassified) };
+            world.links = world.accounts.accounts().iter()
+                .map(|account| Healths::one(SourceKey::Mail(account.email.clone()), noon(), outcome, ""))
+                .fold(Healths::default(), |sum, one| sum.join(&one));
+            let (overview, _) = world.read();
+            for account in world.accounts.accounts() {
+                let line = &overview.0[&(Group::Mail, Slot::Account(account.email.to_string()))];
+                prop_assert_ne!(&line.standing, &Standing::Unobserved, "{}", account.email);
+            }
+        }
+
+        /// Settings is a function of the entries the tables declare: every other entry of the
+        /// register, of a table's other use or of a table that is gone, changes nothing.
+        #[test]
+        fn an_entry_of_another_use_changes_nothing(world in world(), names in proptest::collection::vec("(ics|due|rota|gone)", 0..4)) {
+            let entries = names.iter()
+                .map(|name| PluginName::parse(name).expect("a name"))
+                .flat_map(|name| [SourceKey::Plugin(name.clone()), SourceKey::Delivery(name)])
+                .map(failed)
+                .fold(world.links.clone(), |sum, one| sum.join(&one));
+            let mut all = world.clone();
+            all.links = entries.clone();
+            let declared = world.connections().sources();
+            let mut kept = world.clone();
+            kept.links = entries.only(|key| declared.contains(key));
+            prop_assert_eq!(all.read().0, kept.read().0);
         }
 
         /// Each need some line has is drawn once, by its earliest card, on the first line that
@@ -1501,6 +1609,66 @@ pub(crate) mod tests {
             prop_assert_eq!(placed_sorted, wanted);
         }
 
+    }
+
+    /// Two lines with the same words are told apart, and words that ask for a label nobody has are
+    /// not shown with the gap.
+    #[test]
+    fn a_line_is_called_by_what_its_bundle_does_and_what_tells_it_apart() {
+        let table = |name: &str, bundle: &'static str, links: &[&str]| {
+            let pin = Pin::of_nothing(Whence::Release(PluginName::known(bundle)));
+            let table = Manifest::declare(name, pin, &[]).expect("a manifest");
+            links.iter().fold(table, |table, link| {
+                let name = format!("PLUGIN_{}_{link}", name.to_uppercase());
+                table.with_link(&name).expect("a credential")
+            })
+        };
+        let called = |table: &Manifest, does: Option<&str>, account: Option<&str>| {
+            let does = does.map(|words| Does::parse(words).expect("words"));
+            let links: Vec<_> = table.allowed().credentials().map(Some).collect();
+            let links = if links.is_empty() { vec![None] } else { links };
+            let line = |credential| Drawn {
+                table,
+                role: Role::Source,
+                does: does.as_ref(),
+                account: account.map(|email| AccountEmail::new(email).expect("an address")),
+                credential,
+            };
+            (links.into_iter().map(line))
+                .map(|line| line.called())
+                .collect::<Vec<_>>()
+        };
+        let (your, phone) = (Some("Your {label} calendar"), Some("Notifications"));
+        let ada = Some("ada@example.test");
+        let one = table("ntfy", "ntfy", &["TOPIC"]);
+        let another = table("ntfy2", "ntfy", &["TOPIC"]);
+        let two = table("ics", "ics", &["HOME", "WORK"]);
+        let bare = table("ics", "ics", &[]);
+        let renamed = table("ics2", "ics", &[]);
+        assert_eq!(called(&one, phone, None), ["Notifications"]);
+        assert_eq!(
+            called(&another, phone, None),
+            ["Notifications (Topic, ntfy2)"]
+        );
+        assert_eq!(
+            called(&two, phone, None),
+            ["Notifications (Home)", "Notifications (Work)"]
+        );
+        assert_eq!(
+            called(&two, your, None),
+            ["Your Home calendar", "Your Work calendar"]
+        );
+        assert_eq!(
+            called(&two, None, None),
+            ["Reading from ics (Home)", "Reading from ics (Work)"]
+        );
+        assert_eq!(called(&bare, your, None), ["Reading from ics"]);
+        assert_eq!(
+            called(&bare, phone, ada),
+            ["Notifications (ada@example.test)"]
+        );
+        assert_eq!(called(&bare, your, ada), ["Your ada@example.test calendar"]);
+        assert_eq!(called(&renamed, phone, None), ["Notifications (ics2)"]);
     }
 
     /// Where the data repository is pushed is said only as read: an unread configuration asks
