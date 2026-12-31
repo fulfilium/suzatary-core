@@ -61,12 +61,7 @@ pub(crate) enum Press<A> {
     },
 }
 
-fn draw<A: Clone + 'static>(
-    _: &(usize, String),
-    line: &Line<A>,
-    mark: Mark<'_>,
-    (): &(),
-) -> Node<A> {
+fn draw<A: Clone + 'static>(line: &Line<A>, mark: Mark<'_>) -> Node<A> {
     let facts = line.facts.iter().map(|f| match f {
         Fact::Words(words) => words.as_str().into(),
         Fact::Link { words, href } => link(words.as_str(), href.as_str()),
@@ -105,7 +100,7 @@ where
         class,
         empty,
         &(),
-        draw,
+        |_, line, mark, ()| draw(line, mark),
         |(_, name)| name.clone(),
         lift,
     )
