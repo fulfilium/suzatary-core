@@ -21,7 +21,9 @@ use suzatary_topics::wire::topics::{
     VerbOutcome, Waiting,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
+use viewtree::Attr::{
+    AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type, Unfinished,
+};
 use viewtree::kit::Reading;
 use viewtree::node::el;
 use viewtree::state::ObjectKey;
@@ -2222,6 +2224,13 @@ struct Draft {
 impl Draft {
     fn item(mut self, before: &mut i64) -> said::Item {
         *before = self.at.unwrap_or(*before);
+        // A card, or a change to one, is read from another store than the answer's words, so it can come to an answer at
+        // any time. The last message of a talk takes that at once only while it says it grows; said of an empty hidden
+        // part, it draws and announces nothing.
+        if matches!(self.key, said::Key::Answered(_)) && !self.growing {
+            let more = view! { Span "answermore" {Hidden => true, Unfinished => "true"} };
+            self.parts.push(("more".to_owned(), more));
+        }
         // What an edit or a send places the page by, at the message's own top: the time over the words
         // and the bubble's room are part of what is placed.
         if let Some(field) = self.field {
