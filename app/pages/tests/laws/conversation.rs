@@ -425,3 +425,80 @@ proptest! {
         }
     }
 }
+
+/// Each message the page draws: its side, and its words.
+fn messages_drawn(seen: &viewtree::dom::Seen, said: &mut Vec<(String, String)>) {
+    use viewtree::dom::Seen;
+    let Seen::Element { attrs, kids, .. } = seen else {
+        return;
+    };
+    match attrs
+        .get("class")
+        .and_then(|c| c.strip_prefix("prosopon-message "))
+    {
+        Some(class) => {
+            let side = class
+                .split(' ')
+                .next()
+                .unwrap_or_default()
+                .trim_start_matches("prosopon-")
+                .to_owned();
+            said.push((side, text_of(kids)));
+        }
+        None => kids.iter().for_each(|k| messages_drawn(k, said)),
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// A round's question is the reader's message and its answer the secretary's after it, in the
+    /// rounds' order; what the box refused stands last, on the reader's side.
+    #[test]
+    fn each_round_is_a_question_and_then_its_answer(answered in proptest::collection::vec(any::<bool>(), 0..6), refused: bool) {
+        let mut turns: Vec<Value> = Vec::new();
+        let mut rounds = Vec::new();
+        let mut expected = Vec::new();
+        for (round, answered) in answered.iter().enumerate() {
+            let turn = |index: usize, text: String, extra: Value| {
+                let mut t = json!({"index": index, "text": text, "at": "2026-10-05T04:00:00", "attempt": "current", "gone": null});
+                t.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+                t
+            };
+            let opening = turns.len();
+            turns.push(turn(opening, format!("question {round};"), json!({"who": "person", "references": [], "attachments": [], "queued": false})));
+            expected.push(("mine", format!("question {round};")));
+            let answer = answered.then(|| {
+                let words = format!("answer {round};");
+                turns.push(turn(opening + 1, words.clone(), json!({"who": "model", "blocks": [{"source": words, "plain": words, "kind": "prose", "drawing": {"is": "source"}}]})));
+                expected.push(("theirs", words));
+                opening + 1
+            });
+            rounds.push(json!({"key": round, "opening": opening, "trace": [], "answer": answer,
+                "proposals": [], "earlier": [], "above": above(round == 0)}));
+        }
+        let waiting = if refused {
+            expected.push(("mine", "refused words;".to_owned()));
+            json!([{"line": "own", "ruling": {"type": "Refused", "why": "too long",
+                "words": {"type": "Question", "text": "refused words;", "references": [], "files": [], "attachments": []}}}])
+        } else {
+            json!([])
+        };
+        let total = turns.len();
+        let answer = json!({"type": "Read", "about": "Asked", "payload": {"html": {}, "drawn": [], "read": {
+            "id": "talk", "title": "talk", "model": "", "opened": "2026-10-05T04:00:00", "lines": [], "turns": turns,
+            "waiting": waiting, "proposals": [], "unplaced": [], "state": "idle", "first": 0, "total": total, "again": null,
+            "rounds": rounds}}});
+        let at = conversation::At::Talk { about: ABOUT.to_owned() };
+        let (mut rt, _) = Runtime::<conversation::Conversation>::start(conversation::Flags { context: context(true), at });
+        drawn_after(&mut rt, &answer);
+        let mut said = Vec::new();
+        let seen = viewtree::dom::fresh(&<conversation::Conversation as viewtree::Program>::view(rt.model()));
+        seen.iter().for_each(|s| messages_drawn(s, &mut said));
+        prop_assert_eq!(said.len(), expected.len(), "{:?}", said);
+        for ((side, words), (want_side, want)) in said.iter().zip(&expected) {
+            prop_assert_eq!(side, want_side, "{:?}", said);
+            prop_assert!(words.contains(want), "{} in {:?}", want, said);
+        }
+    }
+}
