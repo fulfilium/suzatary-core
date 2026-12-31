@@ -12,7 +12,7 @@ use viewtree::{Node, view};
 use crate::chrome;
 use crate::held::{Folded, Refused, Standing, Unsent, Unsents};
 use crate::runtime::{Kept, pressed};
-use crate::todoparts::{Acting, Asked, Goes, Undone, is_open};
+use crate::todoparts::{Acting, Asked, Goes, Undone, Verb, is_open};
 use crate::zone::{self, Offset};
 use prosopon::answered;
 use viewtree::Answer;
@@ -171,6 +171,8 @@ pub(crate) struct Tap {
     pub(crate) goes: Goes,
     pub(crate) title: String,
     pub(crate) at: i64,
+    /// How many links the todo's stream held when the tap was made.
+    links: usize,
     /// The refusals of this todo that stood when the tap was made, each by object and writing:
     /// only a later one is the tap's.
     refused: BTreeSet<(String, u32)>,
@@ -182,8 +184,18 @@ impl Tap {
         refusals(unsent, todo).find(|r| !self.refused.contains(&r.writing()))
     }
 
-    /// Whether a reading's row for the todo already shows the act's effect. A tending changes no
-    /// state, so it never does.
+    /// Whether the row shows the act: a tending closes nothing and adds a link.
+    fn shown(&self, e: &Entry) -> bool {
+        match self.acting {
+            Acting::Verb(Verb::Tend) => e.stream.len() > self.links,
+            Acting::Verb(Verb::Done | Verb::Cancel | Verb::Reopen | Verb::Confirm)
+            | Acting::Undo(_)
+            | Acting::UndoLast
+            | Acting::Redo => !is_open(e),
+        }
+    }
+
+    /// Whether a reading's row ends the tap. A tending changes no state, so its tap stays.
     fn landed(&self, e: &Entry) -> bool {
         match self.goes {
             Goes::Pile { .. } => !is_open(e),
@@ -204,6 +216,7 @@ impl Taps {
         acting: Acting,
         title: &str,
         at: i64,
+        links: usize,
         unsent: &Unsents,
     ) {
         match acting.goes() {
@@ -216,6 +229,7 @@ impl Taps {
                         goes,
                         title: title.to_owned(),
                         at,
+                        links,
                         refused: refusals(unsent, todo).map(Refused::writing).collect(),
                     },
                 );
@@ -239,7 +253,8 @@ impl Taps {
                 self.0.remove(todo);
             }
             Asked::Undo { todo, of, title } if pressed(answer) => match of {
-                Undone::By(verb) => self.take(todo, Acting::Undo(*verb), title, at, unsent),
+                // An undo never goes into the pile, where alone the links are read.
+                Undone::By(verb) => self.take(todo, Acting::Undo(*verb), title, at, 0, unsent),
                 Undone::LetGo { .. } => self.dropped(todo),
             },
             Asked::Act { .. } | Asked::Undo { .. } | Asked::LetGo => {}
@@ -265,8 +280,9 @@ fn refusals<'u>(unsent: &'u Unsents, todo: &'u str) -> impl Iterator<Item = &'u 
     unsent.refused.iter().filter(move |r| r.todo == todo)
 }
 
-/// What the readings say of a todo: an act the device keeps first, then the tap, then the unsent act, the refusal, the row. A
-/// closed row is a later act the box took, so a refusal of an earlier one does not stand on it.
+/// What the readings say of a todo: an act the device keeps first, then the tap, then the unsent act, the refusal, the row.
+/// An act is taken only where a row shows it and the list does not name it. A closed row is a later act the box took, so a
+/// refusal of an earlier one does not stand on it.
 pub(crate) fn stands(
     taps: &Taps,
     unsent: &Unsents,
@@ -293,6 +309,7 @@ pub(crate) fn stands(
         (Some(Unsent::Sending), _) => Stands::Unsettled(Standing::Sending),
         (Some(Unsent::AwaitingTrust), _) => Stands::Unsettled(Standing::AwaitingTrust),
         (None, Some(r)) => Stands::Unsettled(Standing::Refused { why: r.why.clone() }),
-        (None, None) => Stands::Taken { at },
+        (None, None) if tap.is_none_or(|t| t.shown(e)) => Stands::Taken { at },
+        (None, None) => Stands::Unsettled(Standing::Kept {}),
     })
 }

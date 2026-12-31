@@ -344,8 +344,9 @@ impl Program for Typst {
                             let applies =
                                 m.context.gate == Gate::Writes && applicable(e).contains(&verb);
                             if applies {
-                                let (at, title) = (m.at_ms(), headline(e));
-                                m.taps.take(&id, Acting::Verb(verb), &title, at, &m.unsent);
+                                let (at, title, links) = (m.at_ms(), headline(e), e.stream.len());
+                                m.taps
+                                    .take(&id, Acting::Verb(verb), &title, at, links, &m.unsent);
                             }
                             effects
                         }

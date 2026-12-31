@@ -676,6 +676,52 @@ fn undo_in_the_notice_of_a_kept_act_drops_it_and_the_row_comes_back() {
     assert_eq!(rows_at(&seen(&page), "next"), ["t00", "t01"]);
 }
 
+/// Only a row that shows an act says the box has it. The list of unsent writes read before the press names nothing,
+/// and so does the one read while the act is not yet written.
+#[test]
+fn an_act_is_on_its_way_until_a_row_shows_it() {
+    let unsent = |todos: Value| {
+        heard(
+            todos::Hold::Unsent,
+            &json!({"todos": todos, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": {}}),
+        )
+    };
+    let fold = |of: &str, state: &str, links: &[&str]| {
+        let mut entry = action(of);
+        (entry["state"], entry["states"]) = (json!(state), json!([state]));
+        entry["stream"] = json!(links);
+        if state != "open" {
+            entry["at"] = json!("2026-08-29T10:00:00");
+        }
+        entry["recurring"] = json!(of == "t01");
+        heard(
+            todos::Hold::Fold,
+            &json!({"entries": [entry], "at": "2026-08-29T10:01:00"}),
+        )
+    };
+    for (todo, verb, state, links, said) in [
+        ("t00", Verb::Done, "completed", &["done"][..], "Done "),
+        ("t01", Verb::Tend, "open", &["tended"][..], "Did it "),
+    ] {
+        let recurs = verb == Verb::Tend;
+        let mut page = listing(&TWO.map(|m| Made { recurs, ..m }));
+        page.step(todos::Msg::Act(todo.to_owned(), verb));
+        page.step(unsent(json!({})));
+        for (after, says) in [
+            (None, "on its way"),
+            (Some((links, json!({todo: "Sending"}))), "on its way"),
+            (Some((links, json!({}))), said),
+        ] {
+            if let Some((links, todos)) = after {
+                page.step(unsent(todos));
+                page.step(fold(todo, state, links));
+            }
+            assert!(drawn(&page).contains(says), "{todo}: {}", drawn(&page));
+            assert_eq!(drawn(&page).contains(said), says == said, "{todo}");
+        }
+    }
+}
+
 /// A change that is on its way to the box is sent once: the sheet does not open again before the answer.
 #[test]
 fn an_edit_on_its_way_is_not_sent_again() {
