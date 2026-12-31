@@ -189,7 +189,9 @@ impl Deploy {
         }
         gate.env("SUZATARY_INSTANCE", instance)
             .env("CARGO_TARGET_DIR", git_dir.join("suzatary-deploy-target"))
-            .env("SUZATARY_GATE_BUILDS", "cache");
+            .env("SUZATARY_GATE_BUILDS", "cache")
+            // It runs the journeys itself, after the restart.
+            .env("SUZATARY_GATE_CALLER", "deploy");
         let status = self.host.run(&mut gate)?;
         verdict(status, self.short()).map(|()| tree)
     }

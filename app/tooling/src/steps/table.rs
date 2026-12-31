@@ -28,6 +28,8 @@ pub(crate) const SCRIPT_GUARDS_MEMBERS: &[&str] = &["script-guards", "testkit", 
 const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::At(Place::Web), Part::At(Place::Unbuilt), Part::OtherMembers]);
 const PUBLIC: Paths = Paths::AllBut(&[Part::Listed(&["docs", "memory", "android"])]);
 const WEB_LIVE: Paths = Paths::AllBut(&[Part::At(Place::Unbuilt)]);
+/// The step a deploy's live half leaves out, since the deploy runs the same at its end.
+pub(crate) const DEPLOY_RUNS: &str = "journeys-live";
 
 /// The `all` modules that find the owner's data tree through `instance::ENV`.
 pub const LIVE_MODULES: &[&str] = &[
@@ -250,4 +252,5 @@ pub const STEPS: &[Step] = &[
     live(Lane::Deploy, "push-dry", Reads::Unkept, STORES, Command::Words(&["on_instance", "push_dry"])),
     // Alone and last: its waits are budgets for the box's own load, not for a compile beside it.
     live(Lane::Quiet, "pages-live", Reads::Paths(WEB_LIVE), &[Beside::Stores, Beside::Runners], Command::Words(&["pages_live"])),
+    live(Lane::Quiet, DEPLOY_RUNS, Reads::Unkept, &[Beside::Stores, Beside::Runners], Command::Words(&["on_instance", "journeys_live"])),
 ];

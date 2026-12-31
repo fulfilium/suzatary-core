@@ -65,6 +65,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
 
 /// The bundle a run reads.
 pub(crate) enum Bundle {
+    /// The checkout's `web/dist`, built from it by the caller.
+    Built,
     /// The bundle at `serving`, under which journey 6 deploys a page of the one at `before`.
     Served { serving: PathBuf, before: PathBuf },
 }
@@ -131,6 +133,23 @@ impl Verdict {
             ))),
         }
     }
+
+    /// What a row of the gate's table adds of a run that is not green: names, and none of the
+    /// copy's words.
+    pub(crate) fn row(&self) -> Option<String> {
+        match self {
+            Verdict::Green { .. } => None,
+            Verdict::Red(journeys) => Some(
+                journeys
+                    .iter()
+                    .map(|r| r.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ),
+            Verdict::Unrun(_) => Some("no journey red, and none ran to the end".into()),
+            Verdict::OutOfTime { .. } => Some("out of time".into()),
+        }
+    }
 }
 
 impl Journeys<'_> {
@@ -159,6 +178,7 @@ impl Journeys<'_> {
             .arg(pair("SUZATARY_E2E_COPY", &self.copy.0))
             .arg("SUZATARY_E2E_FIXTURES=proposed before copy");
         let serving = match &self.bundle {
+            Bundle::Built => PathBuf::new(),
             Bundle::Served { serving, before } => {
                 // The checkout's own build is not the bundle under test, which is copied after
                 // the generated sources, since `web-e2e.sh` refuses one older than they are.
@@ -206,6 +226,35 @@ pub(crate) fn pair(name: &str, path: &Path) -> OsString {
     pair.push("=");
     pair.push(path);
     pair
+}
+
+/// `train journeys`: the journeys of this checkout, over a copy of the stores it is asked about,
+/// against the bundle built in its `web/dist` and the fixture and web inputs of its environment.
+/// The live half's `journeys-live` step, which builds both first.
+pub(crate) fn here() -> Result<(), Error> {
+    let checkout = crate::git::top()?;
+    let Some(tree) = DataTree::asked(&checkout, None)? else {
+        eprintln!("journeys-live: skipped: no instance file");
+        return Ok(());
+    };
+    let scratch = crate::scratch::Scratch::new()?;
+    let copy = StoresCopy::of(&tree, scratch.path())?;
+    let started = std::time::Instant::now();
+    let verdict = Journeys {
+        copy: &copy,
+        bundle: Bundle::Built,
+        checkout: &checkout,
+        scratch: scratch.path(),
+        inputs: Vec::new(),
+        bound: BOUND,
+    }
+    .run(Command::new("env"))?;
+    if let (Some(words), Some(row)) = (verdict.row(), std::env::var_os("SUZATARY_GATE_ROW")) {
+        let row = PathBuf::from(row);
+        std::fs::write(&row, words).map_err(io(&row))?;
+    }
+    eprintln!("{}", verdict.report(started.elapsed().as_secs(), BOUND)?);
+    Ok(())
 }
 
 /// The verdict `web-e2e.sh` gave, from its status and the lines of node's spec reporter that its
