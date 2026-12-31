@@ -88,15 +88,12 @@ impl Presses {
             line: None,
             found: Found::Pending,
         };
-        match refused.and_then(|at| self.0.get_mut(at).map(|p| (at, p))) {
-            Some((at, held)) => {
-                *held = press;
-                at
-            }
-            None => {
-                self.0.push(press);
-                self.0.len() - 1
-            }
+        if let Some((at, held)) = refused.and_then(|at| self.0.get_mut(at).map(|p| (at, p))) {
+            *held = press;
+            at
+        } else {
+            self.0.push(press);
+            self.0.len() - 1
         }
     }
 
@@ -134,7 +131,7 @@ impl Presses {
             if press.found != Found::Pending {
                 continue;
             }
-            let persons = p
+            let mut persons = p
                 .turns
                 .iter()
                 .enumerate()
@@ -146,7 +143,7 @@ impl Presses {
             };
             let turn = match press.since {
                 Some(since) => persons.filter(|(_, t)| t.index >= since).find(of_it),
-                None => persons.filter(of_it).last(),
+                None => persons.rfind(of_it),
             };
             if let Some((_, t)) = turn {
                 press.found = Found::Turn(t.index);
