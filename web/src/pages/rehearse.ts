@@ -25,7 +25,7 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
   // so a reading that moves them is held and the path that holds it is compiled before a visit needs it.
   const inView = Uint32Array.from({ length: 256 }, (_, i) => i)
   // The stream first: it is the page a visit most often opens on, and its first reading the heaviest.
-  for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.StripPage, glue.SettingsPage, glue.SheetPage]) {
+  for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.StripPage, glue.SettingsPage]) {
     const text = Page.rehearsal()
     if (text === undefined) continue
     // A page whose rehearsal is refused, its flags included, costs only its own warmth: the next is still rehearsed.

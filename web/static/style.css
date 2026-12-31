@@ -2010,37 +2010,6 @@ footer {
   }
 }
 
-/* --- the shortcuts sheet, and the palette (app/pages/src/sheet.rs): a sheet of the app's one stack ---- */
-
-.shortcutlist {
-  display: grid;
-  grid-template-columns: fit-content(9rem) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--s-with) var(--s-3);
-  margin: 0 0 var(--s-3);
-}
-
-.shortcutlist dt {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-near);
-}
-
-.shortcutlist dd {
-  margin: 0;
-  color: var(--note);
-}
-
-#sheet .shortcutlist code {
-  font: var(--t-code);
-  background: var(--mark);
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  padding: var(--s-0h) var(--s-1h);
-  white-space: nowrap;
-}
-
 /* The keyboard cursor is the focus ring, made unmissable on a card. */
 .card:has(> .cardopen:focus-visible) {
   outline: 2px solid var(--act);
@@ -2049,6 +2018,11 @@ footer {
 }
 
 /* --- the command palette -------------------------------------------------- */
+
+/* A page and its keys (app/pages/src/keyed.rs): the box holds both and shows neither. */
+.keyed {
+  display: contents;
+}
 
 .palette {
   display: flex;
@@ -2088,6 +2062,13 @@ footer {
 
 .palrow.on {
   background: var(--chosen);
+}
+
+/* What cannot be done now stays readable, with why, and is not pressed. */
+.palrow.shut {
+  cursor: default;
+  color: var(--note);
+  flex-wrap: wrap;
 }
 
 .pallabel {

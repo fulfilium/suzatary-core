@@ -1,3 +1,4 @@
+import { strike } from "../prosopon/press";
 import app from "../app/app";
 import data from "../algebra/data";
 import { byId, el } from "../view/dom";
@@ -5,7 +6,6 @@ import marks from "../view/marks";
 import leaving from "../prosopon/leaving";
 import names from "../prosopon/names";
 import type { NavItem, NavPick, NavView, TabStanding } from "../wire/generated/pages";
-import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
@@ -96,7 +96,7 @@ export namespace nav {
   const sameBut = (was: NavView, now: NavView) =>
     data.same({ ...was, more: { ...was.more, open: now.more.open } }, now);
 
-  const moreRows = (now: NavView, dispatch: (e: app.Event) => void, sheets: Sheets): readonly (HTMLElement | null)[] => [
+  const moreRows = (now: NavView, dispatch: (e: app.Event) => void): readonly (HTMLElement | null)[] => [
     chainRow(now.more.picks, dispatch),
     ...now.more.places.map((l) => tabLink(l, "morelink")),
     el(
@@ -104,13 +104,13 @@ export namespace nav {
       { class: "moreapp", role: "group", "aria-label": "This app" },
       el("p", { class: "morehead" }, "This app"),
       ...now.more.app.map((l) => tabLink(l, "morelink")),
-      opener("Search and commands", () => sheets.find(), dispatch),
+      opener("Search and commands", () => void strike("k", true), dispatch),
       themeRow(now.more.theme),
     ),
   ];
 
   /** The More sheet, in a host of its own outside the bar, whose blur would hold it. It stands in the page only while it is open, and a redraw of an open one keeps its layer, so it does not enter again. */
-  function paintMore(now: NavView, dispatch: (e: app.Event) => void, sheets: Sheets): void {
+  function paintMore(now: NavView, dispatch: (e: app.Event) => void): void {
     const stands = document.getElementById("moresheet");
     if (!now.more.open) {
       if (stands !== null) leaving.leave(stands);
@@ -119,7 +119,7 @@ export namespace nav {
     const sheet = el(
       "div",
       { class: names.of("sheet"), "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
-      ...moreRows(now, dispatch, sheets),
+      ...moreRows(now, dispatch),
     );
     if (stands === null) {
       byId("morelayer").append(
@@ -134,8 +134,8 @@ export namespace nav {
   }
 
   /** Put `now` in the bar and in the More sheet. A toggle of the sheet alone keeps the bar's nodes. */
-  export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void, sheets: Sheets): void {
-    paintMore(now, dispatch, sheets);
+  export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void): void {
+    paintMore(now, dispatch);
     const button = bar.querySelector<HTMLElement>("button.tab");
     if (was !== null && button !== null && sameBut(was, now)) {
       button.setAttribute("aria-expanded", now.more.open ? "true" : "false");
