@@ -2261,7 +2261,6 @@ impl Draft {
 fn question_message(m: &Model, names: Names<'_>, name: Question, t: &TurnRow) -> Draft {
     let key = t.index;
     let waits = waits(m, t);
-    let growing = waits.is_some();
     let mine = match &t.who {
         Speaker::Person { .. } => true,
         Speaker::Act { by, .. } => reader(m, by),
@@ -2280,7 +2279,7 @@ fn question_message(m: &Model, names: Names<'_>, name: Question, t: &TurnRow) ->
         at: zone::ms(&t.at),
         field: Some(format!("round/{key}")),
         parts: vec![("opening".to_owned(), turn)],
-        growing,
+        growing: false,
     }
 }
 
@@ -2611,7 +2610,7 @@ fn sending(name: Question, words: &str) -> Draft {
         at: None,
         field: None,
         parts: vec![("opening".to_owned(), turn)],
-        growing: true,
+        growing: false,
     }
 }
 
