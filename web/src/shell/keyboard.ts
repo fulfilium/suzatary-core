@@ -102,8 +102,8 @@ export function installKeyboard(here: () => Route | null, views: Promise<desk.As
   let expiry = 0;
   document.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.isComposing) return;
-    // Enter on a focused button is that button's press.
-    if (event.key === "Enter" && document.activeElement?.closest("button") != null) return;
+    // Enter on a focused button or link is its own press.
+    if (event.key === "Enter" && document.activeElement?.closest("button, a[href]") != null) return;
     // A page's keys act only where the focus is in its own tile, or in none, so the secretary beside the list moves no cursor of it.
     const tile = document.activeElement?.closest(names.at("#view > .tile")) ?? null;
     const elsewhere = tile !== null && target !== null && !tile.contains(target.within);

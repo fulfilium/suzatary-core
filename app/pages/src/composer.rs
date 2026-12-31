@@ -195,6 +195,13 @@ enum Drafted {
     Read,
 }
 
+/// A todo named by its genesis is no thing the secretary reads: it reads a chain's.
+fn read_by_the_secretary(about: Option<&Reference>) -> Option<String> {
+    about
+        .filter(|r| !matches!(r, Reference::Global(_)))
+        .map(ToString::to_string)
+}
+
 fn register(draft: &str) -> Register {
     Register::Draft {
         id: draft.to_owned(),
@@ -204,10 +211,7 @@ fn register(draft: &str) -> Register {
 impl Composer {
     #[must_use]
     pub(crate) fn of(conversation: &str, about: Option<&Reference>) -> Composer {
-        // A todo named by its genesis is no thing the secretary reads: it reads a chain's.
-        let about = about
-            .filter(|r| !matches!(r, Reference::Global(_)))
-            .map(ToString::to_string);
+        let about = read_by_the_secretary(about);
         Composer {
             draft: about.clone().unwrap_or_else(|| conversation.to_owned()),
             text: String::new(),
@@ -222,6 +226,20 @@ impl Composer {
             sealing: None,
             drafted: Drafted::Unread,
         }
+    }
+
+    /// The same question about another thing. The words of an edit are a new question there: the turn they
+    /// were to replace may be in a conversation the thing is not talked about in.
+    #[must_use]
+    pub(crate) fn turned(mut self, about: Option<&Reference>) -> Composer {
+        self.about = read_by_the_secretary(about);
+        let references = std::mem::take(&mut self.references);
+        self.references = self.chips(references);
+        if self.editing() {
+            self.files.retain(|f| self.kept.contains_key(&f.id));
+            self.mode = Mode::Asking;
+        }
+        self
     }
 
     pub(crate) fn mentions(&self) -> impl Iterator<Item = Reference> {

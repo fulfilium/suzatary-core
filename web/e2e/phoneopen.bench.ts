@@ -1,8 +1,7 @@
 /**
  * Measures what a phone does on opening one todo from the list at 412 px: the requests the page and its workers make,
- * the stream connections open before and after, the page programs running, and each answer of the talk
- * (`chat/talk.ts`'s `talk` measure). Its first case holds the lines' skeleton and not their content, where the talk
- * fetches nothing and answers Unread; no gate runs it: `scripts/web-e2e.sh phoneopen` does, by name.
+ * the stream connections open before and after, and the page programs running. Its first case holds the lines' skeleton
+ * and not their content, and the open must ask for none; no gate runs it: `scripts/web-e2e.sh phoneopen` does, by name.
  */
 
 import assert from "node:assert/strict"
@@ -15,9 +14,6 @@ const { todos } = cast.world
 
 const QUIET_MS = 3000
 const streams = (open: readonly string[]): string[] => open.filter((r) => r.includes("events"))
-
-type Talked = { readonly ms: number; readonly said: string }
-const talked = `performance.getEntriesByName("talk", "measure").map((m) => ({ ms: Math.round(m.duration * 10) / 10, said: m.detail.said }))`
 
 const opening = async (holdsContent: boolean): Promise<void> => {
   await app.page.attachWorkers()
@@ -35,17 +31,13 @@ const opening = async (holdsContent: boolean): Promise<void> => {
   const wired = stop()
   const after = { streams: streams(journal.inFlight()), running: await app.page.evaluate<string>(`document.getElementById("view").dataset.running ?? "?"`) }
   const by = (from: string): string[] => wired.filter((w) => w.from === from).map((w) => w.url.replace(/\?.*$/, ""))
-  const talk = await app.page.evaluate<Talked[]>(talked)
   const content = contentOf(journal.inFlight())
   // Content reads the open began: none, whatever the device held.
   const asked = content.filter((r) => !before.content.includes(r))
   if (release !== null) await release()
-  assert.ok(talk.length > 0, "the talk answered the open")
   assert.deepEqual(asked, [], "the open asked for no content")
-  if (release !== null) assert.ok(talk.every((t) => t.said === "Unread"), `the talk over a skeleton is Unread: ${JSON.stringify(talk)}`)
   console.log(
     `phone open of one todo, ${holdsContent ? "the device holding the lines whole" : "the device holding the skeleton, not the content"}: ${JSON.stringify({
-      talk,
       contentHeld: content.length,
       contentAsked: asked.length,
       requests: { page: by("page").length, worker: by("worker").length },

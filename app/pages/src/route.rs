@@ -1,15 +1,30 @@
-//! The app's address of one page, parsed once into a closed sum and printed back: the one
-//! grammar of its links. The host reads a route as data, never as text.
+//! The address of one page: the one grammar of the app's links. The host reads a route as data.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Home, Page, Pin, Px, Shape, Share};
+use tiles::{Address, Home, Page, Px, Shape, Share};
 use ts_rs::TS;
 
+use crate::destination;
 use crate::measure;
+use crate::places::page_of;
 use crate::settings::Section;
-use prosopon::{component, search};
+
+/// `spelled` with a page's own `~` as `%7E` where it would start the desk's tree (`tiles::parse`).
+fn untreed(spelled: String) -> String {
+    ["-", "*", "%3E"].iter().fold(spelled, |s, mark| {
+        s.replace(&format!("~{mark}"), &format!("%7E{mark}"))
+    })
+}
+
+fn component(s: &str) -> String {
+    untreed(prosopon::component(s))
+}
+
+fn search(fields: &[(&str, &str)]) -> String {
+    untreed(prosopon::search(fields))
+}
 
 /// Every string reads as one; `print` gives the hash back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -66,9 +81,10 @@ pub enum Route {
         #[ts(type = "number | null")]
         at: Option<u64>,
     },
-    /// The secretary beside the pages of the focused workspace: the talk about `about`, a
-    /// reference's text, or the default conversation whole for `""`.
-    Aside {
+    /// The secretary about the page the person is on, which the desk says (`desk::Shown`).
+    Aside,
+    /// The talk about one thing, by its reference's text.
+    Talk {
         about: String,
     },
     /// The address as it was written, without `#`.
@@ -80,20 +96,27 @@ pub enum Route {
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
 const SAFE: u64 = (1 << 53) - 1;
 
-/// What opens here: a page of the kind of the focused one replaces it (`tiles::Act::Open`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A link to a page of the focused one's kind takes its place, even an application's first page
+/// (`tiles::Act::Link`), so what is opened from a first page is of another kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Todos,
+    Typst,
     Todo,
     Inbox,
     Mail,
+    Message,
     About,
     Settings,
+    Briefing,
     Briefings,
     Calendar,
     Secretary,
     Conversation,
+    Memory,
     Aside,
+    Talk,
+    Unknown,
 }
 
 /// `decodeURIComponent`: `None` where a `%` escape is malformed or the bytes are not UTF-8.
@@ -198,7 +221,8 @@ impl Route {
                 }),
             },
             "conversations" if rest.is_empty() => Some(Route::Conversations),
-            "aside" => decode(rest).map(|about| Route::Aside { about }),
+            "aside" if rest.is_empty() => Some(Route::Aside),
+            "aside" => decode(rest).map(|about| Route::Talk { about }),
             "about" if rest.is_empty() => Some(Route::About),
             "settings" if rest.is_empty() => Some(Route::Settings {
                 at: match q.get("at").map(String::as_str) {
@@ -245,8 +269,8 @@ impl Route {
                     ("at", &at.map(|a| a.to_string()).unwrap_or_default()),
                 ])
             ),
-            Route::Aside { about } if about.is_empty() => "#/aside".to_owned(),
-            Route::Aside { about } => format!("#/aside/{}", component(about)),
+            Route::Aside => "#/aside".to_owned(),
+            Route::Talk { about } => format!("#/aside/{}", component(about)),
             Route::About => "#/about".to_owned(),
             Route::Settings { at } => format!("#/settings{}", search(&[("at", at.word())])),
             Route::Briefings => "#/briefings".to_owned(),
@@ -257,10 +281,14 @@ impl Route {
         }
     }
 
-    /// The root's children, in the bar's order.
+    /// The applications a button opens: the bar's, in its order, then the strip's.
     #[must_use]
-    pub fn destinations() -> [Route; 8] {
-        crate::destination::all().map(|d| d.route)
+    pub fn applications() -> Vec<Route> {
+        crate::destination::all()
+            .into_iter()
+            .map(|d| d.route)
+            .chain([Route::Aside])
+            .collect()
     }
 }
 
@@ -273,9 +301,8 @@ pub(crate) enum Fold {
 }
 
 impl Route {
-    /// The page a tile of this route mounts, `#` first: a page takes a move to another route of
-    /// its own on itself and stays mounted, the list a share opens and the address it puts back,
-    /// and the Typst list's open todo; every other route is a page of its own.
+    /// The page a tile of this route mounts, `#` first. A page stays mounted over its own routes: the list
+    /// with the add sheet up, the Typst list with a todo open.
     #[must_use]
     pub fn page(&self) -> String {
         match self {
@@ -298,7 +325,8 @@ impl Route {
             | Route::Memory
             | Route::Conversations
             | Route::Conversation { .. }
-            | Route::Aside { .. }
+            | Route::Aside
+            | Route::Talk { .. }
             | Route::Unknown { .. } => self.href(),
         }
     }
@@ -312,7 +340,8 @@ impl Route {
             | Route::Typst { .. }
             | Route::Message { .. }
             | Route::Conversation { .. }
-            | Route::Aside { .. } => Fold::Shown,
+            | Route::Aside
+            | Route::Talk { .. } => Fold::Shown,
             Route::Mail { .. }
             | Route::Thread { .. }
             | Route::About
@@ -328,16 +357,89 @@ impl Route {
     }
 }
 
-impl Route {
-    /// The page the secretary beside the pages is about, where its reference names one.
-    pub(crate) fn subject(&self) -> Option<Route> {
+impl Page for Route {
+    type Kind = Kind;
+
+    fn kind(&self) -> Kind {
         match self {
-            Route::Aside { about } => crate::places::page_of(about).map(|h| Route::parse(&h)),
+            Route::Todos | Route::Add { .. } => Kind::Todos,
+            Route::Typst { .. } => Kind::Typst,
+            Route::Todo { .. } => Kind::Todo,
+            Route::Inbox { .. } => Kind::Inbox,
+            Route::Mail { .. } => Kind::Mail,
+            Route::Message { .. } | Route::Thread { .. } => Kind::Message,
+            Route::About => Kind::About,
+            Route::Settings { .. } => Kind::Settings,
+            Route::Briefing { .. } => Kind::Briefing,
+            Route::Briefings => Kind::Briefings,
+            Route::Calendar { .. } => Kind::Calendar,
+            // The list takes the whole conversation's place, so no two composers stand in one way.
+            Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
+            Route::Conversation { .. } => Kind::Conversation,
+            Route::Memory => Kind::Memory,
+            Route::Aside => Kind::Aside,
+            Route::Talk { .. } => Kind::Talk,
+            Route::Unknown { .. } => Kind::Unknown,
+        }
+    }
+
+    /// A list reads well from a list's width; a page read as a column needs the column's; the
+    /// secretary beside a page, the width of a window's panel.
+    fn shape(&self) -> Shape {
+        let least = match self {
+            Route::Aside | Route::Talk { .. } => measure::BESIDE,
             Route::Todos
             | Route::Add { .. }
             | Route::Typst { .. }
-            | Route::Unknown { .. }
+            | Route::Inbox { .. }
+            | Route::Mail { .. }
+            | Route::Briefings
+            | Route::Calendar { .. }
+            | Route::Conversations => measure::LIST,
+            Route::Todo { .. }
+            | Route::Message { .. }
+            | Route::Thread { .. }
+            | Route::About
+            | Route::Settings { .. }
+            | Route::Briefing { .. }
+            | Route::Secretary { .. }
+            | Route::Memory
+            | Route::Conversation { .. }
+            | Route::Unknown { .. } => measure::COLUMN,
+        };
+        Shape::Flows { least: Px(least) }
+    }
+
+    /// A list takes a third of the room beside a page read as a column. The secretary takes three tenths beside one,
+    /// so the list beside that page keeps its place from the least room that holds all three.
+    fn share(&self) -> Share {
+        let weight = match self.shape() {
+            Shape::Flows { least } if least == Px(measure::COLUMN) => 14,
+            Shape::Flows { least } if least == Px(measure::BESIDE) => 6,
+            Shape::Flows { .. } | Shape::Paged { .. } => 7,
+        };
+        Share::of(weight).unwrap_or(Share::ONE)
+    }
+
+    fn opens(&self) -> Shape {
+        Shape::Flows {
+            least: Px(measure::COLUMN),
+        }
+    }
+}
+
+impl Home for Route {
+    /// The page this one is opened from; an application's first page answers itself.
+    fn home(&self) -> Route {
+        match self {
+            Route::Briefing { date } if date != destination::TODAY => Route::Briefings,
+            Route::Conversation { .. } => Route::Conversations,
+            Route::Talk { about } => page_of(about).map_or(Route::Aside, |h| Route::parse(&h)),
+            Route::Aside => Route::Aside,
+            Route::Todos
+            | Route::Add { .. }
             | Route::Todo { .. }
+            | Route::Typst { .. }
             | Route::Inbox { .. }
             | Route::Mail { .. }
             | Route::Message { .. }
@@ -350,109 +452,7 @@ impl Route {
             | Route::Secretary { .. }
             | Route::Conversations
             | Route::Memory
-            | Route::Conversation { .. } => None,
-        }
-    }
-}
-
-impl Page for Route {
-    type Kind = Kind;
-
-    fn kind(&self) -> Kind {
-        match self {
-            Route::Todos | Route::Add { .. } | Route::Typst { .. } | Route::Unknown { .. } => {
-                Kind::Todos
-            }
-            Route::Todo { .. } => Kind::Todo,
-            Route::Inbox { .. } => Kind::Inbox,
-            Route::Mail { .. } | Route::Message { .. } | Route::Thread { .. } => Kind::Mail,
-            Route::About => Kind::About,
-            Route::Settings { .. } => Kind::Settings,
-            Route::Briefings | Route::Briefing { .. } => Kind::Briefings,
-            Route::Calendar { .. } => Kind::Calendar,
-            Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
-            Route::Memory | Route::Conversation { .. } => Kind::Conversation,
-            Route::Aside { .. } => Kind::Aside,
-        }
-    }
-
-    /// A list reads well from a list's width; a page read as a column needs the column's; the
-    /// secretary beside a page, the width it had as the window's panel.
-    fn shape(&self) -> Shape {
-        let least = match self {
-            Route::Aside { .. } => measure::BESIDE,
-            Route::Todos
-            | Route::Add { .. }
-            | Route::Typst { .. }
-            | Route::Inbox { .. }
-            | Route::Mail { .. }
-            | Route::Briefings
-            | Route::Calendar { .. }
-            | Route::Secretary { .. }
-            | Route::Conversations => measure::LIST,
-            Route::Todo { .. }
-            | Route::Message { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Briefing { .. }
-            | Route::Memory
-            | Route::Conversation { .. }
-            | Route::Unknown { .. } => measure::COLUMN,
-        };
-        Shape::Flows { least: Px(least) }
-    }
-
-    fn pin(&self) -> Pin {
-        match self.kind() {
-            Kind::Aside => Pin::Pinned,
-            Kind::Todos
-            | Kind::Todo
-            | Kind::Inbox
-            | Kind::Mail
-            | Kind::About
-            | Kind::Settings
-            | Kind::Briefings
-            | Kind::Calendar
-            | Kind::Secretary
-            | Kind::Conversation => Pin::Free,
-        }
-    }
-
-    /// A list and the secretary beside a page take one share; a page read as a column, two.
-    fn share(&self) -> Share {
-        match (self.kind(), self.shape()) {
-            (Kind::Aside, _) => Share::ONE,
-            (_, Shape::Flows { least }) if least == Px(measure::LIST) => Share::ONE,
-            (_, Shape::Flows { .. } | Shape::Paged { .. }) => Share::TWO,
-        }
-    }
-
-    fn opens(&self) -> Shape {
-        Shape::Flows {
-            least: Px(measure::COLUMN),
-        }
-    }
-}
-
-impl Home for Route {
-    fn home(&self) -> Route {
-        match self.kind() {
-            Kind::Conversation => Route::Conversations,
-            // The secretary is opened from the page it is about, so a bare address of it stands
-            // beside that page, in its workspace, and a hide goes back to it.
-            Kind::Aside => self
-                .subject()
-                .unwrap_or_else(|| crate::destination::of(self).route),
-            Kind::Todos
-            | Kind::Todo
-            | Kind::Inbox
-            | Kind::Secretary
-            | Kind::Briefings
-            | Kind::Mail
-            | Kind::Calendar
-            | Kind::Settings
-            | Kind::About => crate::destination::of(self).route,
+            | Route::Unknown { .. } => destination::of(self).route,
         }
     }
 }

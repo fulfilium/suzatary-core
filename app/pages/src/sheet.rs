@@ -121,7 +121,7 @@ impl Program for Sheet {
     fn update(m: &mut Model, msg: Msg) -> Vec<Self::Effect> {
         match msg {
             Msg::Host(input) => hosted(m, *input),
-            Msg::Close => vec![Effect::Release],
+            Msg::Close => vec![Effect::Other(AppEffect::Shut)],
             Msg::Find(ev) => found(&mut m.page, ev),
         }
     }
@@ -235,7 +235,10 @@ fn found(m: &mut Page, ev: palette::Ev) -> Vec<Effect<Ask>> {
 }
 
 fn go(route: &Route) -> Vec<Effect<Ask>> {
-    vec![Effect::Go { href: route.href() }, Effect::Release]
+    vec![
+        Effect::Go { href: route.href() },
+        Effect::Other(AppEffect::Shut),
+    ]
 }
 
 /// The sheet's frame: a `components::Sheet` of the app's stack, named `Find` there.
@@ -280,7 +283,7 @@ mod tests {
 
     use super::{Ask, Flags, Hold, Input, Msg, Sheet};
     use crate::palette::Ev;
-    use crate::runtime::{Effect, KeyKind};
+    use crate::runtime::{AppEffect, Effect, KeyKind};
     use viewtree::{Answer, Text};
 
     /// The text of every node of `seen`, in order.
@@ -477,7 +480,7 @@ mod tests {
                 rt.step(msg(act));
             }
             let (_, effects) = rt.step(msg(&Do::Click));
-            prop_assert_eq!(effects, vec![Effect::Release]);
+            prop_assert_eq!(effects, vec![Effect::Other(AppEffect::Shut)]);
         }
 
         /// Enter takes a row exactly when one is shown, and a row taken lets the sheet go or

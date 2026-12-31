@@ -176,7 +176,9 @@ pub enum AppEffect<A> {
         words: String,
         lasts_ms: u64,
     },
-    /// Let this page go, then give the page below it this key.
+    /// Let go of the sheet this page is.
+    Shut,
+    /// Let go of the sheet this page is, then give the page below it this key.
     Press { key: Keyed },
     /// Put the box where its page was kept.
     Restore { lands: Lands },
@@ -225,6 +227,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 words,
                 lasts_ms,
             },
+            AppEffect::Shut => AppEffect::Shut,
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
             AppEffect::Strip { press } => AppEffect::Strip { press },
@@ -490,11 +493,20 @@ pub enum Local {
     Inset,
     /// The window's chrome (`Chrome`).
     Chrome,
+    /// The reference the secretary beside a page is about, none for the whole conversation (`Option<Reference>`).
+    Subject,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
     /// What the shell tells of this device and its line to the box (`Facts`).
     Shell,
+}
+
+/// The window's chrome: the bar across the top, or at the foot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
+pub(crate) enum Chrome {
+    Wide,
+    Phone,
 }
 
 /// What the box can say the words of, by the parts of the reference that name it.
@@ -537,7 +549,8 @@ pub(crate) struct LocalAnswers {
     ui: serde_json::Value,
     scroll: Scrolled,
     inset: f64,
-    chrome: crate::dock::Chrome,
+    chrome: Chrome,
+    subject: Option<String>,
     rested: crate::restore::Resting,
     route: crate::strip::Route,
     shell: Option<crate::facts::Facts>,

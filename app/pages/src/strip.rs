@@ -1,4 +1,4 @@
-//! The strip over every page: the way back, what is so elsewhere, and the way to the secretary.
+//! The strip over every page: the bar's applications, what is so elsewhere, and the ways to a page beside this one.
 //! It reads the place and the readings the app holds, and no page tells it anything.
 
 use prodrome_json::FromJson;
@@ -10,19 +10,23 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::conversation::talked_in;
-use crate::desk::By;
+use crate::desk::{Beside, Secretary};
 use crate::elsewhere::{Elsewhere, Heard, Kind, Thing, Way};
-use crate::facts::{Door, Facts};
+use crate::facts::Facts;
 use crate::layers::Sheeted;
 use crate::places::Place;
 use crate::runtime::{self, AppEffect, Context, Listening, Local, Register};
 use crate::waiting::{CHAINS, Readings, Waiting, Watched, Where, open};
+use components::layers::Opener;
 use components::stack::Named;
 use components::topline::{News, Topline};
-use components::{Back, Bar, Fold, Go, button, row};
+use components::{Back, Bar, Edge, Fold, Go, Inset, Sheet, button, row};
 use prosopon::{Never, Slot, read, watch};
 
 const QUIET: &str = "Up to date";
+
+/// The button that offers an application a pane of its own, and the title of the sheet it opens.
+const BESIDE: &str = "Beside…";
 
 /// What the panel says where nothing is elsewhere.
 pub(crate) const NOTHING: &str = "Up to date. This device has everything the box has.";
@@ -58,6 +62,7 @@ impl Route {
                 | PageKind::Conversations
                 | PageKind::Conversation
                 | PageKind::Aside
+                | PageKind::Talk
         ) || self.conversation.is_some()
     }
 }
@@ -86,6 +91,7 @@ pub(crate) enum PageKind {
     Conversations,
     Conversation,
     Aside,
+    Talk,
     Unknown,
 }
 
@@ -104,20 +110,9 @@ viewtree::kinded!(Hold: Rows, Route, Answering, Heard, Shell);
 #[serde(tag = "type")]
 #[ts(rename = "StripPress")]
 pub(crate) enum Press {
-    /// The page the history has behind, and `to` where it has none.
-    Back {
-        to: String,
-    },
-    Secretary,
-    LetGo {
-        held: String,
-    },
-    LetGoWith {
-        copy: String,
-    },
-    Reset {
-        copy: String,
-    },
+    LetGo { held: String },
+    LetGoWith { copy: String },
+    Reset { copy: String },
     Reload,
     Dismiss,
 }
@@ -150,6 +145,8 @@ enum Panel {
         /// The copy whose reset waits for a second word.
         asked: Option<String>,
     },
+    /// The sheet of the applications that fit beside the page.
+    Beside,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,8 +171,7 @@ pub enum Msg {
     /// The second word of a reset.
     Reset(String),
     Keep,
-    Back(String),
-    Secretary,
+    Beside,
 }
 
 /// The rows after a change: each keeps its place, one that ended says so, and a new one joins last.
@@ -196,8 +192,8 @@ fn joined(rows: &[Row], elsewhere: &Elsewhere) -> Vec<Row> {
 }
 
 /// Its page shows the card itself.
-fn on_screen(w: Waiting<'_>, page: PageKind, talk: Option<&str>) -> bool {
-    page == PageKind::Inbox || matches!(w.at(), Where::Proposal(c, _) if Some(c.as_str()) == talk)
+fn on_screen(w: Waiting<'_>, page: PageKind, talks: &BTreeSet<String>) -> bool {
+    page == PageKind::Inbox || matches!(w.at(), Where::Proposal(c, _) if talks.contains(c.as_str()))
 }
 
 fn asking(w: Waiting<'_>) -> Thing {
@@ -232,23 +228,26 @@ fn answering(id: &str) -> Thing {
 }
 
 impl Model {
-    /// The conversation on the screen, as the page or beside it.
-    fn talk(&self) -> Option<String> {
-        self.route.conversation.clone().or_else(|| {
-            self.facts.as_ref().and_then(|f| match &f.door {
-                Door::Talk { about } => Some(talked_in(about.parse().ok().as_ref())),
-                Door::Secretary | Door::Empty => None,
-            })
-        })
+    /// The conversations on the screen, as the page or beside it.
+    fn talks(&self) -> BTreeSet<String> {
+        let beside = self.facts.iter().flat_map(|f| &f.talks);
+        self.route
+            .conversation
+            .iter()
+            .cloned()
+            .chain(
+                beside.map(|about| talked_in(about.as_ref().and_then(|r| r.parse().ok()).as_ref())),
+            )
+            .collect()
     }
 
     /// The cards that began to wait after the first whole reading and that no page shows. A reading
     /// that is not whole names no card as new and none as answered.
     fn wait(&mut self) {
         let all = self.waiting.all();
-        let talk = self.talk();
+        let talks = self.talks();
         let shown: BTreeSet<&str> = open(&all)
-            .filter(|w| on_screen(*w, self.route.page, talk.as_deref()))
+            .filter(|w| on_screen(*w, self.route.page, &talks))
             .map(Waiting::key)
             .collect();
         self.asks.retain(|k| !shown.contains(k.as_str()));
@@ -268,7 +267,7 @@ impl Model {
 
     fn read(&self, facts: &Facts) -> Elsewhere {
         let all = self.waiting.all();
-        let here = self.talk();
+        let here = self.talks();
         facts
             .things()
             .chain(
@@ -280,7 +279,7 @@ impl Model {
                 self.answering
                     .iter()
                     .flatten()
-                    .filter(|id| Some(id.as_str()) != here.as_deref())
+                    .filter(|id| !here.contains(id.as_str()))
                     .map(|id| answering(id)),
             )
             .collect()
@@ -295,7 +294,7 @@ impl Model {
         };
         let now = self.read(facts);
         let met = match &self.panel {
-            Panel::Shut => heard.meet(&now),
+            Panel::Shut | Panel::Beside => heard.meet(&now),
             Panel::Open { .. } => heard.meet(&now).opened(),
         };
         let mut effects = Vec::new();
@@ -315,7 +314,10 @@ impl Model {
         if self.facts.as_ref().is_none_or(|f| f.place != facts.place) {
             self.panel = Panel::Shut;
         }
-        if matches!(facts.door, Door::Talk { .. }) {
+        if matches!(self.panel, Panel::Beside) && facts.beside.is_empty() {
+            self.panel = Panel::Shut;
+        }
+        if !facts.talks.is_empty() {
             self.answering.get_or_insert_default();
         }
         self.facts = Some(facts);
@@ -329,7 +331,7 @@ impl Model {
                 self.panel = Panel::Shut;
                 Vec::new()
             }
-            Panel::Shut => {
+            Panel::Shut | Panel::Beside => {
                 self.panel = Panel::Open {
                     rows: joined(&[], &self.elsewhere),
                     asked: None,
@@ -337,6 +339,13 @@ impl Model {
                 self.settle()
             }
         }
+    }
+
+    fn flip_beside(&mut self) {
+        self.panel = match self.panel {
+            Panel::Beside => Panel::Shut,
+            Panel::Shut | Panel::Open { .. } => Panel::Beside,
+        };
     }
 
     fn pressed(&mut self, way: Way) -> Vec<Effect> {
@@ -516,20 +525,46 @@ fn panel(m: &Model) -> Node<Msg> {
 }
 
 fn bar(facts: Option<&Facts>) -> Bar<Msg> {
-    let back = match facts.and_then(|f| f.back.as_ref()) {
-        None => Back::Nowhere,
-        Some(back) => Back::To(
-            back.label.as_str().into(),
-            match back.by {
-                By::Behind => Go::Act(Msg::Back(back.to.clone())),
-                By::Link => Go::Link(back.to.clone()),
-            },
-        ),
-    };
-    match facts.map(|f| &f.door) {
-        Some(Door::Secretary) => back.beside("Secretary", Go::Act(Msg::Secretary)),
-        Some(Door::Talk { .. } | Door::Empty) | None => Bar::from(back),
+    match facts.map(|f| &f.secretary) {
+        Some(Secretary::Offered) => {
+            Back::Nowhere.beside("Secretary", Go::Link(crate::route::Route::Aside.href()))
+        }
+        Some(Secretary::Here) | None => Back::Nowhere.into(),
     }
+}
+
+/// The bar's tabs, which the shell puts in the slot, and what fits beside the page. Where nothing fits there is
+/// no button.
+fn tabs(beside: &[Beside], panel: &Panel) -> Node<Msg> {
+    let fold = match panel {
+        Panel::Beside => Fold::Open,
+        Panel::Shut | Panel::Open { .. } => Fold::Shut,
+    };
+    let sheet = || {
+        Sheet::new(
+            Sheeted::Beside.id(),
+            BESIDE,
+            fold,
+            "beside-body",
+            Edge::Foot(Inset::NONE),
+            Opener::Page,
+        )
+        .drawn(Msg::Beside, || {
+            row(beside.iter().map(|b| {
+                (
+                    b.label.as_str(),
+                    button(b.label.as_str(), Go::Link(b.to.clone())),
+                )
+            }))
+        })
+    };
+    let offered = (!beside.is_empty()).then(|| {
+        view! { Div "besides" [
+            button(BESIDE, Go::Act(Msg::Beside)),
+            sheet(),
+        ] }
+    });
+    view! { Div "tabsbeside" [view! { Div "tabslot" [] }, offered] }
 }
 
 #[derive(Debug)]
@@ -643,8 +678,10 @@ impl Program for Strip {
                 m.unasked();
                 Vec::new()
             }
-            Msg::Back(to) => press(Press::Back { to }),
-            Msg::Secretary => press(Press::Secretary),
+            Msg::Beside => {
+                m.flip_beside();
+                Vec::new()
+            }
         }
     }
 
@@ -672,11 +709,11 @@ impl Program for Strip {
             },
         };
         let fold = match m.panel {
-            Panel::Shut => Fold::Shut,
+            Panel::Shut | Panel::Beside => Fold::Shut,
             Panel::Open { .. } => Fold::Open,
         };
         Topline::new(Sheeted::Strip.id(), news, fold, Msg::Flip)
-            .with_tabs(view! { Div "tabslot" [] })
+            .with_tabs(tabs(m.facts.as_ref().map_or(&[], |f| &f.beside), &m.panel))
             .alone(bar(m.facts.as_ref()), || panel(m))
     }
 }
@@ -713,8 +750,9 @@ mod tests {
     fn told(place: &str, e: &Elsewhere) -> Facts {
         Facts {
             place: place.to_owned(),
-            back: None,
-            door: Door::Secretary,
+            secretary: Secretary::Here,
+            beside: Vec::new(),
+            talks: Vec::new(),
             link: Link::Connected,
             held: e.rows().cloned().collect(),
             syncing: Vec::new(),
@@ -785,7 +823,7 @@ mod tests {
 
     fn keys(m: &Model) -> Vec<String> {
         match &m.panel {
-            Panel::Shut => Vec::new(),
+            Panel::Shut | Panel::Beside => Vec::new(),
             Panel::Open { rows, .. } => rows.iter().map(|r| r.thing().key.clone()).collect(),
         }
     }
