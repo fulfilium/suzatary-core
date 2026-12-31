@@ -1,13 +1,9 @@
 //! A conversation as the library's talk.
 
-use std::fmt::Write as _;
-use std::hash::{Hash, Hasher};
-use std::rc::Rc;
-
-use components::{Answered, Bubble, By, Content, Message, Tap, talk};
+use components::{Answered, Bubble, By, Message, Tap, talk};
+use viewtree::Node;
 use viewtree::gap::Mark;
 use viewtree::optic::Optic;
-use viewtree::{Attr, Kids, Listener, Node};
 
 use crate::conversation::Msg;
 
@@ -36,94 +32,10 @@ impl Key {
     }
 }
 
-/// What a message holds, as the page drew it.
-#[derive(Debug, Clone)]
-pub(crate) enum Said {
-    Whole(Rc<Node<Msg>>),
-    /// The answer as it is thought about or written.
-    Growing(Rc<Node<Msg>>),
-}
-
-/// A node has no hash of its own. This takes in all that it draws: long words as they are, since
-/// escaping a long answer at every step costs more than drawing it, and the rest by its print (a lazy
-/// part prints as the hash of what it is drawn from).
-fn hashed<H: Hasher>(node: &Node<Msg>, h: &mut H) {
-    std::mem::discriminant(node).hash(h);
-    match node {
-        Node::Text((), words) => words.hash(h),
-        Node::Element(e) => {
-            std::mem::discriminant(&e.tag).hash(h);
-            for (name, value) in &e.attrs {
-                std::mem::discriminant(name).hash(h);
-                if let Attr::Data(data) = name {
-                    data.hash(h);
-                }
-                value.hash(h);
-            }
-            for listener in &e.on {
-                // The words a listener carries are as long as the ones drawn.
-                match listener {
-                    Listener::Click(Msg::Quote(words)) => ("quote", words).hash(h),
-                    Listener::Click(Msg::Copy(words)) => ("copy", words).hash(h),
-                    carried => printed(carried, h),
-                }
-            }
-            std::mem::discriminant(&e.kids).hash(h);
-            if let Kids::Keyed(keying, run) = &e.kids {
-                printed(keying, h);
-                run.keys().for_each(|key| key.hash(h));
-            }
-            for kid in e.kids.nodes() {
-                hashed(kid, h);
-            }
-            // So that a node's last child and its next sibling do not read alike.
-            h.write_u8(0xff);
-        }
-        Node::Foreign((), part) => {
-            part.kind.hash(h);
-            part.key.hash(h);
-            part.props.hash(h);
-        }
-        Node::Block(..) | Node::Lazy(_) => printed(node, h),
-    }
-}
-
-struct Printed<'a, H>(&'a mut H);
-
-impl<H: Hasher> std::fmt::Write for Printed<'_, H> {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        self.0.write(s.as_bytes());
-        Ok(())
-    }
-}
-
-fn printed<H: Hasher>(of: &impl std::fmt::Debug, h: &mut H) {
-    // Writing into a hasher does not fail.
-    let _ = write!(Printed(h), "{of:?}");
-}
-
-impl Hash for Said {
-    fn hash<H: Hasher>(&self, h: &mut H) {
-        std::mem::discriminant(self).hash(h);
-        let (Said::Whole(node) | Said::Growing(node)) = self;
-        hashed(node, h);
-    }
-}
-
-impl Content for Said {
-    type Act = Msg;
-    fn drawn(&self) -> Bubble<Msg> {
-        match self {
-            Said::Whole(node) => Bubble::Drawn(Node::clone(node)),
-            Said::Growing(node) => Bubble::Growing(Node::clone(node)),
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct Item {
     pub(crate) key: Key,
-    pub(crate) message: Message<Said>,
+    pub(crate) message: Message<Bubble<Msg>>,
     /// Why the box refused it.
     pub(crate) refused: Option<String>,
 }

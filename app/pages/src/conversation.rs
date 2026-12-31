@@ -6,7 +6,6 @@ use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::rc::Rc;
 use std::str::FromStr;
 use suzatary_base::conversation_id::DEFAULT;
 
@@ -42,11 +41,11 @@ use crate::places::Place;
 use crate::refused;
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Window};
-use crate::said::{self, Said};
+use crate::said;
 use crate::slices::Slices;
 use crate::worded::Worded;
 use crate::zone;
-use components::{By, Count, Disclosure, Fold, Folds, Go, Label, Message, button};
+use components::{Bubble, By, Count, Disclosure, Fold, Folds, Go, Label, Message, button};
 use prosopon::{Slot, answered, frames, hold, read, stream, watch};
 use viewtree::{Answer, Moment, Scroll};
 
@@ -2245,9 +2244,9 @@ impl Draft {
                 by: self.by,
                 at: Moment(*before),
                 said: if self.growing {
-                    Said::Growing(Rc::new(held))
+                    Bubble::Growing(held)
                 } else {
-                    Said::Whole(Rc::new(held))
+                    Bubble::Drawn(held)
                 },
             },
             refused: None,
