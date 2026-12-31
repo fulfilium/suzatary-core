@@ -48,14 +48,24 @@ pub(crate) enum Found {
     Failed,
 }
 
+/// The line a press is sealed into. Once it has a name, only that name says which turn or refusal is the press's: the
+/// same words may stand twice.
+#[derive(Debug, Clone)]
+enum Sealed {
+    /// The seal has not answered, so the box has not been handed the line.
+    Sealing,
+    /// The tab could not spell it yet, so only its words say which it is.
+    Unnamed,
+    Named(String),
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Press {
     pub(crate) name: Question,
     pub(crate) words: String,
     /// How many turns the conversation had at the press, so its turn is none of those. `None` where no window said.
     since: Option<usize>,
-    /// The line it was sealed into.
-    line: Option<String>,
+    line: Sealed,
     pub(crate) found: Found,
 }
 
@@ -85,7 +95,7 @@ impl Presses {
             name: name.unwrap_or(Question::Pressed(self.0.len())),
             words: words.to_owned(),
             since,
-            line: None,
+            line: Sealed::Sealing,
             found: Found::Pending,
         };
         if let Some((at, held)) = refused.and_then(|at| self.0.get_mut(at).map(|p| (at, p))) {
@@ -99,7 +109,7 @@ impl Presses {
 
     pub(crate) fn sealed_into(&mut self, at: usize, line: Option<String>) {
         if let Some(press) = self.0.get_mut(at) {
-            press.line = line;
+            press.line = line.map_or(Sealed::Unnamed, Sealed::Named);
         }
     }
 
@@ -111,7 +121,7 @@ impl Presses {
     }
 
     /// Finds each pending press in the window: its refusal, or the first turn of a person's that no press has, after
-    /// those there were, of its line or else in its words. Answers the turns found.
+    /// those there were. Answers the turns found.
     pub(crate) fn find(
         &mut self,
         p: &ConversationPayload,
@@ -126,7 +136,7 @@ impl Presses {
             .filter(|line| !retried.contains(*line))
             .collect();
         for press in &mut self.0 {
-            if let (Found::Turn(_), Some(line)) = (&press.found, &press.line)
+            if let (Found::Turn(_), Sealed::Named(line)) = (&press.found, &press.line)
                 && ruled.contains(line.as_str())
             {
                 press.found = Found::Refused(line.clone());
@@ -152,9 +162,9 @@ impl Presses {
                 .enumerate()
                 .filter(|(_, t)| matches!(t.who, Speaker::Person { .. }))
                 .filter(|(_, t)| !taken.contains(&t.index));
-            let of_it = |(at, t): &(usize, &TurnRow)| {
-                (press.line.is_some() && p.lines.get(*at) == press.line.as_ref())
-                    || t.text == press.words
+            let of_it = |(at, t): &(usize, &TurnRow)| match &press.line {
+                Sealed::Named(line) => p.lines.get(*at) == Some(line),
+                Sealed::Sealing | Sealed::Unnamed => t.text == press.words,
             };
             let turn = match press.since {
                 Some(since) => persons.filter(|(_, t)| t.index >= since).find(of_it),
@@ -173,7 +183,11 @@ impl Presses {
                 .find(|(line, _, sent)| {
                     !retried.contains(*line)
                         && !refused.contains(*line)
-                        && (press.line.as_deref() == Some(*line) || sent.text == press.words)
+                        && match &press.line {
+                            Sealed::Sealing => false,
+                            Sealed::Unnamed => sent.text == press.words,
+                            Sealed::Named(of) => of == line,
+                        }
                 });
             if let Some((line, ..)) = ruled {
                 press.found = Found::Refused(line.to_owned());
@@ -240,6 +254,21 @@ mod tests {
             "state": "idle", "first": 0, "total": turns.len(), "again": null, "rounds": []}),
         )
         .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn a_press_takes_no_older_turn_or_refusal_of_the_same_words() {
+        let turn = json!({"index": 0, "text": "why", "at": "2026-09-15T09:00:00", "attempt": "current",
+            "gone": null, "who": "person", "references": [], "attachments": [], "queued": true});
+        let refused = json!([{"line": "old", "ruling": {"type": "Refused", "why": "no",
+            "words": {"type": "Question", "text": "why", "references": [], "files": [], "attachments": []}}}]);
+        let none = BTreeSet::new();
+        let mut presses = Presses::default();
+        let at = presses.press("why", None, None);
+        assert_eq!(presses.find(&window(&[], &refused), &none), vec![]);
+        presses.sealed_into(at, Some("new".to_owned()));
+        let older = window(std::slice::from_ref(&turn), &refused);
+        assert_eq!(presses.find(&older, &none), vec![]);
     }
 
     #[test]
