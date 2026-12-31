@@ -8,6 +8,34 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.58] - 2026-12-31
+
+- Completes `settingstellsnow`: Settings says how each connection is doing now, in plain words
+- Completes `journeyten`: The check of Done and Undo after a release passes every time
+
+### Changed
+- A button in the bar opens an application where you left it: Mail opens on the message you were reading, not on its list. A second press on the application you are in does nothing.
+- A link opens in the pane it stands in, and the way you came is written above the page: an item, its message, the talk about it. A press on a name there goes back to that page and closes nothing.
+- Any two pages can stand side by side. "Beside…" opens an application in a pane of its own, where the window has room for one, and "Close" with the application's name takes a pane away. An application you closed opens again where you left it, also after a reload.
+- The Secretary beside a page is an application like the others. It is about the last page you were on. A question you are writing there stays while you go to other pages.
+- The Secretary no longer opens by itself beside a page you talked about with it. The "Secretary" button in the strip opens it.
+- Settings names each connection by what it does for you, such as "Your Work calendar" or
+  "Notifications on your phone", in words the plugin gives itself (`does` in its `plugin.toml`).
+  A plugin that gives none is "Reading from …" or "Sending through …" and its name. A stored key
+  is "the key of" those words.
+
+### Fixed
+- When you open the app, the list it draws first now holds what you did on this device: a todo
+  you added is there and a todo you finished is not, without waiting for the server to answer.
+- Settings says how each connection did the last time it was used the way it is used now. A
+  plugin that only sends no longer shows a failure from a day it was loaded as a source: it says
+  "Ready. No delivery is recorded yet." until the first delivery after this release, and then
+  when it was last used.
+- A mail account that syncs no longer says "Nothing has checked it yet." when its plugin's
+  permissions differ from the ones its setup asks for.
+- The record of how each connection is doing no longer keeps entries of plugins, links and
+  devices that were removed: the timer that syncs the plugins deletes them.
+
 ## [2.2.57] - 2026-12-30
 
 - Completes `inboxjumpsonce`: The Inbox doesn't jump when your answer arrives
