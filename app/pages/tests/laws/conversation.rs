@@ -1,15 +1,6 @@
 use crate::cards::*;
 use crate::common::*;
 
-/// The separator above a round the worker grouped: the first round's day, then none.
-fn above(first: bool) -> Value {
-    if first {
-        json!({"type": "Day", "label": "Monday 5 October"})
-    } else {
-        json!({"type": "Continues"})
-    }
-}
-
 fn windowed() -> impl Strategy<Value = Value> {
     prop_oneof![
         3 => (proptest::collection::vec(any::<bool>(), 0..5), proposals(), prop::sample::select(vec!["idle", "thinking"]), prop::sample::select(vec!["Asked", "Quiet", "Unheard"])).prop_flat_map(|(shape, cards, state, about)| {
@@ -17,7 +8,7 @@ fn windowed() -> impl Strategy<Value = Value> {
             rows.prop_map(move |turns| {
                 let rounds: Vec<Value> = (0..turns.len())
                     .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null,
-                        "proposals": if i == 0 { json!([0, 1]) } else { json!([]) }, "earlier": [], "above": above(i == 0)}))
+                        "proposals": if i == 0 { json!([0, 1]) } else { json!([]) }, "earlier": []}))
                     .collect();
                 let total = turns.len();
                 let mut c = json!({"title": "talk", "proposals": cards});
@@ -291,10 +282,9 @@ impl Device {
             .collect();
         let shapes: Vec<Value> = rounds
             .iter()
-            .enumerate()
-            .map(|(k, &i)| {
+            .map(|&i| {
                 json!({"key": i, "opening": i, "trace": [], "answer": null,
-                "proposals": [], "earlier": [], "above": above(k == 0)})
+                    "proposals": [], "earlier": []})
             })
             .collect();
         // As the core's window counts it: the turns of the rounds about the reference, else every turn.
@@ -445,7 +435,11 @@ fn messages_drawn(seen: &viewtree::dom::Seen, said: &mut Vec<(String, String)>) 
                 .to_owned();
             said.push((side, text_of(kids)));
         }
-        None => kids.iter().for_each(|k| messages_drawn(k, said)),
+        None => {
+            for k in kids {
+                messages_drawn(k, said);
+            }
+        }
     }
 }
 
@@ -453,7 +447,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// A round's question is the reader's message and its answer the secretary's after it, in the
-    /// rounds' order; what the box refused stands last, on the reader's side.
+    /// rounds' order. What the box refused is on the reader's side, last, or before a question still
+    /// unanswered, whose answer must grow at the end.
     #[test]
     fn each_round_is_a_question_and_then_its_answer(answered in proptest::collection::vec(any::<bool>(), 0..6), refused: bool) {
         let mut turns: Vec<Value> = Vec::new();
@@ -475,10 +470,11 @@ proptest! {
                 opening + 1
             });
             rounds.push(json!({"key": round, "opening": opening, "trace": [], "answer": answer,
-                "proposals": [], "earlier": [], "above": above(round == 0)}));
+                "proposals": [], "earlier": []}));
         }
         let waiting = if refused {
-            expected.push(("mine", "refused words;".to_owned()));
+            let at = expected.len() - usize::from(answered.last() == Some(&false));
+            expected.insert(at, ("mine", "refused words;".to_owned()));
             json!([{"line": "own", "ruling": {"type": "Refused", "why": "too long",
                 "words": {"type": "Question", "text": "refused words;", "references": [], "files": [], "attachments": []}}}])
         } else {
@@ -494,7 +490,9 @@ proptest! {
         drawn_after(&mut rt, &answer);
         let mut said = Vec::new();
         let seen = viewtree::dom::fresh(&<conversation::Conversation as viewtree::Program>::view(rt.model()));
-        seen.iter().for_each(|s| messages_drawn(s, &mut said));
+        for s in &seen {
+            messages_drawn(s, &mut said);
+        }
         prop_assert_eq!(said.len(), expected.len(), "{:?}", said);
         for ((side, words), (want_side, want)) in said.iter().zip(&expected) {
             prop_assert_eq!(side, want_side, "{:?}", said);

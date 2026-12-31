@@ -1,5 +1,7 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
+use std::collections::BTreeSet;
+
 use crate::layers::Sheeted;
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
@@ -540,7 +542,7 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     let Reading::Val { v } = &m.stream else {
         return Vec::new();
     };
-    let Some((line, sent)) = refused::question(&v.stream.refused) else {
+    let Some((line, sent)) = refused::question(&v.stream.refused, &BTreeSet::new()) else {
         return Vec::new();
     };
     let Some(outs) = m.composer.place(&sent) else {

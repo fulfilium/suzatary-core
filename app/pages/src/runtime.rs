@@ -447,7 +447,7 @@ pub enum Local {
         chosen: Vec<String>,
         pages: u32,
     },
-    /// Grouped into rounds on the owner's days (`Windowed`).
+    /// Grouped into rounds (`Windowed`).
     Window {
         id: String,
         window: Window,

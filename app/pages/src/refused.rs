@@ -2,6 +2,8 @@
 //! question placed into an empty composer, or else shown with Copy and Dismiss. Placing the same
 //! words twice is one write, and acting is a join of names, so any number of tabs may do either.
 
+use std::collections::BTreeSet;
+
 use components::{Go, button};
 use suzatary_topics::wire::topics::{Doing, GivenBack, Ruling, Waiting};
 use viewtree::{Node, view};
@@ -75,10 +77,15 @@ fn declined_words(act: Doing, why: &str) -> String {
 /// The first refusal that is a question, its line and its words as the composer holds what was
 /// sent: what a composer that takes words back places. A title is never placed: no place the
 /// device keeps edits one, so it stays here until the person acts.
-pub(crate) fn question(waiting: &[Waiting]) -> Option<(String, composer::Sent)> {
+pub(crate) fn question(
+    waiting: &[Waiting],
+    skip: &BTreeSet<String>,
+) -> Option<(String, composer::Sent)> {
     rows(waiting).into_iter().find_map(|row| match row {
-        Row::Words { line, words, .. } => Some((line.to_owned(), sent(words)?)),
-        Row::Act { .. } => None,
+        Row::Words { line, words, .. } if !skip.contains(line) => {
+            Some((line.to_owned(), sent(words)?))
+        }
+        Row::Words { .. } | Row::Act { .. } => None,
     })
 }
 

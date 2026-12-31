@@ -2447,9 +2447,8 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-with);
 }
 
-/* THE ANSWER'S PLACE (§4.8): the last row of the column, where the answer
-   will land — Queued, Thinking · 12 s, Searching mail · 3 checked, then the
-   answer itself, block by block. While a question is held at the top of the
+/* THE ANSWER'S PLACE: under the talk, Stop while the box answers and the
+   last answer asked again once it has. While a question is held at the top of the
    box, `.answerroom` under it is the room its answer grows into (§4.9), its
    height set by the transcript. */
 .answerplace {

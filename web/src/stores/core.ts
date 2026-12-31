@@ -410,7 +410,7 @@ export interface Lines extends Written, Refusable, Pulls {
     about: string | undefined,
     memory: string | undefined,
   ) => string;
-  /** `asked` is `{before?, limit?, about?, from?}` and `offsets` the zone's `[{from, minutes}]`, as JSON. */
+  /** `asked` is `{before?, limit?, about?, from?}` as JSON. */
   window: (id: string, inbox: InboxThread, asked: string, memory: string | undefined, page: string, whole: boolean) => Printed;
   /** `whole`: the device's pull of the skeleton has ended whole, so it names every conversation. */
   search: (q: string, whole: boolean) => string;

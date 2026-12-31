@@ -123,9 +123,10 @@ pub enum Ask {
     Card(card::Asking),
     Composer(composer::Asking),
     Slice,
+    Tapped,
 }
 
-viewtree::kinded!(Ask: Said, Regenerate, Stop, Rename, Forget, Erase, Acted, Card, Composer, Slice);
+viewtree::kinded!(Ask: Said, Regenerate, Stop, Rename, Forget, Erase, Acted, Card, Composer, Slice, Tapped);
 
 /// A question as said, handed back to the composer, as an edit where it was one, if the seal fails.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -329,6 +330,8 @@ pub struct Model {
     renaming: Option<String>,
     sent: Option<JustSent>,
     retried: BTreeSet<String>,
+    /// When the last question was sent from a page that held no window, in epoch milliseconds.
+    tapped: u64,
 }
 
 /// The question just sent, until a window holds it.
@@ -632,6 +635,7 @@ impl Program for Conversation {
             renaming: None,
             sent: None,
             retried: BTreeSet::new(),
+            tapped: 0,
             id,
         };
         m.asked = match first {
@@ -911,12 +915,14 @@ fn say(m: &mut Model, sent: &composer::Sent, resent: Option<String>) -> Vec<Effe
         resent,
         ..Spoken::from(sent)
     };
-    m.sent = Some(match m.held {
-        Held::Loaded { .. } => JustSent::Awaited(sent.text.clone()),
-        Held::Loading | Held::Unheard | Held::Failed(_) | Held::NotHere(..) | Held::Refused(_) => {
-            JustSent::Drawn(sent.text.clone())
-        }
-    });
+    let (just, tapped) = match m.held {
+        Held::Loaded { .. } => (JustSent::Awaited(sent.text.clone()), None),
+        Held::Loading | Held::Unheard | Held::Failed(_) | Held::NotHere(..) | Held::Refused(_) => (
+            JustSent::Drawn(sent.text.clone()),
+            Some(Effect::Other(AppEffect::Now { ask: Ask::Tapped })),
+        ),
+    };
+    m.sent = Some(just);
     // Sealed in the tab and drawn at once; the box's acceptance of the line is its answer. An edit
     // asks the question the person chose to edit again, in these words.
     let asking = runtime::Asking::of(sent);
@@ -941,10 +947,13 @@ fn say(m: &mut Model, sent: &composer::Sent, resent: Option<String>) -> Vec<Effe
             seen: drawn_lines(m),
         },
     };
-    vec![Effect::Other(AppEffect::Core {
-        ask: Ask::Said(Box::new(spoken)),
-        question: runtime::Core::Line { line },
-    })]
+    tapped
+        .into_iter()
+        .chain([Effect::Other(AppEffect::Core {
+            ask: Ask::Said(Box::new(spoken)),
+            question: runtime::Core::Line { line },
+        })])
+        .collect()
 }
 
 fn stop(m: &mut Model) -> Vec<Effect> {
@@ -1520,9 +1529,12 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
     let sealed = || answered::<runtime::Sealed>(a.clone()).err();
     let refused = match &ask {
         Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase(_) | Ask::Rename { .. } => sealed(),
-        Ask::Acted | Ask::Forget(_) | Ask::Card(_) | Ask::Composer(_) | Ask::Slice => {
-            answered::<Kept>(a.clone()).err()
-        }
+        Ask::Acted
+        | Ask::Forget(_)
+        | Ask::Card(_)
+        | Ask::Composer(_)
+        | Ask::Slice
+        | Ask::Tapped => answered::<Kept>(a.clone()).err(),
     };
     match ask {
         Ask::Said(spoken) => answered_said(m, *spoken, refused),
@@ -1569,6 +1581,10 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
         Ask::Composer(c) => {
             let outs = m.composer.answered(&c, a);
             composed(m, outs)
+        }
+        Ask::Tapped => {
+            m.tapped = answered::<u64>(a).unwrap_or(m.tapped);
+            Vec::new()
         }
         Ask::Slice => {
             m.shown.more(rounds_held(m), |i| round_words(&m.held, i));
@@ -1851,7 +1867,8 @@ fn owed_by_the_box(p: &ConversationPayload) -> ConversationState {
 /// the same words. A title stays on the refusal. Where the person has typed since, the question
 /// stays there too.
 fn taken_back(m: &mut Model) -> Vec<Effect> {
-    let Some((line, sent)) = payload(m).and_then(|p| refused::question(&p.waiting)) else {
+    let Some((line, sent)) = payload(m).and_then(|p| refused::question(&p.waiting, &m.retried))
+    else {
         return Vec::new();
     };
     let Some(outs) = m.composer.place(&sent) else {
@@ -2385,16 +2402,25 @@ fn messages(m: &Model) -> Vec<said::Item> {
         }
         landing = None;
     }
-    // A message with no time of its own stands at the one before it, or else where the conversation opened.
-    let mut before = payload(m).and_then(|p| zone::ms(&p.opened)).unwrap_or(0);
+    // A message with no time of its own stands at the one before it, or else where the conversation
+    // opened, or where no window says that, at the tap that sent it.
+    let mut before = payload(m)
+        .and_then(|p| zone::ms(&p.opened))
+        .unwrap_or_else(|| i64::try_from(m.tapped).unwrap_or(i64::MAX));
+    // The talk may grow only its last row, so a refusal stands before a question still being answered.
+    let waits = drafts
+        .iter()
+        .rposition(|d| unanswered && matches!(d.key, said::Key::Asked(_)));
+    let after = drafts.split_off(waits.unwrap_or(drafts.len()));
     let mut items: Vec<said::Item> = drafts.into_iter().map(|d| d.item(&mut before)).collect();
-    if let Some(just) = stays {
-        items.push(sending(just.words()).item(&mut before));
-    }
     items.extend(refusals(m).map(|(draft, why)| said::Item {
         refused: Some(why),
         ..draft.item(&mut before)
     }));
+    items.extend(after.into_iter().map(|d| d.item(&mut before)));
+    if let Some(just) = stays {
+        items.push(sending(just.words()).item(&mut before));
+    }
     items.extend(landing.map(|live| {
         Draft {
             key: said::Key::Landing,
@@ -2728,7 +2754,7 @@ mod tests {
                 "queued": state != "idle" && i + 1 == turns}))
             .collect();
         let rounds: Vec<_> = (0..turns)
-            .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": [], "above": {"type": "Continues"}}))
+            .map(|i| json!({"key": i, "opening": i, "trace": [], "answer": null, "proposals": [], "earlier": []}))
             .collect();
         let body = json!({"type": "Read", "about": "Asked", "payload": {"read": {"id": "c", "title": "", "model": "", "opened": "", "turns": rows,
             "lines": (0..turns).map(|i| format!("{i:064x}")).collect::<Vec<_>>(),
