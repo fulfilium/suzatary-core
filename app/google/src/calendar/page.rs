@@ -23,7 +23,7 @@ fn calendar_row(entry: &super::Entry) -> CalendarRow {
         time: entry.time(),
         title: entry.title().to_owned(),
         place: (!place.is_empty()).then(|| place.to_owned()),
-        calendars: entry.calendars().into_iter().map(str::to_owned).collect(),
+        calendars: entry.calendars().into_iter().collect(),
         status: status.to_owned(),
         notes: (status != "confirmed")
             .then(|| status.to_owned())

@@ -97,30 +97,51 @@ fn two_stores_read_as_their_union() {
 /// A one-off moved in one calendar keeps both times, and each line says the copies disagree.
 #[test]
 fn copies_that_disagree_are_all_shown_and_say_so() {
-    let at = |calendar: &str, key: &str, when: &str| {
-        let mut copy = occurrence("a", key, "Call", when, Status::Confirmed);
-        copy.id = OccurrenceId::new(CalendarName::parse(calendar).expect("a name"), "a", key)
+    let at = |calendar: &str, key: u32, hour: u32, status| {
+        let when = format!("2026-10-05T{hour}:00:00Z/2026-10-05T{hour}:30:00Z");
+        let key = format!("20261005T{key}0000Z");
+        let mut copy = occurrence("a", &key, "Call", &when, status);
+        copy.id = OccurrenceId::new(CalendarName::parse(calendar).expect("a name"), "a", &key)
             .expect("an id");
         copy
     };
-    let days = week(&read(&[
-        at(
-            "PLUGIN_ICS_HOME",
-            "20261005T130000Z",
-            "2026-10-05T13:00:00Z/2026-10-05T14:00:00Z",
-        ),
-        at(
-            "PLUGIN_ICS_WORK",
-            "20261005T150000Z",
-            "2026-10-05T15:00:00Z/2026-10-05T16:00:00Z",
-        ),
-    ]));
-    let disagree: Vec<bool> = days[0]
-        .entries
-        .iter()
-        .map(|entry| entry.disagrees)
-        .collect();
-    assert_eq!(disagree, [true, true]);
+    let lines = |copies: &[Occurrence]| -> Vec<(bool, usize)> {
+        week(&read(copies))[0]
+            .entries
+            .iter()
+            .map(|entry| (entry.disagrees, entry.events()))
+            .collect()
+    };
+    let (home, work) = ("PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK");
+    let (yes, gone) = (Status::Confirmed, Status::Cancelled);
+    assert_eq!(
+        [
+            // A one-off each calendar first saw at another time.
+            lines(&[at(home, 13, 13, yes), at(work, 15, 15, yes)]),
+            // One moved after both had seen it.
+            lines(&[
+                at(home, 13, 13, gone),
+                at(home, 15, 15, yes),
+                at(work, 13, 13, yes),
+            ]),
+            // Two calendars holding different instances of one series.
+            lines(&[
+                at(home, 13, 13, yes),
+                at(home, 15, 15, yes),
+                at(work, 13, 13, yes),
+                at(work, 15, 15, yes),
+                at("PLUGIN_ICS_ADA", 17, 17, yes),
+            ]),
+            // One instance moved onto another.
+            lines(&[at(home, 13, 15, yes), at(home, 15, 15, yes)]),
+        ],
+        [
+            vec![(true, 1), (true, 1)],
+            vec![(true, 1), (true, 1), (true, 1)],
+            vec![(false, 1), (false, 1), (false, 1)],
+            vec![(false, 2)],
+        ]
+    );
 }
 
 /// Copies drawn from few calendars, `UID`s and readings, so they often meet.

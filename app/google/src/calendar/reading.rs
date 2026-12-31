@@ -84,22 +84,48 @@ impl Entry {
     }
 
     /// The name of each calendar that carries it: the provider's, once a sync has stored it,
-    /// else the account's label.
+    /// else the account's label, which also tells apart two that the provider names alike.
     #[must_use]
-    pub fn calendars(&self) -> BTreeSet<&str> {
-        self.copies()
-            .map(|(id, content)| match content.calendar_name() {
-                "" => id.calendar().label(),
-                named => named,
+    pub fn calendars(&self) -> BTreeSet<String> {
+        let mut named: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for (id, content) in self.copies() {
+            let label = id.calendar().label();
+            let name = match content.calendar_name() {
+                "" => label,
+                name => name,
+            };
+            named.entry(name).or_default().insert(label);
+        }
+        named
+            .into_iter()
+            .flat_map(|(name, labels)| {
+                let alike = labels.len() > 1;
+                labels.into_iter().map(move |label| {
+                    if alike {
+                        format!("{name} ({label})")
+                    } else {
+                        name.to_owned()
+                    }
+                })
             })
             .collect()
     }
 
-    /// How many events, by `UID`, the line joins: above one, they are alike and may not be one.
+    /// How many events the line joins: for each `UID`, the most instances one calendar has on it.
+    /// Above one, they are alike and may not be one thing.
     #[must_use]
     pub fn events(&self) -> usize {
-        let uids: BTreeSet<&str> = self.copies().map(|(id, _)| id.uid()).collect();
-        uids.len()
+        let mut held: BTreeMap<&str, BTreeMap<&CalendarName, BTreeSet<&str>>> = BTreeMap::new();
+        for (id, _) in self.copies() {
+            held.entry(id.uid())
+                .or_default()
+                .entry(id.calendar())
+                .or_default()
+                .insert(id.occurrence());
+        }
+        held.values()
+            .filter_map(|calendars| calendars.values().map(BTreeSet::len).max())
+            .sum()
     }
 
     /// Everyone any copy names, and as many more as the fullest copy counts beyond them.
@@ -158,9 +184,9 @@ pub struct Likeness {
     pub lines: usize,
     /// Occurrences, by `UID` and original start, that two or more calendars carry.
     pub occurrences_in_two_calendars: usize,
-    /// Lines that join events with different `UID`s, all in one calendar.
+    /// Lines on which one calendar has events with different `UID`s.
     pub lines_of_two_events_in_one_calendar: usize,
-    /// Lines that join events with different `UID`s, from two or more calendars.
+    /// Lines that join events with different `UID`s from two or more calendars.
     pub lines_of_two_events_across_calendars: usize,
     /// Events of one calendar with an instance keyed by a date and another by a time.
     pub events_keyed_by_a_date_and_a_time: usize,
@@ -223,11 +249,15 @@ impl Calendar {
             }
             let ids = std::iter::once(first).chain(rest).map(|(id, _)| id);
             let uids: BTreeSet<&str> = ids.clone().map(OccurrenceId::uid).collect();
-            let calendars: BTreeSet<&CalendarName> = ids.map(OccurrenceId::calendar).collect();
-            match (uids.len() > 1, calendars.len() > 1) {
-                (true, true) => read.lines_of_two_events_across_calendars += 1,
-                (true, false) => read.lines_of_two_events_in_one_calendar += 1,
-                (false, _) => {}
+            let calendars: BTreeSet<&CalendarName> =
+                ids.clone().map(OccurrenceId::calendar).collect();
+            let within: BTreeSet<(&CalendarName, &str)> =
+                ids.map(|id| (id.calendar(), id.uid())).collect();
+            if within.len() > calendars.len() {
+                read.lines_of_two_events_in_one_calendar += 1;
+            }
+            if uids.len() > 1 && calendars.len() > 1 {
+                read.lines_of_two_events_across_calendars += 1;
             }
         }
         for statuses in titled.values().filter(|statuses| statuses.len() > 1) {
@@ -293,28 +323,41 @@ impl Calendar {
         self.occurrences.keys()
     }
 
-    /// The occurrences whose copies disagree: they show different things, or two calendars
-    /// carry their event and share no original start of it, as when one moved a one-off.
+    /// The occurrences whose copies disagree: they show different things, or two calendars each
+    /// have one standing instance of their event, at different original starts, and show it
+    /// differently, as when one moved a one-off.
     fn disputed(&self) -> BTreeSet<&OccurrenceId> {
+        type Starts<'a> = BTreeMap<&'a str, BTreeSet<Shown<'a>>>;
         let mut readings: BTreeMap<(&str, &str), BTreeSet<Shown>> = BTreeMap::new();
-        let mut starts: BTreeMap<&str, BTreeMap<&CalendarName, BTreeSet<&str>>> = BTreeMap::new();
+        let mut standing: BTreeMap<&str, BTreeMap<&CalendarName, Starts>> = BTreeMap::new();
         for (id, content) in self.copies() {
             readings
                 .entry((id.uid(), id.occurrence()))
                 .or_default()
                 .insert(Shown::of(id, content));
-            starts
-                .entry(id.uid())
-                .or_default()
-                .entry(id.calendar())
-                .or_default()
-                .insert(id.occurrence());
+            if content.status() != Status::Cancelled {
+                standing
+                    .entry(id.uid())
+                    .or_default()
+                    .entry(id.calendar())
+                    .or_default()
+                    .entry(id.occurrence())
+                    .or_default()
+                    .insert(Shown::of(id, content));
+            }
         }
         let apart = |uid| {
-            starts.get(uid).is_some_and(|calendars| {
-                calendars
-                    .values()
-                    .any(|one| calendars.values().any(|other| one.is_disjoint(other)))
+            let singles: Vec<(&&str, &BTreeSet<Shown>)> = standing
+                .get(uid)
+                .into_iter()
+                .flat_map(BTreeMap::values)
+                .filter(|starts| starts.len() == 1)
+                .filter_map(BTreeMap::first_key_value)
+                .collect();
+            singles.iter().any(|(start, shown)| {
+                singles
+                    .iter()
+                    .any(|(other, seen)| start != other && shown.is_disjoint(seen))
             })
         };
         self.ids()

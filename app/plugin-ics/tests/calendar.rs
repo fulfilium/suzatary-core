@@ -708,14 +708,19 @@ fn one_thing_that_happens_is_one_line() {
         SUMMARY:Standup\r\n";
     let changed = "UID:s@example.test\r\nRECURRENCE-ID;VALUE=DATE:20261007\r\n\
         DTSTART:20261007T160000Z\r\nSUMMARY:Standup, later\r\n";
+    let days = "UID:d@example.test\r\nDTSTART;VALUE=DATE:20261006\r\nRRULE:FREQ=DAILY;COUNT=2\r\n\
+        SUMMARY:Fair\r\n";
+    let timed = "UID:d@example.test\r\nRECURRENCE-ID:20261007T000000Z\r\n\
+        DTSTART;VALUE=DATE:20261007\r\nSUMMARY:Fair, last day\r\n";
     assert_eq!(
         [
             lines(&[HOME, WORK], &calendar_of(&[call]), 6),
             lines(&[HOME], &calendar_of(&[call, again]), 6),
             lines(&[HOME], &calendar_of(&[series, changed]), 7),
+            lines(&[HOME], &calendar_of(&[days, timed]), 7),
         ],
-        [1, 1, 1],
-        "two calendars, two UIDs, a changed instance named by its date"
+        [1, 1, 1, 1],
+        "two calendars, two UIDs, a changed instance named by its date, or by a time"
     );
 }
 

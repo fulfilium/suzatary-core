@@ -200,8 +200,9 @@ impl Zones {
         Duration::try_seconds(seconds)
     }
 
-    /// The instance an override replaces. A date naming one of a timed series is that day's
-    /// instance, at the series' time.
+    /// The instance an override replaces, in its series' form: a date naming one of a timed
+    /// series is that day's instance at the series' time, and a time naming one of an all-day
+    /// series is its date.
     fn original(
         &self,
         event: &Component<'_>,
@@ -214,7 +215,9 @@ impl Zones {
             (Moment::Date(day), Some(Moment::Time(at, zone))) => {
                 Moment::Time(day.and_time(at.time()), zone)
             }
-            (Moment::Date(_) | Moment::Time(..), _) => named,
+            (Moment::Time(at, _), Some(Moment::Date(_))) => Moment::Date(at.date()),
+            (Moment::Date(_), Some(Moment::Date(_)) | None)
+            | (Moment::Time(..), Some(Moment::Time(..)) | None) => named,
         })
     }
 
