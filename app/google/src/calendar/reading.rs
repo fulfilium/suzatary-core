@@ -1,5 +1,6 @@
 //! The store read: each occurrence's content, and the days a reader asks for.
 
+use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -147,7 +148,95 @@ impl<'a> Shown<'a> {
     }
 }
 
+/// One copy, borrowed.
+type CopyRef<'a> = (&'a OccurrenceId, &'a Content);
+
+/// How a store's copies fall into lines: numbers alone, so it can be shown from a live store.
+#[derive(Debug, Default)]
+pub struct Likeness {
+    pub copies: usize,
+    pub lines: usize,
+    /// Occurrences, by `UID` and original start, that two or more calendars carry.
+    pub occurrences_in_two_calendars: usize,
+    /// Lines that join events with different `UID`s, all in one calendar.
+    pub lines_of_two_events_in_one_calendar: usize,
+    /// Lines that join events with different `UID`s, from two or more calendars.
+    pub lines_of_two_events_across_calendars: usize,
+    /// Lines that join two original starts of one `UID`.
+    pub lines_of_two_starts_of_one_event: usize,
+    pub occurrences_that_disagree: usize,
+    /// Times and titles that still make more than one line.
+    pub times_and_titles_on_two_lines: usize,
+    /// Of those, the ones with a cancelled line beside a standing one.
+    pub cancelled_beside_standing: usize,
+}
+
 impl Calendar {
+    /// Each line's copies, the first apart: a line has at least one.
+    fn lines(&self) -> BTreeMap<Shown<'_>, (CopyRef<'_>, Vec<CopyRef<'_>>)> {
+        let mut lines = BTreeMap::new();
+        for (id, content) in self.copies() {
+            match lines.entry(Shown::of(id, content)) {
+                Slot::Vacant(slot) => {
+                    slot.insert(((id, content), Vec::new()));
+                }
+                Slot::Occupied(mut slot) => slot.get_mut().1.push((id, content)),
+            }
+        }
+        lines
+    }
+
+    #[must_use]
+    pub fn likeness(&self) -> Likeness {
+        let mut read = Likeness {
+            copies: self.copies().count(),
+            occurrences_that_disagree: self
+                .disputed()
+                .iter()
+                .map(|id| (id.uid(), id.occurrence()))
+                .collect::<BTreeSet<_>>()
+                .len(),
+            ..Likeness::default()
+        };
+        let mut carriers: BTreeMap<(&str, &str), BTreeSet<&CalendarName>> = BTreeMap::new();
+        for id in self.ids() {
+            carriers
+                .entry((id.uid(), id.occurrence()))
+                .or_default()
+                .insert(id.calendar());
+        }
+        read.occurrences_in_two_calendars = carriers.values().filter(|c| c.len() > 1).count();
+        let mut titled: BTreeMap<(&When, &str), Vec<Status>> = BTreeMap::new();
+        for (shown, (first, rest)) in self.lines() {
+            read.lines += 1;
+            if !shown.title.is_empty() {
+                let lines = titled.entry((shown.when, shown.title)).or_default();
+                lines.push(shown.status);
+            }
+            let ids = std::iter::once(first).chain(rest).map(|(id, _)| id);
+            let uids: BTreeSet<&str> = ids.clone().map(OccurrenceId::uid).collect();
+            let starts: BTreeSet<(&str, &str)> =
+                ids.clone().map(|id| (id.uid(), id.occurrence())).collect();
+            let calendars: BTreeSet<&CalendarName> = ids.map(OccurrenceId::calendar).collect();
+            if starts.len() > uids.len() {
+                read.lines_of_two_starts_of_one_event += 1;
+            }
+            match (uids.len() > 1, calendars.len() > 1) {
+                (true, true) => read.lines_of_two_events_across_calendars += 1,
+                (true, false) => read.lines_of_two_events_in_one_calendar += 1,
+                (false, _) => {}
+            }
+        }
+        for statuses in titled.values().filter(|statuses| statuses.len() > 1) {
+            read.times_and_titles_on_two_lines += 1;
+            let cancelled = statuses.iter().filter(|s| **s == Status::Cancelled).count();
+            if cancelled > 0 && cancelled < statuses.len() {
+                read.cancelled_beside_standing += 1;
+            }
+        }
+        read
+    }
+
     /// Every writer believed, since the store has one writer and no trust to apply; a write that
     /// does not read as an occurrence is counted, never shown.
     #[must_use]
@@ -244,34 +333,24 @@ impl Calendar {
         count: u32,
         to_local: &dyn Fn(NaiveDateTime) -> NaiveDateTime,
     ) -> Vec<Day> {
-        let mut lines: BTreeMap<Shown, Vec<(&OccurrenceId, &Content)>> = BTreeMap::new();
-        for (id, content) in self.copies() {
-            lines
-                .entry(Shown::of(id, content))
-                .or_default()
-                .push((id, content));
-        }
         let disputed = self.disputed();
         let mut by_day: BTreeMap<NaiveDate, Vec<Entry>> = first
             .iter_days()
             .take(count as usize)
             .map(|date| (date, Vec::new()))
             .collect();
-        for (shown, copies) in lines {
+        for (shown, (one, more)) in self.lines() {
             let local = match shown.when {
                 When::Timed { start, end } => Some((to_local(*start), to_local(*end))),
                 When::AllDay { .. } => None,
             };
-            let disagrees = copies.iter().any(|(id, _)| disputed.contains(id));
-            let mut copies = copies
-                .into_iter()
-                .map(|(id, content)| (id.clone(), content.clone()));
-            let Some(first) = copies.next() else {
-                continue;
-            };
+            let held = |(id, content): CopyRef| (id.clone(), content.clone());
+            let disagrees = std::iter::once(&one)
+                .chain(&more)
+                .any(|(id, _)| disputed.contains(id));
             let entry = Entry {
-                first,
-                rest: copies.collect(),
+                first: held(one),
+                rest: more.into_iter().map(held).collect(),
                 local,
                 disagrees,
             };

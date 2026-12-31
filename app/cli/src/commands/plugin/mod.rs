@@ -4,7 +4,8 @@
 
 mod admit;
 pub mod bundled;
-pub(crate) mod calendar_read_back;
+pub(crate) mod calendar_copies;
+mod calendar_read_back;
 pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
@@ -70,6 +71,9 @@ enum Command {
     /// Hold every declared plugin's bundle to its pin and to the host's laws over its tapes:
     /// what a deploy runs before it moves any unit.
     Admit(AdmitArgs),
+    /// Print how the calendar stores' copies fall into lines, in numbers alone: no title,
+    /// address or name. Writes nothing.
+    CalendarCopies,
 }
 
 /// Where the declared plugins' bundles are read.
@@ -127,6 +131,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Compare(args) => compare::compare(path, &args.account),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
+        Command::CalendarCopies => calendar_copies::print(path),
     }
 }
 
