@@ -513,20 +513,22 @@ pub fn mentions(text: &str) -> Vec<Reference> {
 pub fn mentioned(text: &str) -> Vec<(std::ops::Range<usize>, Reference)> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let bounded = at == 0 || !word(bytes[at - 1]);
-        match bounded.then(|| candidate(&bytes[at..])).flatten() {
-            Some(len) => {
-                // A candidate is ASCII, so its ends are on character boundaries.
-                if let Ok(reference) = text[at..at + len].parse::<Reference>() {
-                    found.push((at..at + len, reference));
-                }
-                // The next candidate needs a boundary this one did not take.
-                at += len + 1;
-            }
-            None => at += 1,
+    // Where the next candidate may start: it needs a boundary the one before did not take.
+    let mut free = 0;
+    // A scheme is the whole run of word bytes before a `:`, so nothing else is compared.
+    for (colon, _) in text.match_indices(':') {
+        let at = bytes[..colon]
+            .iter()
+            .rposition(|b| !word(*b))
+            .map_or(0, |before| before + 1);
+        let Some(len) = candidate(&bytes[at..]).filter(|_| at >= free) else {
+            continue;
+        };
+        // A candidate is ASCII, so its ends are on character boundaries.
+        if let Ok(reference) = text[at..at + len].parse::<Reference>() {
+            found.push((at..at + len, reference));
         }
+        free = at + len + 1;
     }
     found
 }
@@ -583,10 +585,6 @@ fn slashed(
 }
 
 fn candidate(s: &[u8]) -> Option<usize> {
-    // Every scheme starts with one of these: a long answer is not compared with each at every byte.
-    if !matches!(s.first(), Some(b't' | b'm' | b'b' | b'p' | b'r' | b'n')) {
-        return None;
-    }
     let spelled = |scheme: &str| s.strip_prefix(scheme.as_bytes());
     let with = |scheme: &str, len: Option<usize>| len.map(|l| scheme.len() + l);
     if let Some(r) = spelled("todo:+") {
