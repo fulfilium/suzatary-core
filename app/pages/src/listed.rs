@@ -1,30 +1,11 @@
 //! A page's rows as the library's list, kept in the order the page has them.
 
+use std::collections::BTreeMap;
+
 use components::{Answered, Empty, Go, Title, item, link, list};
 use viewtree::Node;
 use viewtree::gap::Mark;
-use viewtree::optic::{All, Entries};
-
-/// Rows under names of their own, in the order given. The library's rows are a map's entries, and a
-/// map would order these by name.
-struct InOrder<T>(Vec<(String, T)>);
-
-impl<T: 'static> Entries for InOrder<T> {
-    type Key = (usize, String);
-    type Item = T;
-
-    fn keys(&self) -> Vec<(usize, String)> {
-        self.0
-            .iter()
-            .enumerate()
-            .map(|(at, (name, _))| (at, name.clone()))
-            .collect()
-    }
-
-    fn get(&self, (at, _): &(usize, String)) -> Option<&T> {
-        self.0.get(*at).map(|(_, row)| row)
-    }
-}
+use viewtree::optic::All;
 
 /// One row: a title over its facts, what a tap on it opens, and its button.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -52,8 +33,7 @@ pub(crate) enum Press<A> {
     Spent {
         label: &'static str,
     },
-    /// The box refused the act: its words stand where the facts stood, so the row keeps its
-    /// height, and the button asks again.
+    /// The box refused the act: its words stand where the facts stood, and the button asks again.
     Refused {
         label: &'static str,
         act: A,
@@ -92,9 +72,15 @@ where
     A: Clone + std::hash::Hash + 'static,
     M: Clone + 'static,
 {
+    // The list takes a map's entries: the place in front of each name keeps the page's order.
+    let rows: BTreeMap<(usize, String), Line<A>> = rows
+        .into_iter()
+        .enumerate()
+        .map(|(at, (name, line))| ((at, name), line))
+        .collect();
     list(
-        &All::<InOrder<Line<A>>>::new(),
-        &InOrder(rows),
+        &All::<BTreeMap<(usize, String), Line<A>>>::new(),
+        &rows,
         Answered::In,
         0,
         class,
