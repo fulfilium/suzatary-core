@@ -162,8 +162,8 @@ pub struct Likeness {
     pub lines_of_two_events_in_one_calendar: usize,
     /// Lines that join events with different `UID`s, from two or more calendars.
     pub lines_of_two_events_across_calendars: usize,
-    /// Lines that join two original starts of one `UID`.
-    pub lines_of_two_starts_of_one_event: usize,
+    /// Events of one calendar with an instance keyed by a date and another by a time.
+    pub events_keyed_by_a_date_and_a_time: usize,
     pub occurrences_that_disagree: usize,
     /// Times and titles that still make more than one line.
     pub times_and_titles_on_two_lines: usize,
@@ -206,6 +206,14 @@ impl Calendar {
                 .insert(id.calendar());
         }
         read.occurrences_in_two_calendars = carriers.values().filter(|c| c.len() > 1).count();
+        let mut forms: BTreeMap<(&CalendarName, &str), BTreeSet<bool>> = BTreeMap::new();
+        for id in self.ids() {
+            forms
+                .entry((id.calendar(), id.uid()))
+                .or_default()
+                .insert(id.occurrence().contains('T'));
+        }
+        read.events_keyed_by_a_date_and_a_time = forms.values().filter(|f| f.len() > 1).count();
         let mut titled: BTreeMap<(&When, &str), Vec<Status>> = BTreeMap::new();
         for (shown, (first, rest)) in self.lines() {
             read.lines += 1;
@@ -215,12 +223,7 @@ impl Calendar {
             }
             let ids = std::iter::once(first).chain(rest).map(|(id, _)| id);
             let uids: BTreeSet<&str> = ids.clone().map(OccurrenceId::uid).collect();
-            let starts: BTreeSet<(&str, &str)> =
-                ids.clone().map(|id| (id.uid(), id.occurrence())).collect();
             let calendars: BTreeSet<&CalendarName> = ids.map(OccurrenceId::calendar).collect();
-            if starts.len() > uids.len() {
-                read.lines_of_two_starts_of_one_event += 1;
-            }
             match (uids.len() > 1, calendars.len() > 1) {
                 (true, true) => read.lines_of_two_events_across_calendars += 1,
                 (true, false) => read.lines_of_two_events_in_one_calendar += 1,

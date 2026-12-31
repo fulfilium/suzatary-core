@@ -30,8 +30,8 @@ pub(super) fn print(path: &Path) -> anyhow::Result<()> {
             likeness.lines_of_two_events_across_calendars,
         ),
         (
-            "lines of two original starts of one event",
-            likeness.lines_of_two_starts_of_one_event,
+            "events keyed by both a date and a time",
+            likeness.events_keyed_by_a_date_and_a_time,
         ),
         (
             "occurrences that disagree",
