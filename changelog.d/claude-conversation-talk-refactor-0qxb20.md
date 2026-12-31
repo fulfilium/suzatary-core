@@ -5,3 +5,5 @@
   the box refused says why and offers Try again.
 - A question stays the same message from the moment you send it, and the row for its answer is
   there at once, so the answer arrives in that row instead of as something new.
+- A question kept on your device shows why at once, and Try again sends it without showing it a
+  second time.
