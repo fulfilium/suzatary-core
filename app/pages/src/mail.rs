@@ -379,27 +379,28 @@ fn what(w: &MailWatch) -> String {
 }
 
 fn watch_line(m: &Model, w: &MailWatch) -> Line<String> {
-    let until = when(&m.flags.context.offsets, &w.until);
-    let mut facts = vec![Fact::Words(format!("until {until}"))];
     let asked = runtime::Act::CancelWatch {
         watch: w.id.clone(),
     };
-    let cancel = Press::Sends {
-        label: "Cancel",
-        act: w.id.clone(),
+    let writes = matches!(m.flags.context.gate, Gate::Writes);
+    let standing = writes.then(|| m.asks.standing(&asked)).flatten();
+    let until = || format!("until {}", when(&m.flags.context.offsets, &w.until));
+    let (label, act) = ("Cancel", w.id.clone());
+    // One line of facts in every state, so that the row keeps its height.
+    let (fact, press) = match standing {
+        None => (until(), Press::Without),
+        Some(Pending::Quiet) => (until(), Press::Sends { label, act }),
+        Some(Pending::Waiting) => ("Cancelling…".to_owned(), Press::Spent { label }),
+        Some(Pending::Refused { e }) => (
+            until(),
+            Press::Refused {
+                label,
+                act,
+                words: e,
+            },
+        ),
     };
-    let press = match (m.flags.context.gate, m.asks.standing(&asked)) {
-        (Gate::Reads | Gate::Views, _) | (Gate::Writes, None) => Press::Without,
-        (Gate::Writes, Some(Pending::Quiet)) => cancel,
-        (Gate::Writes, Some(Pending::Waiting)) => {
-            facts.push(Fact::Words("Cancelling…".to_owned()));
-            Press::Spent { label: "Cancel" }
-        }
-        (Gate::Writes, Some(Pending::Refused { e })) => {
-            facts.push(Fact::Words(e));
-            cancel
-        }
-    };
+    let facts = vec![Fact::Words(fact)];
     Line {
         title: format!("Watching for {}", what(w)),
         facts,

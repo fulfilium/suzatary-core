@@ -52,6 +52,13 @@ pub(crate) enum Press<A> {
     Spent {
         label: &'static str,
     },
+    /// The box refused the act: its words stand where the facts stood, so the row keeps its
+    /// height, and the button asks again.
+    Refused {
+        label: &'static str,
+        act: A,
+        words: String,
+    },
 }
 
 fn draw<A: Clone + 'static>(
@@ -70,11 +77,13 @@ fn draw<A: Clone + 'static>(
         None => row,
     };
     match &line.press {
-        Press::Without => row,
-        Press::Sends { label, act } => row.press(*label, act.clone()),
-        Press::Spent { label } => row.spent(*label),
+        Press::Without => row.draw(mark),
+        Press::Sends { label, act } => row.press(*label, act.clone()).draw(mark),
+        Press::Spent { label } => row.spent(*label).draw(mark),
+        Press::Refused { label, act, words } => {
+            row.press(*label, act.clone()).draw(Mark::Refused { words })
+        }
     }
-    .draw(mark)
 }
 
 /// The rows as a list of `class`, or `empty` where there are none.
