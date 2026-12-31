@@ -2385,7 +2385,8 @@ fn messages(m: &Model) -> Vec<said::Item> {
         }
         landing = None;
     }
-    let mut before = 0;
+    // A message with no time of its own stands at the one before it, or else where the conversation opened.
+    let mut before = payload(m).and_then(|p| zone::ms(&p.opened)).unwrap_or(0);
     let mut items: Vec<said::Item> = drafts.into_iter().map(|d| d.item(&mut before)).collect();
     if let Some(just) = stays {
         items.push(sending(just.words()).item(&mut before));

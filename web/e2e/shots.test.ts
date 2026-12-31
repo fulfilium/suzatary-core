@@ -2267,6 +2267,37 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // A question the box refused: the message says why and offers Try again; tried again with the box out of reach, the
+  // words stand once and say they are sending.
+  {
+    name: "conversation-retried",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page, picture): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery"));
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      // Held until other words stand in the composer: an empty composer takes a refused question back, and its
+      // message goes with it.
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.type("#compose", "a question the box refuses");
+      await page.click(".composesend");
+      await page.untilHeld();
+      await page.type("#compose", "and the next one");
+      await page.refuseObjects(["/api/stores/lines/objects"], "this device may not write here");
+      const again = `[...document.querySelectorAll(".prosopon-talk button")].find((b) => b.textContent === "Try again")`;
+      await page.waitFor(`${again} !== undefined`, { timeout: 20000 });
+      await picture("conversation-refused");
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.evaluate(`${again}.click()`);
+      await page.waitFor(`[...document.querySelectorAll(".prosopon-message .prosopon-reached")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await releaseOffline();
+      await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
+    },
+  },
   // Regenerate at rest, and pressed while the box is out of reach: the question says it is sending, and no second
   // Regenerate or Edit is offered over it.
   ...(["before", "held"] as const).map((state): Shot => ({
