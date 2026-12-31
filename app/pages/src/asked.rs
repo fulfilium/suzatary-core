@@ -110,13 +110,28 @@ impl Presses {
         }
     }
 
-    /// Finds each pending press in the window: its refusal, or the turn of a person's that no press has, of its line
-    /// wherever it stands, or else the first in its words after those there were. Answers the turns found.
+    /// Finds each pending press in the window: its refusal, or the first turn of a person's that no press has, after
+    /// those there were, of its line or else in its words. Answers the turns found.
     pub(crate) fn find(
         &mut self,
         p: &ConversationPayload,
         retried: &BTreeSet<String>,
     ) -> Vec<usize> {
+        // The box refuses a line whose turn stood while it was on its way: that turn is another's from then on.
+        let ruled: BTreeSet<&str> = p
+            .waiting
+            .iter()
+            .filter_map(refused::asked)
+            .map(|(line, ..)| line)
+            .filter(|line| !retried.contains(*line))
+            .collect();
+        for press in &mut self.0 {
+            if let (Found::Turn(_), Some(line)) = (&press.found, &press.line)
+                && ruled.contains(line.as_str())
+            {
+                press.found = Found::Refused(line.clone());
+            }
+        }
         let mut taken: BTreeSet<usize> = self.0.iter().filter_map(Press::turn).collect();
         let mut refused: BTreeSet<String> = self
             .0
@@ -131,21 +146,20 @@ impl Presses {
             if press.found != Found::Pending {
                 continue;
             }
-            let persons = || {
-                p.turns
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| matches!(t.who, Speaker::Person { .. }))
-                    .filter(|(_, t)| !taken.contains(&t.index))
+            let mut persons = p
+                .turns
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| matches!(t.who, Speaker::Person { .. }))
+                .filter(|(_, t)| !taken.contains(&t.index));
+            let of_it = |(at, t): &(usize, &TurnRow)| {
+                (press.line.is_some() && p.lines.get(*at) == press.line.as_ref())
+                    || t.text == press.words
             };
-            // A question sent again stands where its refused turn counted, so only the words ask where.
-            let of_line = persons()
-                .find(|(at, _)| press.line.is_some() && p.lines.get(*at) == press.line.as_ref());
-            let worded = |(_, t): &(usize, &TurnRow)| t.text == press.words;
-            let turn = of_line.or_else(|| match press.since {
-                Some(since) => persons().filter(|(_, t)| t.index >= since).find(worded),
-                None => persons().rfind(worded),
-            });
+            let turn = match press.since {
+                Some(since) => persons.filter(|(_, t)| t.index >= since).find(of_it),
+                None => persons.rfind(of_it),
+            };
             if let Some((_, t)) = turn {
                 press.found = Found::Turn(t.index);
                 taken.insert(t.index);
@@ -215,26 +229,38 @@ impl Press {
 mod tests {
     use std::collections::BTreeSet;
 
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::{ConversationPayload, Found, Presses};
 
-    /// A question sent again takes the place its refused turn counted in.
+    fn window(turns: &[Value], waiting: &Value) -> ConversationPayload {
+        serde_json::from_value(
+            json!({"id": "c", "title": "", "model": "", "opened": "", "turns": turns,
+            "lines": vec!["a"; turns.len()], "proposals": [], "unplaced": [], "waiting": waiting,
+            "state": "idle", "first": 0, "total": turns.len(), "again": null, "rounds": []}),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
     #[test]
-    fn a_turn_of_the_presss_line_is_its_own_though_it_stands_below_the_count_at_the_press() {
+    fn a_press_whose_turn_the_box_then_refuses_is_refused_and_sent_again_finds_its_new_turn() {
         let turn = json!({"index": 0, "text": "why", "at": "2026-09-15T09:00:00", "attempt": "current",
             "gone": null, "who": "person", "references": [], "attachments": [], "queued": true});
-        let window: ConversationPayload = serde_json::from_value(json!({"id": "c", "title": "",
-            "model": "", "opened": "", "turns": [turn], "lines": ["a"], "proposals": [], "unplaced": [],
-            "waiting": [], "state": "queued", "first": 0, "total": 1, "again": null, "rounds": []}))
-        .unwrap_or_else(|e| panic!("{e}"));
+        let refused = json!([{"line": "a", "ruling": {"type": "Refused", "why": "no",
+            "words": {"type": "Question", "text": "why", "references": [], "files": [], "attachments": []}}}]);
+        let none = BTreeSet::new();
         let mut presses = Presses::default();
-        let at = presses.press("why", Some(1), None);
+        let at = presses.press("why", Some(0), None);
         presses.sealed_into(at, Some("a".to_owned()));
-        assert_eq!(presses.find(&window, &BTreeSet::new()), vec![0]);
-        assert_eq!(
-            presses.iter().next().map(|p| &p.found),
-            Some(&Found::Turn(0))
+        presses.find(&window(std::slice::from_ref(&turn), &json!([])), &none);
+        presses.find(&window(&[], &refused), &none);
+        let found = |presses: &Presses| presses.iter().map(|p| p.found.clone()).collect::<Vec<_>>();
+        assert_eq!(found(&presses), vec![Found::Refused("a".to_owned())]);
+        assert_eq!(presses.press("why", Some(0), Some("a")), at);
+        presses.find(
+            &window(&[turn], &json!([])),
+            &BTreeSet::from(["a".to_owned()]),
         );
+        assert_eq!(found(&presses), vec![Found::Turn(0)]);
     }
 }
