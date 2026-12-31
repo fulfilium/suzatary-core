@@ -18,7 +18,6 @@ pub enum Composer {
     Here,
 }
 
-/// A page that says what can be done on it.
 pub trait Offered: Program {
     const COMPOSER: Composer = Composer::Away;
 

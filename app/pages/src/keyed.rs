@@ -1,5 +1,4 @@
-//! A page with its keys: the page's own program, the list of what can be done on it, the sheet of
-//! keys and the command palette, all read from that one list.
+//! A page with its sheet of keys and its command palette.
 
 use std::convert::Infallible;
 use std::marker::PhantomData;
@@ -40,7 +39,6 @@ type Acts<M> = Vec<(String, Msg<M>)>;
 
 pub struct Offering<P>(Infallible, PhantomData<P>);
 
-/// What the wrapper itself holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hold {
     Todos,
@@ -67,66 +65,63 @@ pub struct Model<M> {
 pub enum Msg<M> {
     Page(M),
     Keys(Pressed<Msg<M>>),
-    /// The palette asked for.
     Commands,
     Go(Route),
     Palette(palette::Ev),
-    /// The press on the palette's header, which Escape and a tap beside it make too.
     Shut,
     Host(Box<Input>),
 }
 
-#[derive(Debug, Clone)]
-pub enum Effect<E> {
-    Page(E),
-    Own(runtime::Effect<palette::Ask>),
-}
-
-#[derive(Debug, Serialize)]
+/// The page's own or the wrapper's. A page may take no input, so what it cannot read is the wrapper's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(untagged)]
-pub enum Told<T> {
-    Page(T),
-    Own(runtime::Effect<Handle>),
+pub enum Either<P, O> {
+    Page(P),
+    Own(O),
 }
 
-impl<T: Answerable> Answerable for Told<T> {
+impl<P: Answerable, O: Answerable> Answerable for Either<P, O> {
     fn answerer(&self) -> Option<Answerer> {
         match self {
-            Told::Page(told) => told.answerer(),
-            Told::Own(told) => told.answerer(),
+            Self::Page(told) => told.answerer(),
+            Self::Own(told) => told.answerer(),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Slot<S> {
-    Page(S),
-    Own(Own),
-}
-
-impl<S: Kinded> Kinded for Slot<S> {
+impl<P: Kinded, O: Kinded> Kinded for Either<P, O> {
     fn kind(&self) -> &'static str {
         match self {
-            Slot::Page(slot) => slot.kind(),
-            Slot::Own(slot) => slot.kind(),
+            Self::Page(slot) => slot.kind(),
+            Self::Own(slot) => slot.kind(),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
-pub enum Sub<S> {
-    Page(S),
-    Own(runtime::Sub),
+impl<P: FromJson, O: FromJson> FromJson for Either<P, O> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read()
+            .map(Self::Page)
+            .or_else(|_| at.read().map(Self::Own))
+    }
+}
+
+impl<P: Frontier, O: Frontier> Frontier for Either<P, O> {
+    fn at(&self) -> ReadAt {
+        match self {
+            Self::Page(input) => input.at(),
+            Self::Own(input) => input.at(),
+        }
+    }
 }
 
 impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
     type Model = Model<P::Model>;
     type Msg = Msg<P::Msg>;
-    type Effect = Effect<P::Effect>;
+    type Effect = Either<P::Effect, runtime::Effect<palette::Ask>>;
     type Flags = P::Flags;
-    type Slot = Slot<P::Slot>;
-    type Sub = Sub<P::Sub>;
+    type Slot = Either<P::Slot, Own>;
+    type Sub = Either<P::Sub, runtime::Sub>;
 
     fn init(flags: P::Flags) -> (Self::Model, Vec<Self::Effect>) {
         let (page, effects) = P::init(flags);
@@ -136,14 +131,14 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
             palette: None,
             inset: Inset::NONE,
         };
-        (model, effects.into_iter().map(Effect::Page).collect())
+        (model, effects.into_iter().map(Either::Page).collect())
     }
 
     fn update(m: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect> {
         match msg {
             Msg::Page(msg) => P::update(&mut m.page, msg)
                 .into_iter()
-                .map(Effect::Page)
+                .map(Either::Page)
                 .collect(),
             Msg::Keys(pressed) => {
                 let letters = m.keyboard.letters();
@@ -151,7 +146,7 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
                 let now = m.keyboard.letters();
                 let mut out = Vec::new();
                 if now != letters {
-                    out.push(Effect::Own(runtime::Effect::Other(
+                    out.push(Either::Own(runtime::Effect::Other(
                         AppEffect::SetRegister {
                             register: Register::Kept {
                                 key: LETTERS.to_owned(),
@@ -196,10 +191,10 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
             Source::Slot(s) => Source::Slot(slot(s)),
         };
         match msg {
-            Msg::Page(msg) => P::holds(msg).map(|source| of(source, Slot::Page)),
+            Msg::Page(msg) => P::holds(msg).map(|source| of(source, Either::Page)),
             Msg::Host(input) => input.reading_of().map(|source| match source {
                 Source::Context => Source::Context,
-                Source::Slot(s) => Source::Slot(Slot::Own(s)),
+                Source::Slot(s) => Source::Slot(Either::Own(s)),
             }),
             Msg::Keys(_) | Msg::Commands | Msg::Go(_) | Msg::Palette(_) | Msg::Shut => None,
         }
@@ -227,8 +222,8 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
             }
         }
         let own: runtime::Listening<Hold, palette::Ask> = own.into_iter().collect();
-        let own = own.map(Slot::Own, Sub::Own);
-        let page = P::subscriptions(&m.page).map(Slot::Page, Sub::Page);
+        let own = own.map(Either::Own, Either::Own);
+        let page = P::subscriptions(&m.page).map(Either::Page, Either::Page);
         page.iter()
             .chain(own.iter())
             .map(|(slot, source)| (slot.clone(), source.clone()))
@@ -265,14 +260,14 @@ impl<P: Offered<Msg: 'static> + 'static> Offering<P> {
         (rows, does)
     }
 
-    fn chose(m: &mut Model<P::Model>, ev: palette::Ev) -> Vec<Effect<P::Effect>> {
+    fn chose(m: &mut Model<P::Model>, ev: palette::Ev) -> Vec<<Self as Program>::Effect> {
         let (acts, does) = Self::acts(m);
         let Some(find) = &mut m.palette else {
             return Vec::new();
         };
         let then = match ev {
             palette::Ev::Typed(words) => {
-                return find.typed(words).into_iter().map(Effect::Own).collect();
+                return find.typed(words).into_iter().map(Either::Own).collect();
             }
             palette::Ev::Move(by) => {
                 find.move_by(&acts, by);
@@ -296,29 +291,29 @@ impl<P: Offered<Msg: 'static> + 'static> Offering<P> {
 }
 
 /// The palette opens, its field focused, and reads once that frame is out.
-fn open<M, E>(m: &mut Model<M>) -> Vec<Effect<E>> {
+fn open<M, E>(m: &mut Model<M>) -> Vec<Either<E, runtime::Effect<palette::Ask>>> {
     if m.palette.is_some() {
         return Vec::new();
     }
     m.palette = Some(Find::open());
     vec![
-        Effect::Own(runtime::Effect::Focus {
+        Either::Own(runtime::Effect::Focus {
             field: palette::FIELD.to_owned(),
         }),
-        Effect::Own(runtime::Effect::Timer {
+        Either::Own(runtime::Effect::Timer {
             ask: palette::Ask::Opened,
             after: 0,
         }),
     ]
 }
 
-fn go<M, E>(m: &mut Model<M>, route: &Route) -> Vec<Effect<E>> {
+fn go<M, E>(m: &mut Model<M>, route: &Route) -> Vec<Either<E, runtime::Effect<palette::Ask>>> {
     m.palette = None;
-    vec![Effect::Own(runtime::Effect::Go { href: route.href() })]
+    vec![Either::Own(runtime::Effect::Go { href: route.href() })]
 }
 
 /// What the host told the wrapper.
-fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Effect<E>> {
+fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect<palette::Ask>>> {
     let effects = match input {
         Input::Held { ask, reading, .. } => {
             match (ask, &mut m.palette) {
@@ -357,7 +352,7 @@ fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Effect<E>> {
         },
         Input::Context(_) | Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
     };
-    effects.into_iter().map(Effect::Own).collect()
+    effects.into_iter().map(Either::Own).collect()
 }
 
 /// The palette in a `components::Sheet` of the app's stack, named `Find` there.
@@ -373,14 +368,13 @@ fn frame<M: Clone + 'static>(inset: Inset, body: Node<Msg<M>>) -> Node<Msg<M>> {
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Shut, || body))] }
 }
 
-/// An input as the host prints it, whose handle says whether the page or the wrapper asked.
-pub trait Routed: Sized {
+/// What the host prints for a program, whose handle says whether the page or the wrapper asked.
+pub trait Routed<O>: Sized {
     fn handle(&self) -> Option<Handle>;
-    /// The input as the wrapper reads it, where the handle is one of its own.
-    fn own(self) -> Option<runtime::Wire>;
+    fn own(self) -> Option<O>;
 }
 
-impl Routed for runtime::Wire {
+impl Routed<runtime::Wire> for runtime::Wire {
     fn handle(&self) -> Option<Handle> {
         match self {
             runtime::Wire::Held { ask, .. }
@@ -399,85 +393,9 @@ impl Routed for runtime::Wire {
     }
 }
 
-impl Routed for viewtree::node::Never {
-    fn handle(&self) -> Option<Handle> {
-        match *self {}
-    }
-
-    fn own(self) -> Option<runtime::Wire> {
-        match self {}
-    }
-}
-
-impl<I: Routed> Routed for page::Input<I> {
-    fn handle(&self) -> Option<Handle> {
-        match self {
-            page::Input::Unreached(handle)
-            | page::Input::Refused(handle, _)
-            | page::Input::Online(handle) => Some(*handle),
-            page::Input::Page(input) => input.handle(),
-        }
-    }
-
-    fn own(self) -> Option<runtime::Wire> {
-        match self {
-            page::Input::Page(input) => input.own(),
-            page::Input::Unreached(_) | page::Input::Refused(..) | page::Input::Online(_) => None,
-        }
-    }
-}
-
-impl<I: Routed> Routed for page::Pressed<I> {
-    fn handle(&self) -> Option<Handle> {
-        match self {
-            page::Pressed::Offer(page::Offer::Undo { ask } | page::Offer::Waited { ask }) => {
-                Some(*ask)
-            }
-            page::Pressed::Page(input) => input.handle(),
-        }
-    }
-
-    fn own(self) -> Option<runtime::Wire> {
-        match self {
-            page::Pressed::Page(input) => input.own(),
-            page::Pressed::Offer(_) => None,
-        }
-    }
-}
-
 type Answers = prosopon::Reply<Handle, Handle>;
 
-/// What the host sends the page's program, or the wrapper's own: a page may take no input at all, so
-/// what it cannot read is read as the wrapper's.
-pub enum Either<P, O> {
-    Page(P),
-    Own(O),
-}
-
-impl<P: FromJson, O: FromJson> FromJson for Either<P, O> {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        at.read()
-            .map(Self::Page)
-            .or_else(|_| at.read().map(Self::Own))
-    }
-}
-
-impl<P: Frontier, O: Frontier> Frontier for Either<P, O> {
-    fn at(&self) -> ReadAt {
-        match self {
-            Self::Page(input) => input.at(),
-            Self::Own(input) => input.at(),
-        }
-    }
-}
-
-/// [`Routed`], for the inputs whose answer comes beside them.
-pub trait RoutedReply: Sized {
-    fn handle(&self) -> Option<Handle>;
-    fn own(self) -> Option<Answers>;
-}
-
-impl RoutedReply for Answers {
+impl Routed<Answers> for Answers {
     fn handle(&self) -> Option<Handle> {
         match self {
             prosopon::Reply::Held { ask, .. } | prosopon::Reply::Answered { ask } => Some(*ask),
@@ -489,17 +407,53 @@ impl RoutedReply for Answers {
     }
 }
 
-impl RoutedReply for viewtree::node::Never {
+impl<O> Routed<O> for viewtree::node::Never {
     fn handle(&self) -> Option<Handle> {
         match *self {}
     }
 
-    fn own(self) -> Option<Answers> {
+    fn own(self) -> Option<O> {
         match self {}
     }
 }
 
-impl<R: RoutedReply> RoutedReply for page::Reply<R> {
+impl<O, I: Routed<O>> Routed<O> for page::Input<I> {
+    fn handle(&self) -> Option<Handle> {
+        match self {
+            page::Input::Unreached(handle)
+            | page::Input::Refused(handle, _)
+            | page::Input::Online(handle) => Some(*handle),
+            page::Input::Page(input) => input.handle(),
+        }
+    }
+
+    fn own(self) -> Option<O> {
+        match self {
+            page::Input::Page(input) => input.own(),
+            page::Input::Unreached(_) | page::Input::Refused(..) | page::Input::Online(_) => None,
+        }
+    }
+}
+
+impl<O, I: Routed<O>> Routed<O> for page::Pressed<I> {
+    fn handle(&self) -> Option<Handle> {
+        match self {
+            page::Pressed::Offer(page::Offer::Undo { ask } | page::Offer::Waited { ask }) => {
+                Some(*ask)
+            }
+            page::Pressed::Page(input) => input.handle(),
+        }
+    }
+
+    fn own(self) -> Option<O> {
+        match self {
+            page::Pressed::Page(input) => input.own(),
+            page::Pressed::Offer(_) => None,
+        }
+    }
+}
+
+impl<O, R: Routed<O>> Routed<O> for page::Reply<R> {
     fn handle(&self) -> Option<Handle> {
         match self {
             page::Reply::Store(handle, ..) => Some(*handle),
@@ -507,7 +461,7 @@ impl<R: RoutedReply> RoutedReply for page::Reply<R> {
         }
     }
 
-    fn own(self) -> Option<Answers> {
+    fn own(self) -> Option<O> {
         match self {
             page::Reply::Page(reply) => reply.own(),
             page::Reply::Store(..) => None,
@@ -517,16 +471,18 @@ impl<R: RoutedReply> RoutedReply for page::Reply<R> {
 
 impl<P> Hosted for Offering<P>
 where
-    P: Offered<Msg: 'static> + Hosted<Input: Routed, Reply: RoutedReply> + 'static,
+    P: Offered<Msg: 'static>
+        + Hosted<Input: Routed<runtime::Wire>, Reply: Routed<Answers>>
+        + 'static,
     P::Model: Clone,
 {
-    type Told = Told<P::Told>;
+    type Told = Either<P::Told, runtime::Effect<Handle>>;
     fn told(effect: Self::Effect, mut ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told {
         match effect {
-            Effect::Page(effect) => Told::Page(P::told(effect, |slot| ask(Slot::Page(slot)))),
-            Effect::Own(effect) => Told::Own(prosopon::told(
+            Either::Page(effect) => Either::Page(P::told(effect, |slot| ask(Either::Page(slot)))),
+            Either::Own(effect) => Either::Own(prosopon::told(
                 effect,
-                |slot: prosopon::Slot<Hold, _, Never>| ask(Slot::Own(slot)),
+                |slot: prosopon::Slot<Hold, _, Never>| ask(Either::Own(slot)),
             )),
         }
     }
@@ -541,7 +497,7 @@ where
             Either::Own(input) => input.handle(),
         };
         match handle.and_then(ask) {
-            Some(Slot::Own(own)) => match input {
+            Some(Either::Own(own)) => match input {
                 Either::Page(input) => input.own()?,
                 Either::Own(input) => input,
             }
@@ -549,8 +505,8 @@ where
             .map(|i| Msg::Host(Box::new(i.bare()))),
             slot => match input {
                 Either::Page(input) => P::input(input, |_| match slot {
-                    Some(Slot::Page(slot)) => Some(slot),
-                    Some(Slot::Own(_)) | None => None,
+                    Some(Either::Page(slot)) => Some(slot),
+                    Some(Either::Own(_)) | None => None,
                 })
                 .map(Msg::Page),
                 Either::Own(_) => None,
@@ -569,7 +525,7 @@ where
             Either::Own(reply) => reply.handle(),
         };
         match handle.and_then(ask) {
-            Some(Slot::Own(own)) => match reply {
+            Some(Either::Own(own)) => match reply {
                 Either::Page(reply) => reply.own()?,
                 Either::Own(reply) => reply,
             }
@@ -577,8 +533,8 @@ where
             .map(|r| Msg::Host(Box::new(r.with(text)))),
             slot => match reply {
                 Either::Page(reply) => P::reply(reply, text, |_| match slot {
-                    Some(Slot::Page(slot)) => Some(slot),
-                    Some(Slot::Own(_)) | None => None,
+                    Some(Either::Page(slot)) => Some(slot),
+                    Some(Either::Own(_)) | None => None,
                 })
                 .map(Msg::Page),
                 Either::Own(_) => None,
@@ -602,7 +558,7 @@ mod tests {
     use viewtree::dom::{Seen, fresh, page_laws};
     use viewtree::kit::Reading;
 
-    use super::{Effect, Hold, Input, Msg, Offering};
+    use super::{Either, Hold, Input, Msg, Offering};
     use crate::palette::{Ask, Ev};
     use crate::runtime::{self, Context, Keys, Opened};
     use crate::unknown::{self, Unknown};
@@ -807,7 +763,7 @@ mod tests {
                 }
                 let (_, effects) = rt.step(msg(act));
                 for e in effects {
-                    if let Effect::Own(runtime::Effect::Get { ask: Ask::Mail(q), .. }) = e {
+                    if let Either::Own(runtime::Effect::Get { ask: Ask::Mail(q), .. }) = e {
                         prop_assert_eq!(q, typed, "asked for words that are not typed");
                     }
                 }

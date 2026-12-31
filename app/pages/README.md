@@ -9,8 +9,7 @@ sums (`runtime`), compiled to wasm for the tab, where `web/src/prosopon` paints 
 - `runtime` holds what a host hands a page (`Context`, `Reading`, `Answer`) and what a page asks
   of it (`Effect`); `scripts/wire.sh` writes their TypeScript to `web/src/wire/generated/pages.ts`.
 - `places` names the places a page links to.
-- `keys::Offered` says what can be done on a page, once; `keyed::Offering` draws the page with
-  its keys, the sheet of keys and the command palette, all read from that list.
+- `keyed::Offering` draws a page with its keys and the palette, from `keys::Offered`.
 
 ## Depends on
 
