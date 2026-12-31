@@ -8,6 +8,7 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{Edge, Fold, Inset, Keyboard, Pressed, Switch};
+use prodrome_json::{At, FromJson, Refused};
 use serde::Serialize;
 use serde_json::json;
 use suzatary_topics::wire::topics::ConversationsPayload;
@@ -18,7 +19,9 @@ use viewtree::node::{el, slot};
 use viewtree::page;
 use viewtree::program::{Program, Sealed};
 use viewtree::subs::Subs;
-use viewtree::{Answerable, Answerer, Handle, Kinded, Moment, Node, Source, Tag, view};
+use viewtree::{
+    Answerable, Answerer, Frontier, Handle, Kinded, Moment, Node, ReadAt, Source, Tag, view,
+};
 
 use crate::keys::{self, Offered};
 use crate::layers::Sheeted;
@@ -444,6 +447,30 @@ impl<I: Routed> Routed for page::Pressed<I> {
 
 type Answers = prosopon::Reply<Handle, Handle>;
 
+/// What the host sends the page's program, or the wrapper's own: a page may take no input at all, so
+/// what it cannot read is read as the wrapper's.
+pub enum Either<P, O> {
+    Page(P),
+    Own(O),
+}
+
+impl<P: FromJson, O: FromJson> FromJson for Either<P, O> {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read()
+            .map(Self::Page)
+            .or_else(|_| at.read().map(Self::Own))
+    }
+}
+
+impl<P: Frontier, O: Frontier> Frontier for Either<P, O> {
+    fn at(&self) -> ReadAt {
+        match self {
+            Self::Page(input) => input.at(),
+            Self::Own(input) => input.at(),
+        }
+    }
+}
+
 /// [`Routed`], for the inputs whose answer comes beside them.
 pub trait RoutedReply: Sized {
     fn handle(&self) -> Option<Handle>;
@@ -504,34 +531,58 @@ where
         }
     }
 
-    type Input = P::Input;
+    type Input = Either<P::Input, runtime::Wire>;
     fn input(
         input: Self::Input,
         ask: impl FnOnce(Handle) -> Option<Self::Slot>,
     ) -> Option<Self::Msg> {
-        match input.handle().and_then(ask) {
-            Some(Slot::Own(own)) => input
-                .own()?
-                .resolve(|_| Some(own))
-                .map(|i| Msg::Host(Box::new(i.bare()))),
-            Some(Slot::Page(slot)) => P::input(input, |_| Some(slot)).map(Msg::Page),
-            None => P::input(input, |_| None).map(Msg::Page),
+        let handle = match &input {
+            Either::Page(input) => input.handle(),
+            Either::Own(input) => input.handle(),
+        };
+        match handle.and_then(ask) {
+            Some(Slot::Own(own)) => match input {
+                Either::Page(input) => input.own()?,
+                Either::Own(input) => input,
+            }
+            .resolve(|_| Some(own))
+            .map(|i| Msg::Host(Box::new(i.bare()))),
+            slot => match input {
+                Either::Page(input) => P::input(input, |_| match slot {
+                    Some(Slot::Page(slot)) => Some(slot),
+                    Some(Slot::Own(_)) | None => None,
+                })
+                .map(Msg::Page),
+                Either::Own(_) => None,
+            },
         }
     }
 
-    type Reply = P::Reply;
+    type Reply = Either<P::Reply, Answers>;
     fn reply(
         reply: Self::Reply,
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Self::Slot>,
     ) -> Option<Self::Msg> {
-        match reply.handle().and_then(ask) {
-            Some(Slot::Own(own)) => reply
-                .own()?
-                .resolve(|_| Some(own))
-                .map(|r| Msg::Host(Box::new(r.with(text)))),
-            Some(Slot::Page(slot)) => P::reply(reply, text, |_| Some(slot)).map(Msg::Page),
-            None => P::reply(reply, text, |_| None).map(Msg::Page),
+        let handle = match &reply {
+            Either::Page(reply) => reply.handle(),
+            Either::Own(reply) => reply.handle(),
+        };
+        match handle.and_then(ask) {
+            Some(Slot::Own(own)) => match reply {
+                Either::Page(reply) => reply.own()?,
+                Either::Own(reply) => reply,
+            }
+            .resolve(|_| Some(own))
+            .map(|r| Msg::Host(Box::new(r.with(text)))),
+            slot => match reply {
+                Either::Page(reply) => P::reply(reply, text, |_| match slot {
+                    Some(Slot::Page(slot)) => Some(slot),
+                    Some(Slot::Own(_)) | None => None,
+                })
+                .map(Msg::Page),
+                Either::Own(_) => None,
+            },
         }
     }
 
