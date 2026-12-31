@@ -381,7 +381,7 @@ mod tests {
                     time: "09:00–10:00".to_owned(),
                     title: stranger.to_owned(),
                     place: Some("Room #4".to_owned()),
-                    calendar: "WORK".to_owned(),
+                    calendars: vec!["WORK".to_owned()],
                     status: "cancelled".to_owned(),
                     notes: vec!["cancelled".to_owned()],
                 }],
