@@ -34,7 +34,10 @@ impl Verb for Calendar {
     type Answer = Value;
     const NAME: &'static str = "calendar";
     const DESCRIPTION: &'static str = "The owner's calendars, day by day, as the calendar plugin last \
-        synced them (every 15 minutes): each occurrence's time, title, place, calendar, status, \
+        synced them (every 15 minutes): one line for the copies that show the same time, title, place \
+        and status, with every calendar that carries it \
+        (`matching_events` above 1: events with different ids, which may be two; `copies_disagree`: \
+        another line shows the same occurrence otherwise), \
         attendees' names, and `unnamed`, how many more attendees it lists whose names it does not \
         keep (none given, a name holding an email address or too long, or past the first fifty; \
         the owner counts as an attendee where the calendar lists them). `from` is the first day (YYYY-MM-DD, today when absent) and `days` how many (1 to 60, \
@@ -74,17 +77,21 @@ pub fn listed(days: &[Day]) -> Value {
                 json!({
                     "date": day.date.to_string(),
                     "weekday": day.date.weekday().to_string(),
-                    "events": day.entries.iter().map(|entry| json!({
-                        "time": entry.time(),
-                        "title": entry.content.title(),
-                        "place": entry.content.place(),
-                        "calendar": entry.calendar(),
-                        "status": entry.content.status().as_str(),
-                        "attendees": entry.content.attendees().named().iter()
-                            .map(AttendeeName::as_str).collect::<Vec<_>>(),
-                        "unnamed": entry.content.attendees().unnamed(),
-                        "conflicted": entry.conflicted,
-                    })).collect::<Vec<_>>(),
+                    "events": day.entries.iter().map(|entry| {
+                        let attendees = entry.attendees();
+                        json!({
+                            "time": entry.time(),
+                            "title": entry.title(),
+                            "place": entry.place(),
+                            "calendars": entry.calendars(),
+                            "status": entry.status().as_str(),
+                            "attendees": attendees.named().iter()
+                                .map(AttendeeName::as_str).collect::<Vec<_>>(),
+                            "unnamed": attendees.unnamed(),
+                            "matching_events": entry.events(),
+                            "copies_disagree": entry.disagrees,
+                        })
+                    }).collect::<Vec<_>>(),
                 })
             })
             .collect(),

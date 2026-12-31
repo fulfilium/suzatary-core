@@ -28,8 +28,12 @@ impl Clocked {
     }
 }
 
-impl suzatary_google::calendar::effect::Calendar for Clocked {
-    fn days(&self, first: NaiveDate, count: u32) -> Result<Vec<Day>, StoreError> {
+impl Clocked {
+    /// Every copy the stores hold.
+    ///
+    /// # Errors
+    /// A store does not read.
+    pub fn read(&self) -> Result<Reading, StoreError> {
         let mut read = Reading::default();
         for place in &self.stores {
             let Some(store) = place.read()? else {
@@ -39,7 +43,13 @@ impl suzatary_google::calendar::effect::Calendar for Clocked {
                 read.append(Reading::of(&frontier(&store.nodes()?)));
             }
         }
-        Ok(read.days(first, count, &|utc| self.zone.wall(utc)))
+        Ok(read)
+    }
+}
+
+impl suzatary_google::calendar::effect::Calendar for Clocked {
+    fn days(&self, first: NaiveDate, count: u32) -> Result<Vec<Day>, StoreError> {
+        Ok(self.read()?.days(first, count, &|utc| self.zone.wall(utc)))
     }
 }
 

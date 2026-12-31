@@ -201,19 +201,19 @@ impl suzatary_google::calendar::effect::Calendar for Held {
         let name = CalendarName::parse("PLUGIN_ICS_WORK").expect("a name");
         let entries = held
             .iter()
-            .map(|(uid, title, when, status)| Entry {
-                id: OccurrenceId::new(name.clone(), uid, "20261112").expect("an id"),
-                content: Content::new(
-                    (*title).to_owned(),
-                    *when,
-                    String::new(),
-                    Attendees::of([] as [&str; 0], 0),
-                    *status,
-                    String::new(),
+            .map(|(uid, title, when, status)| {
+                Entry::alone(
+                    OccurrenceId::new(name.clone(), uid, "20261112").expect("an id"),
+                    Content::new(
+                        (*title).to_owned(),
+                        *when,
+                        String::new(),
+                        Attendees::of([] as [&str; 0], 0),
+                        *status,
+                        String::new(),
+                    )
+                    .expect("a content"),
                 )
-                .expect("a content"),
-                local: None,
-                conflicted: false,
             })
             .collect();
         Ok(vec![Day {

@@ -1132,19 +1132,25 @@ fn two_named_calendars(
     )
     .adopt_objects(&print, &name, prodrome_data::husk::Sender::Stranger)?;
     let google = Actor::new("google")?;
-    let learned = |calendar: &str, named: &str, uid: &str, title: &str, hour: u32| {
-        let begins = chrono::NaiveDate::from_ymd_opt(2026, 10, 8)
-            .and_then(|day| day.and_hms_opt(hour, 0, 0))
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 8).context("the fixture's day")?;
+    let at_hour = |hour| -> anyhow::Result<When> {
+        let begins = day
+            .and_hms_opt(hour, 0, 0)
             .context("the fixture's instant")?;
+        Ok(When::timed(begins, begins + Duration::hours(1))?)
+    };
+    let all_day = When::parse("2026-10-08/2026-10-09")?;
+    // `was` is the original start, which a moved copy keeps.
+    let learned = |calendar: &str, named: &str, uid: &str, title: &str, was: When, when: When| {
+        let start = match was {
+            When::Timed { start, .. } => start.format("%Y%m%dT%H%M%SZ").to_string(),
+            When::AllDay { start, .. } => start.format("%Y%m%d").to_string(),
+        };
         let occurrence = Occurrence {
-            id: OccurrenceId::new(
-                CalendarName::parse(calendar)?,
-                uid,
-                &begins.format("%Y%m%dT%H%M%SZ").to_string(),
-            )?,
+            id: OccurrenceId::new(CalendarName::parse(calendar)?, uid, &start)?,
             content: Content::new(
                 title.to_owned(),
-                When::timed(begins, begins + Duration::hours(1))?,
+                when,
                 String::new(),
                 Attendees::of([], 0),
                 Status::Confirmed,
@@ -1155,19 +1161,46 @@ fn two_named_calendars(
         suzatary_store::store::learn(store, vec![occurrence.event(schema, at, &google)?])?;
         anyhow::Ok(())
     };
-    learned(
+    let (ada, family) = (
         "PLUGIN_GOOGLE_ADA_AT_EXAMPLE_TEST",
+        "PLUGIN_GOOGLE_ADA_AT_EXAMPLE_TEST_1A2B3C4D",
+    );
+    let review = ("review@example.test", "Quarterly review");
+    learned(ada, "Ada", review.0, review.1, at_hour(10)?, at_hour(10)?)?;
+    learned(
+        family,
+        "Family",
+        review.0,
+        review.1,
+        at_hour(10)?,
+        at_hour(10)?,
+    )?;
+    let holiday = "Harvest holiday";
+    learned(
+        ada,
         "Ada",
-        "review@example.test",
-        "Quarterly review",
-        10,
+        "harvest@example.test",
+        holiday,
+        all_day,
+        all_day,
     )?;
     learned(
-        "PLUGIN_GOOGLE_ADA_AT_EXAMPLE_TEST_1A2B3C4D",
+        family,
         "Family",
-        "dinner@example.test",
-        "Dinner at Ada's",
-        18,
+        "harvest-2026@example.test",
+        holiday,
+        all_day,
+        all_day,
+    )?;
+    let dinner = ("dinner@example.test", "Dinner at Ada's");
+    learned(ada, "Ada", dinner.0, dinner.1, at_hour(18)?, at_hour(19)?)?;
+    learned(
+        family,
+        "Family",
+        dinner.0,
+        dinner.1,
+        at_hour(18)?,
+        at_hour(18)?,
     )?;
     Ok(())
 }
@@ -1916,29 +1949,41 @@ pub struct Bulk {
     todos: Vec<Generated>,
 }
 
-/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, or
-/// `<chain>=<count>,depth=<rewrites>` for that many more rewrites of every todo, a history as deep as
-/// a todo of the live store has.
+/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, then optionally
+/// `,depth=<rewrites>` for that many more rewrites of every todo, a history as deep as a todo of the
+/// live store has, and `,why=<characters>` for a reason of that length on each write, as long as the
+/// live store's records are.
 #[derive(Debug, Clone)]
 pub struct Generated {
     chain: String,
     count: usize,
     depth: usize,
+    why: usize,
 }
 
 impl std::str::FromStr for Generated {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        let (chain, sizes) = s
-            .split_once('=')
-            .ok_or_else(|| format!("{s:?} is not <chain>=<count>[,depth=<rewrites>]"))?;
-        let (count, depth) = sizes.split_once(",depth=").unwrap_or((sizes, "0"));
-        Ok(Generated {
+        let spelling =
+            || format!("{s:?} is not <chain>=<count>[,depth=<rewrites>][,why=<characters>]");
+        let (chain, sizes) = s.split_once('=').ok_or_else(spelling)?;
+        let mut sizes = sizes.split(',');
+        let number = |n: &str| n.parse::<usize>().map_err(|e| format!("{n:?}: {e}"));
+        let mut generated = Generated {
             chain: chain.to_owned(),
-            count: count.parse().map_err(|e| format!("{count:?}: {e}"))?,
-            depth: depth.parse().map_err(|e| format!("{depth:?}: {e}"))?,
-        })
+            count: number(sizes.next().ok_or_else(spelling)?)?,
+            depth: 0,
+            why: 0,
+        };
+        for size in sizes {
+            match size.split_once('=').ok_or_else(spelling)? {
+                ("depth", n) => generated.depth = number(n)?,
+                ("why", n) => generated.why = number(n)?,
+                _ => return Err(spelling()),
+            }
+        }
+        Ok(generated)
     }
 }
 
@@ -2250,6 +2295,7 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
         chain,
         count,
         depth,
+        why,
     } = generated;
     let depth = i64::try_from(*depth)?;
     let count = *count;
@@ -2259,6 +2305,12 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
     let now = fpl::instant_of(SystemClock.now());
     let owner = CAST.owner.actor;
     let born = fpl::datetime_of(now - Duration::days(30))?;
+    let reason: String = "The office closes early. "
+        .chars()
+        .cycle()
+        .take(*why)
+        .collect();
+    let rationale = Vec::from_iter((!reason.is_empty()).then_some(reason));
     let mut events = Vec::new();
     for n in 0..count {
         let id = bulk_todo(n);
@@ -2285,7 +2337,7 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
                     "Le dossier n° {n}, à rendre"
                 )),
                 mk_decay(start, 0.05, due, Duration::days(14), Some(now - ago))?,
-                Vec::new(),
+                rationale.clone(),
                 "",
                 suzatary_record::record::MarkupSource::from_chain(""),
                 None,

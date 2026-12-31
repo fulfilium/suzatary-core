@@ -531,10 +531,12 @@ pub struct CalendarRow {
     pub title: String,
     /// Its place, where it has one.
     pub place: Option<String>,
-    pub calendar: String,
+    /// The names of the calendars that carry it.
+    pub calendars: Vec<String>,
     /// Its status, as its class.
     pub status: String,
-    /// What the reader is told beside it: a status but confirmed, two syncs that disagree.
+    /// What the reader is told beside it: a status but confirmed, events that only look alike,
+    /// copies that disagree.
     pub notes: Vec<String>,
 }
 

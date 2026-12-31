@@ -27,20 +27,20 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
     };
     let own = card.id.effect();
     let held = days.iter().flat_map(|day| &day.entries).any(|entry| {
-        let same_start = match (&event.when, entry.content.when()) {
+        let same_start = match (&event.when, entry.when()) {
             (When::Timed { start, .. }, When::Timed { start: held, .. }) => start == held,
             (When::AllDay { start, .. }, When::AllDay { start: held, .. }) => start == held,
             (When::Timed { .. }, When::AllDay { .. })
             | (When::AllDay { .. }, When::Timed { .. }) => false,
         };
-        let standing = match entry.content.status() {
+        let standing = match entry.status() {
             Status::Confirmed | Status::Tentative => true,
             Status::Cancelled => false,
         };
         same_start
             && standing
-            && entry.content.title().trim() == event.title.as_str()
-            && !confirms(&own, entry.id.uid())
+            && entry.title().trim() == event.title.as_str()
+            && entry.copies().any(|(id, _)| !confirms(&own, id.uid()))
     });
     if !held {
         return Seen::Waits;

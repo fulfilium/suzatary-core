@@ -7,7 +7,7 @@ sources = [
   # the file stays byte-identical. The allow goes when this key next changes for its own reason.
   { file = "../../base/src/narrowing.rs", sha256 = "1b99ffa5ec4339ebf355375cba493b6ace81105febc60dbbbdbc14f8cf5825d7" },
   { file = "rendering/answer.typ", sha256 = "8dd0591f6360b6571210e9ca86627ce5e5b8dfe911165ab91c21ac8b5b4accee" },
-  { file = "rendering/calendar.typ", sha256 = "dbb5a542d089d3e6a33c93aaaf9aee1e3328490e99c88beeb78855dc61ffc313" },
+  { file = "rendering/calendar.typ", sha256 = "2eadb00be5d03eb684aacaf3d4a74c72ccbcc86ecc2a584abe2866c7ff138dc6" },
   { file = "rendering/decisions.typ", sha256 = "fc82d41babf85349bb8dbb31f8e8c9c57ac1256a0f6068ae65e409fad2a49294" },
   { file = "rendering/markup.typ", sha256 = "584e04ebd82a4de7e1f7fc480e981641be1f59fea67b63561188833b6a0f92e3" },
   { file = "rendering/page.typ", sha256 = "6026dca27037a3f4136ef1b98812994481255ff7e273174068ca50862f1fc62c" },

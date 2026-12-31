@@ -506,15 +506,18 @@ fn printed(read: &Calendar) -> String {
             continue;
         }
         let _ = writeln!(out, "{}", day.date);
-        for entry in &day.entries {
-            let content = &entry.content;
+        for (entry, (id, content)) in day
+            .entries
+            .iter()
+            .flat_map(|entry| entry.copies().map(move |copy| (entry, copy)))
+        {
             let _ = writeln!(
                 out,
                 "  {} | {} {} {} | {} | {} | {} | {} | {}{}",
                 entry.time(),
-                entry.id.calendar(),
-                entry.id.occurrence(),
-                entry.id.uid(),
+                id.calendar(),
+                id.occurrence(),
+                id.uid(),
                 content.title(),
                 content.place(),
                 attendees(content.attendees()),
@@ -523,11 +526,7 @@ fn printed(read: &Calendar) -> String {
                     calendar::When::Timed { .. } => "timed",
                     calendar::When::AllDay { .. } => "all_day",
                 },
-                if entry.conflicted {
-                    " | conflicted"
-                } else {
-                    ""
-                },
+                if entry.disagrees { " | disagrees" } else { "" },
             );
         }
     }
@@ -596,7 +595,7 @@ fn the_plugin_and_the_google_reader_keep_the_same_attendees() {
         let day = NaiveDate::from_ymd_opt(2026, 10, 6).expect("a literal day");
         let days = read.days(day, 1, &|utc: NaiveDateTime| utc);
         assert_eq!(
-            days[0].entries[0].content.attendees(),
+            &days[0].entries[0].attendees(),
             &calendar::Attendees::of(list.iter().map(String::as_str), 0)
         );
     }
@@ -672,10 +671,57 @@ fn the_host_learns_each_item_as_the_calendar_keeps_it() {
     let entries = &read.days(day, 1, &|utc: NaiveDateTime| utc)[0].entries;
     let counts: Vec<(usize, u32)> = entries
         .iter()
-        .map(|entry| entry.content.attendees())
+        .flat_map(calendar::Entry::copies)
+        .map(|(_, content)| content.attendees().clone())
         .map(|attendees| (attendees.named().len(), attendees.unnamed()))
         .collect();
     assert_eq!(counts, [(1, 0), (1, 1)]);
+}
+
+/// How many lines the calendar draws on one day of October 2026 for `feed`, synced for each of
+/// `calendars`.
+fn lines(calendars: &[&str], feed: &str, day: u32) -> usize {
+    let (learned, _) = sync_of(None, calendars, monday(), &|_| Ok(answered(feed)));
+    let now = item::at(monday()).expect("a literal instant");
+    let events: Vec<Vec<u8>> = learned.items.iter().map(|item| item.event(now)).collect();
+    let read = hosted(&events).unwrap_or_else(|refused| panic!("{refused}"));
+    let day = NaiveDate::from_ymd_opt(2026, 10, day).expect("a literal day");
+    read.days(day, 1, &|utc: NaiveDateTime| utc)[0]
+        .entries
+        .len()
+}
+
+fn calendar_of(events: &[&str]) -> String {
+    let events: String = events
+        .iter()
+        .map(|event| ["BEGIN:VEVENT\r\n", event, "END:VEVENT\r\n"].concat())
+        .collect();
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n")
+}
+
+/// Each way a feed makes one thing that happens into two lines.
+#[test]
+fn one_thing_that_happens_is_one_line() {
+    let call = "UID:a@example.test\r\nDTSTART:20261006T150000Z\r\nSUMMARY:Call\r\n";
+    let again = "UID:b@example.test\r\nDTSTART:20261006T150000Z\r\nSUMMARY:Call\r\n";
+    let series = "UID:s@example.test\r\nDTSTART:20261006T150000Z\r\nRRULE:FREQ=DAILY;COUNT=2\r\n\
+        SUMMARY:Standup\r\n";
+    let changed = "UID:s@example.test\r\nRECURRENCE-ID;VALUE=DATE:20261007\r\n\
+        DTSTART:20261007T160000Z\r\nSUMMARY:Standup, later\r\n";
+    let days = "UID:d@example.test\r\nDTSTART;VALUE=DATE:20261006\r\nRRULE:FREQ=DAILY;COUNT=2\r\n\
+        SUMMARY:Fair\r\n";
+    let timed = "UID:d@example.test\r\nRECURRENCE-ID:20261007T000000Z\r\n\
+        DTSTART;VALUE=DATE:20261007\r\nSUMMARY:Fair, last day\r\n";
+    assert_eq!(
+        [
+            lines(&[HOME, WORK], &calendar_of(&[call]), 6),
+            lines(&[HOME], &calendar_of(&[call, again]), 6),
+            lines(&[HOME], &calendar_of(&[series, changed]), 7),
+            lines(&[HOME], &calendar_of(&[days, timed]), 7),
+        ],
+        [1, 1, 1, 1],
+        "two calendars, two UIDs, a changed instance named by its date, or by a time"
+    );
 }
 
 /// The host admits every item each fixture's sync emits, at every instant it may be learned.
