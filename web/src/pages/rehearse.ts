@@ -37,13 +37,16 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.effects()
       page.subs()
       page.news()
-      for (const input of inputs) {
+      const take = (to: InstanceType<typeof Page>, input: Written): void => {
         const delivered = written(input)
-        named(page, delivered)
-        deliver(page, delivered)
-        page.effects()
-        page.subs()
-        page.news()
+        named(to, delivered)
+        deliver(to, delivered)
+        to.effects()
+        to.subs()
+        to.news()
+      }
+      for (const input of inputs) {
+        take(page, input)
         // What the host asks after each step: the window, through which the held readings pass.
         page.look(0, inView)
         // The draw the host makes of each frame: a reading after the first meets a painted tree, the path a visit takes.
@@ -55,8 +58,11 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.wrote("")
       // An ask the host will not answer, as the tab lets go of the one an `Again` names (`prosopon/run.ts`).
       page.let_go(0)
-      // The page leaves the screen and returns to it.
+      // The page leaves the screen, hears there and returns. A hidden page keeps a copy of its model at a reading that
+      // follows a step of the person's, so a move of the address goes before the inputs.
       page.hide()
+      take(page, { type: "Moved", hash: "" })
+      for (const input of inputs) take(page, input)
       page.show()
     } catch (e) {
       console.warn("rehearsal", e)
