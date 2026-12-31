@@ -58,17 +58,27 @@ function entry(over: Partial<Entry> = {}): Entry {
   };
 }
 
-test("slimming drops exactly what no card draws", () => {
+test("slimming drops what the first list has no use for", () => {
   const small = slim(entry());
   assert.deepEqual(small.stream, []);
   assert.equal(small.authored?.detail, "");
   assert.deepEqual(small.authored?.rich.detail, { kind: "source" });
-  // …and keeps everything that a card does.
   assert.equal(small.authored?.body, body);
   assert.deepEqual(small.authored?.rich.body, { kind: "awaited", name: "k-body" });
   assert.deepEqual(small.authored?.rationale, []);
   assert.equal(small.value, 0.42);
   assert.equal(small.todo, "harrowreply");
+});
+
+test("an unconfirmed todo keeps the reason it is to be confirmed by", () => {
+  const asked = entry({ unconfirmed: true });
+  assert.deepEqual(slim(asked).authored?.rationale, asked.authored?.rationale);
+});
+
+test("a fold keeps the open todos and those closed lately", () => {
+  const closed = (todo: string, at: string) => entry({ todo, state: "completed", at });
+  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1, entries: [entry(), closed("lately", "2026-09-03T12:00:00"), closed("long", "2026-09-01T11:00:00")] });
+  assert.deepEqual(parseFold(printed)?.entries.map((e) => e.todo), ["harrowreply", "lately"]);
 });
 
 test("slimming a todo with no Authored record is not a crash", () => {

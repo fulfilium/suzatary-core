@@ -16,34 +16,36 @@ export function cacheKey(): string {
 // `localStorage` throws when full; a fold that would not fit is not kept rather than evicting the reader's settings.
 export const MAX_CHARS = 700_000;
 
-// `suzatary_plan::measured::ACTOR`: the one writer whose rationale a shut row shows, on its "measured" chip.
+// `suzatary_plan::measured::ACTOR`: a shut row shows this writer's rationale, on its "measured" chip.
 const MEASURED = "measure"
 
 // The row finds the box's HTML on this device by the block's name, so the copy holds the name alone.
 const named = (body: FieldDrawing): FieldDrawing => (body.kind === "drawn" ? { kind: "awaited", name: body.name } : body)
 
-function slimAuthored(authored: Authored): Authored {
+// An unconfirmed todo keeps its reason and source: its page asks for a confirm and reads them off this row.
+function slimAuthored(authored: Authored, unconfirmed: boolean): Authored {
   const unread: FieldDrawing = { kind: "source" }
   return {
     ...authored,
     detail: "",
-    source: null,
-    rationale: authored.actor === MEASURED ? authored.rationale : [],
+    source: unconfirmed ? authored.source : null,
+    rationale: unconfirmed || authored.actor === MEASURED ? authored.rationale : [],
     rich: { body: named(authored.rich.body), detail: unread, rationale: unread, waiting_on: unread },
   }
 }
 
-/** One entry with only what a shut row of the list reads. */
+/** One entry without what the first list has no use for. */
 export function slim(entry: Entry): Entry {
   return {
     ...entry,
     stream: [],
-    authored: entry.authored === null ? null : slimAuthored(entry.authored),
-    candidates: entry.candidates.map(slimAuthored),
+    authored: entry.authored === null ? null : slimAuthored(entry.authored, entry.unconfirmed),
+    candidates: entry.candidates.map((candidate) => slimAuthored(candidate, entry.unconfirmed)),
   }
 }
 
-// The list draws the open todos and those closed on the owner's day. Two days hold that day in every zone.
+// The list draws the open todos and those closed on the owner's day (search reads older ones, once a reading
+// arrives). Two days hold that day in every zone.
 const CLOSED_KEPT_MS = 2 * 86_400_000
 const listed = (at: string) => (entry: Entry): boolean => entry.state === "open" || Date.parse(at) - Date.parse(entry.at) < CLOSED_KEPT_MS
 
