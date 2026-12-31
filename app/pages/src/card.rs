@@ -1012,6 +1012,7 @@ fn reason(key: &Key, ui: &Ui, placeholder: &str, submit: Ev) -> Node<Ev> {
         &ui.text,
         Ev::Typed,
         Some(submit),
+        None,
     )
 }
 
@@ -1196,6 +1197,7 @@ fn acts(
                     &ui.text,
                     Ev::Typed,
                     Some(Ev::Yes(*n)),
+                    None,
                 ),
             ]
         }

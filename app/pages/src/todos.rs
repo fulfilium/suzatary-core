@@ -649,6 +649,7 @@ impl Model {
             }
             Msg::Sheet(m) => self.sheeted(m),
             Msg::Late(m) => self.late(m),
+            Msg::Escape | Msg::Level(LevelMsg::Escape) => self.escape(),
             Msg::Level(m) => self.level.update(&self.chain, m, Ask::Level),
             Msg::OpenEdit(todo) => {
                 let mut editing = std::mem::take(&mut self.editing);
@@ -674,7 +675,6 @@ impl Model {
             Msg::Look => self.look(),
             Msg::UndoLast(todo) => self.act(&todo, Acting::UndoLast),
             Msg::Redo(todo) => self.act(&todo, Acting::Redo),
-            Msg::Escape => self.escape(),
         }
     }
 
@@ -1360,7 +1360,7 @@ impl Model {
             ] },
             match &self.search {
                 Search::Shut => None,
-                Search::Open(words) => Some(form::search(FOUND, "Search todos", words, Msg::Words)),
+                Search::Open(words) => Some(form::search(FOUND, "Search todos", words, Msg::Words, Msg::Escape)),
             },
         ] }
     }

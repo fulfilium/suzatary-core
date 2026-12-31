@@ -72,7 +72,7 @@ pub enum Msg<M> {
     Host(Box<Input>),
 }
 
-/// The page's own or the wrapper's. A page may take no input, so what it cannot read is the wrapper's.
+/// The page's, or the wrapper's: what a page cannot read is the wrapper's.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(untagged)]
 pub enum Either<P, O> {
@@ -368,7 +368,7 @@ fn frame<M: Clone + 'static>(inset: Inset, body: Node<Msg<M>>) -> Node<Msg<M>> {
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Shut, || body))] }
 }
 
-/// What the host prints for a program, whose handle says whether the page or the wrapper asked.
+/// What the host prints for a program: the page asked, or the wrapper.
 pub trait Routed<O>: Sized {
     fn handle(&self) -> Option<Handle>;
     fn own(self) -> Option<O>;

@@ -74,6 +74,21 @@ app.scene("slash puts the caret in the search field, and the field then owns the
   }
 });
 
+// The source field's completion menu takes Escape, so the sheet that holds the field hears only the next one.
+app.scene("a field that takes Escape keeps the page as it is", async () => {
+  await app.open(WRITE_BASE);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.querySelector(".prosopon-sourcefield-text") !== null`);
+  await app.page.type(".prosopon-sourcefield-text", "#ci");
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-menu:not([hidden]) .prosopon-sourcefield-item") !== null`, { timeout: 30000 });
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-menu:not([hidden])") === null`);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("${ADD_SHEET}") !== null`), true, "the Escape that shut the menu shut the sheet too");
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
+});
+
 // Every field a page draws that takes text, on the pages that draw fields, as a writer sees them.
 // The page's fields, and those of a sheet stood above it in the window's layer.
 const FIELDS = `[...document.querySelectorAll("#view input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]), #view textarea:not([disabled]), #view [contenteditable=true], #layers input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]), #layers textarea:not([disabled])")].filter((e) => e.getClientRects().length > 0)`;
