@@ -33,14 +33,14 @@ const PAGES: readonly ListPage[] = [
     name: "Memory",
     base: WRITE_BASE,
     hash: "#/secretary/memory",
-    rows: ".memoryfact",
-    title: ".memoryfacttext",
+    rows: ".memoryfacts li",
+    title: ".prosopon-item-title",
     world: async (page) => {
       await converse(page, WRITE_BASE, "remember my accountant and my answers", "Layout memory");
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
     },
   },
-  { name: "Mail", base: BASE, hash: "#/mail?q=*", rows: ".maillist .prosopon-pile > li", title: ".prosopon-item-title", world: asIs },
+  { name: "Mail", base: BASE, hash: "#/mail?q=*", rows: ".maillist li", title: ".prosopon-item-title", world: asIs },
   { name: "Briefings", base: PROPOSED_BASE, hash: "#/briefings", rows: ".prosopon-pile > li", title: ".prosopon-item-title", world: asIs },
   { name: "Settings", base: WRITE_BASE, hash: "#/settings", rows: ".settingsline", title: "h3", world: asIs },
   { name: "Typst", base: BASE, hash: "#/typst", rows: ".trow", title: ".ttitle", world: asIs },
