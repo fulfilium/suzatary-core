@@ -2574,8 +2574,8 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#moresheet") === null`);
     },
   },
-  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
-  ...(["more-palette", "palette-shortcuts"] as const).map((name) => ({
+  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own row for the keys.
+  ...(["more-palette", "palette-keys"] as const).map((name) => ({
     name,
     hash: "#/",
     ready: `document.querySelector("${ROWS}") !== null`,
@@ -2583,16 +2583,16 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
       await page.waitFor(`document.querySelector("#moresheet") !== null`);
       await page.evaluate(`document.querySelector("#moresheet .moreopen")?.click()`);
-      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
-      if (name === "palette-shortcuts") {
-        await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
-        await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      if (name === "palette-keys") {
+        await page.evaluate(`[...document.querySelectorAll('[data-layer="find"] .palette *')].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keys")?.click()`);
+        await page.waitFor(`document.querySelector('[data-layer="keys"] .keys-body') !== null`, { timeout: 8000 });
       }
       await page.waitFor(`document.getAnimations().length === 0`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.press("Escape");
-      await page.waitFor(`document.querySelector("#sheet [data-layer]") === null`);
+      await page.waitFor(`document.querySelector('[data-layer="find"], [data-layer="keys"]') === null`);
     },
   })),
   // An answer's Copy where the device refuses the clipboard.
