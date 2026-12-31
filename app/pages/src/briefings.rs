@@ -3,23 +3,30 @@
 use suzatary_api::wire::BriefingsPayload;
 use viewtree::{Node, view};
 
-use crate::chrome::{Masthead, empty};
+use crate::chrome::Masthead;
+use crate::listed::{Fact, Line, Press, listed};
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::{Folds, Go, Title, item, rows};
+use components::Folds;
 use prosopon::{Nothing, answered};
+use std::convert::Infallible;
 use viewtree::Answer;
-use viewtree::gap::Mark;
 
 #[derive(Debug, Clone)]
 pub enum Briefings {}
 
-fn row(date: &str, words: u32, title: &str) -> Node<Msg> {
-    item(Title::new(title).facts([date.to_owned(), format!("{words} words")]))
-        .opens(Go::Link(Place::Briefing(date).href()))
-        .draw(Mark::Quiet)
+fn row(date: &str, words: u32, title: &str) -> Line<Infallible> {
+    Line {
+        title: title.to_owned(),
+        facts: vec![
+            Fact::Words(date.to_owned()),
+            Fact::Words(format!("{words} words")),
+        ],
+        opens: Some(Place::Briefing(date).href()),
+        press: Press::Without,
+    }
 }
 
 impl View for Briefings {
@@ -51,25 +58,24 @@ impl View for Briefings {
         p: &BriefingsPayload,
         _: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
-        let briefs = if p.briefs.is_empty() {
-            empty("No morning brief has been written yet.")
-        } else {
-            rows(p.briefs.iter().map(|b| {
-                let key = format!("{}/{}", b.conversation, b.turn);
-                (key, row(&b.date, b.words, &b.title))
-            }))
-            .into()
-        };
-        let mut out = vec![briefs];
+        let briefs = p.briefs.iter().map(|b| {
+            let name = format!("{}/{}", b.conversation, b.turn);
+            (name, row(&b.date, b.words, &b.title))
+        });
+        let mut out = vec![listed(
+            "briefs",
+            briefs.collect(),
+            "No morning brief has been written yet.",
+            |_, never| match never {},
+        )];
         if !p.briefings.is_empty() {
+            let saved = p
+                .briefings
+                .iter()
+                .map(|b| (b.date.clone(), row(&b.date, b.words, &b.title)));
             out.extend([
                 view! { H2 ["Saved before 11 September 2026"] },
-                rows(
-                    p.briefings
-                        .iter()
-                        .map(|b| (b.date.as_str(), row(&b.date, b.words, &b.title))),
-                )
-                .into(),
+                listed("briefs", saved.collect(), "", |_, never| match never {}),
             ]);
         }
         out
