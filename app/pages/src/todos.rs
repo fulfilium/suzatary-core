@@ -1,6 +1,7 @@
 //! Home: what to do next, what waits, and how things stand. The rows are the open chain's todos in
 //! the order of `suzatary todos open`, which `actions::ordered` states; the page filters it.
 
+mod keys;
 mod late;
 mod rows;
 mod stand;
@@ -11,7 +12,7 @@ use chrono::NaiveDate;
 use components::layers::Opener;
 use components::{Chosen, Count, Disclosure, Fold, Folds, Go, Inset, Label, Shows, button, choice};
 use prodrome_json::FromJson;
-use prosopon::{Slot, ToastKind, answered, hold, keys, read, watch};
+use prosopon::{Slot, ToastKind, answered, hold, read, watch};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use suzatary_api::wire::{NewTodo, PricesPayload};
@@ -44,13 +45,13 @@ use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::reading::FOLDS;
 use crate::runtime::{
-    self, Act, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening,
-    Local, Register, TodoWrite, When, Written, alert,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Listening, Local, Register,
+    TodoWrite, When, Written, alert,
 };
 use crate::settings::Section;
 use crate::strip::Route;
 use crate::todoparts::{
-    self as parts, Acting, Back, Goes, Verb, applicable, finish, headline, is_open, press,
+    self as parts, Acting, Back, Goes, Verb, applicable, headline, is_open, press,
 };
 use crate::zone::{day_ms, ms as ms_of, utc_ms};
 
@@ -123,13 +124,6 @@ pub enum Ask {
 }
 
 viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
-
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
-pub enum Listen {
-    Keys,
-}
-
-viewtree::kinded!(Listen: Keys);
 
 /// How many actions stand before "More actions".
 const NEXT_SHOWN: usize = 5;
@@ -296,7 +290,7 @@ pub enum SheetMsg {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Host(Box<Input<Hold, Ask, Listen>>),
+    Host(Box<Input<Hold, Ask>>),
     /// A line, by its place, and whether it opens.
     Fold(String, Fold),
     Tap(Spot),
@@ -314,6 +308,17 @@ pub enum Msg {
     OpenEdit(String),
     Edit(EditMsg),
     Retry,
+    /// The keyboard's cursor put on a row or a line.
+    Cursor(String),
+    /// The row under the cursor, opened in place.
+    Open(Spot),
+    Close,
+    /// The add sheet up, whether it is up already or not.
+    Raise,
+    Look,
+    UndoLast(String),
+    Redo(String),
+    Escape,
 }
 
 #[derive(Debug)]
@@ -356,7 +361,7 @@ impl Model {
         }
     }
 
-    fn listening(&self) -> Listening<Hold, Ask, Listen> {
+    fn listening(&self) -> Listening<Hold, Ask> {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Unsent, Local::Unsent),
@@ -364,7 +369,6 @@ impl Model {
             watch(Hold::Inset, Local::Inset),
             hold(Hold::Overview, Question::Overview.path()),
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
-            keys(Listen::Keys, self.wanted_keys()),
         ]
         .into_iter()
         .chain(KEPT.map(|k| watch(Hold::Kept(k), self.local(k))))
@@ -608,23 +612,6 @@ impl Model {
         items
     }
 
-    fn wanted_keys(&self) -> BTreeSet<KeyKind> {
-        let mut keys = BTreeSet::from([
-            KeyKind::Move,
-            KeyKind::Open,
-            KeyKind::Close,
-            KeyKind::Act,
-            KeyKind::Undo,
-            KeyKind::Redo,
-            KeyKind::Search,
-            KeyKind::Add,
-        ]);
-        if self.opened.is_some() || self.search != Search::Shut || !self.cursor.is_empty() {
-            keys.insert(KeyKind::Escape);
-        }
-        keys
-    }
-
     fn update(&mut self, msg: Msg) -> Vec<Fx> {
         match msg {
             Msg::Host(input) => self.heard(*input),
@@ -680,6 +667,14 @@ impl Model {
                 out
             }
             Msg::Retry => self.retry(),
+            Msg::Cursor(key) => self.cursor_to(key),
+            Msg::Open(spot) => self.open_row(Some(spot)),
+            Msg::Close => self.open_row(None),
+            Msg::Raise => self.raise(),
+            Msg::Look => self.look(),
+            Msg::UndoLast(todo) => self.act(&todo, Acting::UndoLast),
+            Msg::Redo(todo) => self.act(&todo, Acting::Redo),
+            Msg::Escape => self.escape(),
         }
     }
 
@@ -901,7 +896,7 @@ impl Model {
         effects
     }
 
-    fn heard(&mut self, input: Input<Hold, Ask, Listen>) -> Vec<Fx> {
+    fn heard(&mut self, input: Input<Hold, Ask>) -> Vec<Fx> {
         match input {
             Input::Context(c) => {
                 self.context = c;
@@ -909,21 +904,7 @@ impl Model {
             }
             Input::Held { ask, reading, .. } => self.held(ask, reading),
             Input::Answered { ask, answer } => self.answered(ask, answer),
-            Input::Heard {
-                ask: Listen::Keys,
-                frame,
-                ..
-            } => match prodrome_json::from_str::<Keyed>(&frame) {
-                Ok(k) => self.key(k),
-                Err(_) => Vec::new(),
-            },
-            Input::Moved { .. }
-            | Input::Kept { .. }
-            | Input::Changed {
-                ask: Listen::Keys, ..
-            }
-            | Input::Opened { ask: Listen::Keys }
-            | Input::Lost { ask: Listen::Keys } => Vec::new(),
+            Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
         }
     }
 
@@ -1164,86 +1145,16 @@ impl Model {
         vec![Effect::Focus { field: k }]
     }
 
-    fn key(&mut self, k: Keyed) -> Vec<Fx> {
-        let stops = self.stops();
-        let here = stops.iter().position(|(k, _)| *k == self.cursor);
-        let stop_here = here.map(|i| stops[i].1.clone());
-        let todo_here = match &stop_here {
-            Some(Stop::Row(spot)) => Some(spot.todo.clone()),
-            Some(Stop::Line(_)) | None => None,
-        };
-        match k {
-            Keyed::Move { by } => {
-                if stops.is_empty() {
-                    return Vec::new();
-                }
-                let last = stops.len() - 1;
-                let to = match here {
-                    None if by > 0 => 0,
-                    None => last,
-                    Some(i) => {
-                        usize::try_from(i64::try_from(i).unwrap_or_default() + i64::from(by))
-                            .unwrap_or_default()
-                            .min(last)
-                    }
-                };
-                let k = stops[to].0.clone();
-                self.cursor_to(k)
-            }
-            Keyed::Open => match stop_here {
-                Some(Stop::Row(spot)) => self.open_row(Some(spot)),
-                Some(Stop::Line(place)) => self.fold_to(place, Fold::Open),
-                None => Vec::new(),
-            },
-            Keyed::Close => match stop_here {
-                Some(Stop::Row(_)) => self.open_row(None),
-                Some(Stop::Line(place)) => self.fold_to(place, Fold::Shut),
-                None => Vec::new(),
-            },
-            Keyed::Act { name } => {
-                let Some(e) = todo_here.as_deref().and_then(|id| self.entry(id)) else {
-                    return Vec::new();
-                };
-                let verb = match name {
-                    ActName::Done => finish(e),
-                    ActName::Tend => Verb::Tend,
-                    ActName::Cancel => Verb::Cancel,
-                    ActName::Reopen => Verb::Reopen,
-                    ActName::Confirm => Verb::Confirm,
-                };
-                let todo = e.todo.clone();
-                match (verb, self.missed_on(&todo)) {
-                    (Verb::Done, Some(day)) => self.late(LateMsg::Ask {
-                        todo,
-                        what: Closing::Done,
-                        day,
-                    }),
-                    (Verb::Done, None)
-                    | (Verb::Tend | Verb::Cancel | Verb::Reopen | Verb::Confirm, _) => {
-                        self.press(&todo, verb)
-                    }
-                }
-            }
-            Keyed::Undo => todo_here
-                .map(|t| self.act(&t, Acting::UndoLast))
-                .unwrap_or_default(),
-            Keyed::Redo => todo_here
-                .map(|t| self.act(&t, Acting::Redo))
-                .unwrap_or_default(),
-            Keyed::Search => self.look(),
-            Keyed::Add => self.raise(),
-            Keyed::Escape => {
-                if self.opened.is_some() {
-                    self.open_row(None)
-                } else if self.search == Search::Shut {
-                    self.cursor.clear();
-                    Vec::new()
-                } else {
-                    self.search = Search::Shut;
-                    Vec::new()
-                }
-            }
+    /// Closes the top thing that is open, or clears the cursor where nothing is.
+    fn escape(&mut self) -> Vec<Fx> {
+        if self.opened.is_some() {
+            return self.open_row(None);
         }
+        match self.search {
+            Search::Shut => self.cursor.clear(),
+            Search::Open(_) => self.search = Search::Shut,
+        }
+        Vec::new()
     }
 
     fn sheet_view(&self) -> Vec<Node<Msg>> {
@@ -1506,7 +1417,7 @@ impl Program for Todos {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Slot = Slot<Hold, Ask, Listen>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
@@ -1515,7 +1426,7 @@ impl Program for Todos {
 
     crate::runtime::holds_input!();
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Ask, Listen> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         m.listening()
     }
 

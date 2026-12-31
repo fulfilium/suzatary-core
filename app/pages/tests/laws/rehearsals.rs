@@ -62,11 +62,6 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "the Inbox's"
     );
     assert_eq!(
-        unread::<suzatary_pages::sheet::Sheet>(),
-        Vec::<String>::new(),
-        "the palette's"
-    );
-    assert_eq!(
         unread::<strip::Strip>(),
         Vec::<String>::new(),
         "the strip's"

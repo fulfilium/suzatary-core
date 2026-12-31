@@ -27,8 +27,6 @@ pub enum Kind {
     Core,
     Reset,
     Undoable,
-    Shut,
-    Press,
     Restore,
     Strip,
 }
@@ -52,7 +50,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 19] = [
+    const OWN: [Kind; 17] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Now,
@@ -68,8 +66,6 @@ impl Kind {
         Kind::Core,
         Kind::Reset,
         Kind::Undoable,
-        Kind::Shut,
-        Kind::Press,
         Kind::Restore,
         Kind::Strip,
     ];
@@ -101,7 +97,6 @@ impl Kind {
             | Kind::Core
             | Kind::Reset
             | Kind::Strip => gone(Performs),
-            Kind::Press | Kind::Shut => gone(Drops),
             Kind::Restore => gone(Waits),
         }
     }
@@ -135,8 +130,6 @@ impl Kind {
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Undoable { .. }) => Kind::Undoable,
-            Case::Application(AppEffect::Shut) => Kind::Shut,
-            Case::Application(AppEffect::Press { .. }) => Kind::Press,
             Case::Application(AppEffect::Restore { .. }) => Kind::Restore,
             Case::Application(AppEffect::Strip { .. }) => Kind::Strip,
         }
@@ -196,7 +189,7 @@ mod tests {
         let hidden = |v: Verdict| move |x: Verdicts| x.hidden == v;
         assert_eq!(
             named(hidden(Verdict::Drops)),
-            ["Back", "Copy", "Go", "Leave", "Press", "Replace", "Shut"]
+            ["Back", "Copy", "Go", "Leave", "Replace"]
         );
         assert_eq!(
             named(hidden(Verdict::Waits)),

@@ -12,7 +12,7 @@ use viewtree::Answer;
 const APPLICATION: &str = "
 export type Effect<A> = prosopon.Effect<A, AppEffect<A>>;
 export type Input<H, A, S> = prosopon.Input<Context, H, A, S>;
-export type Sub = prosopon.Sub<Local, KeyKind>;
+export type Sub = prosopon.Sub<Local>;
 ";
 
 /// `web/src/wire/generated/pages.ts` is declared here, once.
@@ -27,7 +27,6 @@ fn generates_the_pages_boundary_types() {
     d.visit::<viewtree::SubPatch<viewtree::Handle, runtime::Sub>>();
     d.visit::<runtime::Local>();
     d.visit::<runtime::Offered>();
-    d.visit::<runtime::KeyKind>();
     d.visit::<mail::Flags>();
     d.visit::<settings::Flags>();
     d.visit::<suzatary_pages::inbox::Flags>();
@@ -42,13 +41,11 @@ fn generates_the_pages_boundary_types() {
     d.visit::<message::At>();
     d.visit::<thread::At>();
     d.visit::<suzatary_pages::unknown::At>();
-    d.visit::<suzatary_pages::sheet::Flags>();
     d.visit::<prosopon::Nothing>();
     d.visit::<suzatary_pages::calendar::At>();
     d.visit::<suzatary_pages::briefing::At>();
     d.visit::<suzatary_pages::todo::Flags>();
     d.visit::<suzatary_pages::todos::Flags>();
-    d.visit::<runtime::Keyed>();
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Shown>();
     d.visit::<suzatary_pages::desk::Opening>();

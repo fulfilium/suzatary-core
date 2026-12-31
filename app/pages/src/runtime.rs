@@ -111,7 +111,7 @@ pub type Opened<A> = prosopon::Opened<Context, A>;
 /// An input as the host prints it, each ask a handle.
 pub type Wire = Input<Handle, Handle, Handle, Beside>;
 
-pub type Sub = prosopon::Sub<Local, KeyKind>;
+pub type Sub = prosopon::Sub<Local>;
 
 /// The sources of a page at one model.
 pub(crate) type Listening<H, A, S = Never> = Subs<Slot<H, A, S>, Sub>;
@@ -177,9 +177,6 @@ pub enum AppEffect<A> {
         lasts_ms: u64,
     },
     /// Let go of the sheet this page is.
-    Shut,
-    /// Let go of the sheet this page is, then give the page below it this key.
-    Press { key: Keyed },
     /// Put the box where its page was kept.
     Restore { lands: Lands },
     /// An act of the strip that the shell does.
@@ -227,8 +224,6 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 words,
                 lasts_ms,
             },
-            AppEffect::Shut => AppEffect::Shut,
-            AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
             AppEffect::Strip { press } => AppEffect::Strip { press },
         }
@@ -366,51 +361,6 @@ pub(crate) struct Sealed {
     pub(crate) conversation: String,
     /// The line of the words said, where the tab could spell it.
     pub(crate) line: Option<String>,
-}
-
-/// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
-pub enum KeyKind {
-    Move,
-    /// `l`, Enter: what the cursor is on opened.
-    Open,
-    Close,
-    Act,
-    Undo,
-    Redo,
-    Search,
-    Add,
-    /// Escape, which the page takes only while it has something to close.
-    Escape,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Keyed {
-    Move {
-        by: i32,
-    },
-    Open,
-    Close,
-    Act {
-        name: ActName,
-    },
-    /// Undo the last event of what the cursor is on.
-    Undo,
-    Redo,
-    Search,
-    Add,
-    Escape,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum ActName {
-    Done,
-    Tend,
-    Cancel,
-    Reopen,
-    Confirm,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

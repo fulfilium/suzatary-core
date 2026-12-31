@@ -31,7 +31,8 @@ pub mod frame;
 mod groups;
 pub mod held;
 pub mod inbox;
-mod keys;
+pub mod keyed;
+pub mod keys;
 mod layers;
 mod level;
 mod link;
@@ -69,7 +70,6 @@ pub mod secretary;
 mod serves;
 pub mod settings;
 pub mod shared;
-pub mod sheet;
 pub mod shell;
 mod slices;
 mod span;
@@ -136,7 +136,6 @@ hosted!(
     message::Message,
     unknown::Unknown,
     todos::Todos = "todos.json",
-    sheet::Sheet = "sheet.json",
     conversation::Conversation = "conversation.json"
 );
 
@@ -167,43 +166,41 @@ impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
 }
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(SettingsPage = shared::Sharing<settings::Settings>);
+viewtree::export_element!(SettingsPage = keyed::Offering<shared::Sharing<settings::Settings>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(MailPage = mail::Mail);
+viewtree::export_element!(MailPage = keyed::Offering<mail::Mail>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(MessagePage = message::Message);
+viewtree::export_element!(MessagePage = keyed::Offering<message::Message>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(ThreadPage = reading::One<thread::Thread>);
+viewtree::export_element!(ThreadPage = keyed::Offering<reading::One<thread::Thread>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(MemoryPage = memory::Memory);
+viewtree::export_element!(MemoryPage = keyed::Offering<memory::Memory>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(AboutPage = viewtree::reads::Reads<about::About, frame::Framed>);
+viewtree::export_element!(AboutPage = keyed::Offering<viewtree::reads::Reads<about::About, frame::Framed>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(CalendarPage = reading::One<calendar::Calendar>);
+viewtree::export_element!(CalendarPage = keyed::Offering<reading::One<calendar::Calendar>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(BriefingsPage = reading::One<briefings::Briefings>);
+viewtree::export_element!(BriefingsPage = keyed::Offering<reading::One<briefings::Briefings>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(BriefingPage = reading::One<briefing::Briefing>);
+viewtree::export_element!(BriefingPage = keyed::Offering<reading::One<briefing::Briefing>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(InboxPage = shared::Sharing<inbox::Inbox>);
+viewtree::export_element!(InboxPage = keyed::Offering<shared::Sharing<inbox::Inbox>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(TodoPage = todo::Todo);
+viewtree::export_element!(TodoPage = keyed::Offering<todo::Todo>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(TodosPage = todos::Todos);
+viewtree::export_element!(TodosPage = keyed::Offering<todos::Todos>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(TypstPage = typstlist::Typst);
+viewtree::export_element!(TypstPage = keyed::Offering<typstlist::Typst>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(SecretaryPage = secretary::Secretary);
+viewtree::export_element!(SecretaryPage = keyed::Offering<secretary::Secretary>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(ConversationPage = shared::Sharing<conversation::Conversation>);
+viewtree::export_element!(ConversationPage = keyed::Offering<shared::Sharing<conversation::Conversation>>);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(ConversationsPage = conversations::Conversations);
+viewtree::export_element!(ConversationsPage = keyed::Offering<conversations::Conversations>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(StripPage = strip::Strip);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(UnknownPage = unknown::Unknown);
-#[cfg(target_arch = "wasm32")]
-viewtree::export_element!(SheetPage = sheet::Sheet);
+viewtree::export_element!(UnknownPage = keyed::Offering<unknown::Unknown>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_application!(Desk = desk::Desk);
 
