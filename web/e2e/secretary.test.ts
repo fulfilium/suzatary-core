@@ -21,6 +21,9 @@ await app.journal();
 const SUBJECT = "The deed documents";
 
 /** The Inbox is checked by this proposal's own row, never by a count, since the box and another round file cards meanwhile. */
+/** The library's notice of rows the reader has not had in view. */
+const TOLD_NEW = `/^\\d+ new/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`;
+
 app.scene("dismissing a proposal drops it from the Inbox and shows the reason", async () => {
   await converse(app.page, WRITE_BASE, "propose the reply to dismiss");
   await app.page.waitFor(`document.querySelector(".proposal .act-dismiss") !== null`, {
@@ -372,9 +375,9 @@ app.scene("streaming never scrolls a drifted-up box", async () => {
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 7`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the box did not move");
-  // The answer is placed in the frame after it is drawn, and the pill with it.
-  await app.page.waitFor(`document.querySelector(".newanswerpill").hidden === false`);
-  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the pill offers the way down instead, and the box stays");
+  // The library counts the new rows in the frame after they are drawn.
+  await app.page.waitFor(TOLD_NEW);
+  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the notice offers the way down instead, and the box stays");
 });
 
 /** The strip's bar, which stands over the page. */
@@ -442,7 +445,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   const before = await app.page.evaluate<number>(shown);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
-  await app.page.waitFor(`document.querySelector(".newanswerpill").hidden === false`, { timeout: 8000 });
+  await app.page.waitFor(TOLD_NEW, { timeout: 8000 });
   await app.page.waitFor(atRest(4), { timeout: 8000 });
   await app.page.scrollSettled();
   await mark("the fourth answer drawn");
@@ -553,7 +556,7 @@ app.scene("a question held and its conversation left by the bar keeps no place a
   }
 });
 
-/** A quarter screen up is within a screen of the end without the room, so the next answer brings no pill. */
+/** A quarter screen up is within a screen of the end without the room, so the reader still follows the next answer. */
 app.scene("a reader's scroll up from a held question is read against what the box shows, not the room under it", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
@@ -575,10 +578,10 @@ app.scene("a reader's scroll up from a held question is read against what the bo
   const above = await app.page.evaluate<number>(shows);
   const height = await app.page.evaluate<number>("innerHeight");
   assert.ok(above > 0 && above <= height, `the reader is within a screen of what the box shows (${above} of ${height})`);
+  const left = await app.page.evaluate<number>(`${scroller}.scrollTop`);
   void askAtTheTerminal(id, "give me a rendered answer");
-  // The pill is drawn in the same step that reads the window, so it is decided once the answer is on the page.
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".newanswerpill").hidden`), true, "no pill: the reader is with the newest");
+  await app.page.waitFor(`${scroller}.scrollTop > ${left}`, { timeout: 8000 });
 });
 
 app.scene("a heading, a paragraph and a panel render as three blocks, with the source in a details", async () => {

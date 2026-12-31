@@ -263,14 +263,22 @@ interface Reading {
   readonly name: string;
   /** Open the page and say which keyed row stands in its window and the selector of the words that will change. */
   readonly open: () => Promise<{ readonly row: string; readonly words: string }>;
+  /** `null` for a page no outside writer can change at the terminal. */
+  readonly writer: Writer | null;
+}
+
+interface Writer {
   /** What a writer other than this tab does, once; the page then holds one reading. */
-  readonly outside: (() => Promise<void>) | null;
-  /** The words that appear in `words` once Show is pressed. */
+  readonly writes: () => Promise<void>;
+  /** The words that appear in `words` once the reading is in. */
   readonly arrives: string;
-  /** Whether the reading lands inside the window the law protects: it does not on a page with no keyed rows, nor when a card comes in above the window. */
-  readonly holds: boolean;
-  /** Whether a window row is anchored, so that it keeps its place when the reading lands above it. */
-  readonly anchored: boolean;
+  /**
+   * What the reader sees of the reading. `held`: it changes the window, so it waits behind the line until Show.
+   * `drawn`: it is drawn at once with no line, on a page with no keyed rows. `above`: the same, for a card that comes
+   * in above the window, which keeps the window row in its place. `below`: it is drawn at once under the window and
+   * the line counts it, and Show takes the reader there.
+   */
+  readonly lands: "held" | "drawn" | "above" | "below";
 }
 
 const READINGS: readonly Reading[] = [
@@ -285,10 +293,11 @@ const READINGS: readonly Reading[] = [
       seeing = seen;
       return { row: row(seen), words: row(seen) };
     },
-    outside: async () => void atTheTerminal(["todo", "update", seeing, "--body", "Changed elsewhere"]),
-    arrives: "Changed elsewhere",
-    holds: true,
-    anchored: false,
+    writer: {
+      writes: async () => void atTheTerminal(["todo", "update", seeing, "--body", "Changed elsewhere"]),
+      arrives: "Changed elsewhere",
+      lands: "held",
+    },
   },
   {
     name: "a todo's page",
@@ -301,10 +310,11 @@ const READINGS: readonly Reading[] = [
       await app.resize([PHONE[0], 300]);
       return { row: ".todomast", words: "main" };
     },
-    outside: async () => void atTheTerminal(["todo", "update", todos.flat.id, "--body", "Changed on its own page"]),
-    arrives: "Changed on its own page",
-    holds: false,
-    anchored: false,
+    writer: {
+      writes: async () => void atTheTerminal(["todo", "update", todos.flat.id, "--body", "Changed on its own page"]),
+      arrives: "Changed on its own page",
+      lands: "drawn",
+    },
   },
   {
     name: "the Inbox",
@@ -319,12 +329,11 @@ const READINGS: readonly Reading[] = [
       assert.ok(conversation !== undefined && proposal !== undefined && keys !== "", "the scene reads an Inbox with a card in its window");
       return { row: `.inboxpage .proposal[data-conversation="${conversation}"][data-proposal="${proposal}"]`, words: ".inboxpage" };
     },
-    outside: async () => {
-      await askAtTheTerminal(asking, "propose the harrow reply");
+    writer: {
+      writes: async () => void (await askAtTheTerminal(asking, "propose the harrow reply")),
+      arrives: "The deed documents",
+      lands: "above",
     },
-    arrives: "The deed documents",
-    holds: false,
-    anchored: true,
   },
   {
     name: "a conversation",
@@ -332,19 +341,23 @@ const READINGS: readonly Reading[] = [
       const id = await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
       await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]").length > 0`, { timeout: 20000 });
       seeing = id;
-      // A reader at the end follows the newest turn by the page's own design; the place worth keeping is the reader who scrolled up.
+      await askAtTheTerminal(id, "give me a rendered answer");
+      await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnanswer").length === 2`, { timeout: 20000 });
+      // A reader within a screen of the end follows the newest turn by the page's own design; the place worth keeping is the
+      // reader who scrolled further up than that.
       await app.resize([PHONE[0], 300]);
       await app.page.wheel(1000000);
       await app.page.scrollSettled();
-      await app.page.wheel(-120);
+      await app.page.wheel(-1000000);
       await app.page.scrollSettled();
       await new Promise((later) => setTimeout(later, 600));
       return { row: ".prosopon-talk .turnheld", words: ".prosopon-talk" };
     },
-    outside: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
-    arrives: "garden gate",
-    holds: false,
-    anchored: false,
+    writer: {
+      writes: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
+      arrives: "garden gate",
+      lands: "below",
+    },
   },
   {
     name: "the mail list",
@@ -353,10 +366,7 @@ const READINGS: readonly Reading[] = [
       await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length > 0`, { timeout: 15000 });
       return { row: ".mailpage .maillist .prosopon-item", words: ".mailpage" };
     },
-    outside: null,
-    arrives: "",
-    holds: true,
-    anchored: false,
+    writer: null,
   },
 ];
 
@@ -374,37 +384,61 @@ for (const page of READINGS) {
     await touched();
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
     const top = await app.page.evaluate<number>(`Math.round((document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1))`);
-    if (page.outside === null) {
+    const rowTop = async (): Promise<number> => await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`);
+    if (page.writer === null) {
       await new Promise((later) => setTimeout(later, 3000));
       assert.equal(await app.page.evaluate<string>(WORDS), "", "a quiet page stands no line");
-      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "a quiet page moves nothing");
+      assert.equal(await rowTop(), top, "a quiet page moves nothing");
       return;
     }
-    await page.outside();
-    if (!page.holds) {
-      // Nothing in the window changes (a page with no keyed rows, or a card that comes in above it): it is drawn at once, no line stands, and the row keeps its place.
-      await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
-      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
-      await app.page.scrollSettled();
-      if (page.anchored) assert.ok(Math.abs((await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`)) - top) <= 1, "the row in the window kept its top");
-      await updatesPicture(app.page, page.name, "2-arrived");
-      return;
+    const { writes, arrives, lands } = page.writer;
+    const arrived = `document.querySelector('${at.words}').textContent.includes(${JSON.stringify(arrives)})`;
+    const show = async (): Promise<void> => {
+      await app.page.click("#toast:not([hidden]) .prosopon-toastact");
+      // The library counts what is out of view in the next frame.
+      await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
+    };
+    await writes();
+    switch (lands) {
+      case "drawn":
+      case "above": {
+        await app.page.waitFor(arrived, { timeout: 20000 });
+        assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
+        await app.page.scrollSettled();
+        if (lands === "above") assert.ok(Math.abs((await rowTop()) - top) <= 1, "the row in the window kept its top");
+        await updatesPicture(app.page, page.name, "2-arrived");
+        return;
+      }
+      case "below": {
+        await app.page.waitFor(`/^\\d+ new/.test(${WORDS})`, { timeout: 20000 });
+        await app.page.scrollSettled();
+        assert.equal(await rowTop(), top, "the row in the window kept its top while the line stood");
+        await updatesPicture(app.page, page.name, "2-told");
+        await show();
+        await app.page.waitFor(
+          `[...document.querySelectorAll('${at.words} .prosopon-message')].some((m) => m.textContent.includes(${JSON.stringify(arrives)}) && m.getBoundingClientRect().bottom > 0 && m.getBoundingClientRect().top < window.innerHeight)`,
+          { timeout: 8000 },
+        );
+        await updatesPicture(app.page, page.name, "3-shown");
+        return;
+      }
+      case "held": {
+        await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
+        assert.equal(await app.page.evaluate<boolean>(arrived), false, "nothing was put into the window");
+        assert.equal(await rowTop(), top, "the row in the window kept its top while the line stood");
+        await updatesPicture(app.page, page.name, "2-held");
+        await show();
+        await app.page.waitFor(arrived, { timeout: 8000 });
+        await updatesPicture(app.page, page.name, "3-shown");
+        // Chromium's anchoring keeps a row within a pixel of where it stood: the cards above
+        // it grew by a fraction, and the page rounds each edge.
+        await app.page.scrollSettled();
+        const kept = await rowTop();
+        assert.ok(Math.abs(kept - top) <= 1, `the row in the window kept its top once Show was pressed (${kept} against ${top})`);
+        assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
+        return;
+      }
     }
-    await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
-    assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
-    await updatesPicture(app.page, page.name, "2-held");
-    await app.page.click("#toast:not([hidden]) .prosopon-toastact");
-    // The library counts what is out of view in the next frame.
-    await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
-    await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
-    await updatesPicture(app.page, page.name, "3-shown");
-    // Chromium's anchoring keeps a row within a pixel of where it stood: the cards above
-    // it grew by a fraction, and the page rounds each edge.
-    await app.page.scrollSettled();
-    const kept = await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`);
-    assert.ok(Math.abs(kept - top) <= 1, `the row in the window kept its top once Show was pressed (${kept} against ${top})`);
-    assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
   });
 }
 

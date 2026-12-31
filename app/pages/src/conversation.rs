@@ -1231,7 +1231,7 @@ fn heard(m: &mut Model, frame: &str) -> Vec<Effect> {
     }
 }
 
-/// The box moved to a place kept for the route: the reader is above the end, so a new turn is a pill.
+/// The box moved to a place kept for the route: the reader is above the end, and no new turn moves them.
 fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     if restoring.as_ref().is_some_and(Restoring::moves) {
         m.anchor = Anchor::Drifted;
@@ -1360,7 +1360,9 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                     match m.anchor {
                         Anchor::Newest | Anchor::Asking(_) => Some(Scroll::End),
                         Anchor::Drifted => {
-                            m.pill = true;
+                            // The library counts a new row, so it tells of anybody else's question. The answer
+                            // to one pressed here has its row from the press, and only the pill tells of it.
+                            m.pill |= newest_pressed_here(m);
                             None
                         }
                         Anchor::Question(_) => None,
@@ -2381,6 +2383,15 @@ fn owed_rounds(m: &Model) -> Vec<usize> {
     owed
 }
 
+/// Whether the newest round in the window is one this page asked.
+fn newest_pressed_here(m: &Model) -> bool {
+    let Held::Loaded { grouped, .. } = &m.held else {
+        return false;
+    };
+    let newest = grouped.rounds.last().map(|s| Found::Turn(s.key));
+    newest.is_some_and(|turn| m.presses.iter().any(|press| press.found == turn))
+}
+
 /// Whether a press is one no window holds.
 fn unfound(m: &Model) -> bool {
     m.presses.iter().any(|press| press.found == Found::Pending)
@@ -3395,11 +3406,22 @@ mod tests {
             !scrolls(&stepped(&mut rt, window(3))),
             "a reader above is not moved"
         );
-        assert!(rt.model().pill, "and is offered the way down");
+        assert!(
+            !rt.model().pill,
+            "a question from elsewhere is the library's to tell"
+        );
+        rt.step(Msg::Composer(composer::Ev::Typed("t3".to_owned())));
+        stepped(&mut rt, Msg::Composer(composer::Ev::Send));
+        rt.step(scrolled("above"));
+        assert!(!scrolls(&stepped(&mut rt, window(4))));
+        assert!(
+            rt.model().pill,
+            "the answer to a question asked here is offered"
+        );
         rt.step(scrolled("bottom"));
         assert!(!rt.model().pill);
         assert!(
-            scrolls(&stepped(&mut rt, window(4))),
+            scrolls(&stepped(&mut rt, window(5))),
             "back at the end, the end is followed again"
         );
     }

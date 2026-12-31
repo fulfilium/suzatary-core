@@ -7,3 +7,5 @@
   there at once, so the answer arrives in that row instead of as something new.
 - A question kept on your device shows why at once, and Try again sends it without showing it a
   second time.
+- While you read further up, one notice tells of each thing: "N new" of a question from
+  elsewhere, and "↓ new answer" of the answer to a question you asked on this page.
