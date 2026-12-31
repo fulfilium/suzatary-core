@@ -63,7 +63,7 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await shot("receipt-done")
 })
 
-app.scene("a watch's Cancel at rest, waiting, refused and done before the watches are read again", async () => {
+app.scene("a watch's Stop watching at rest, waiting, refused and done before the watches are read again", async () => {
   await app.resize(PHONE)
   box("")
   await app.page.navigate(`${WRITE_BASE}/#/mail`)
