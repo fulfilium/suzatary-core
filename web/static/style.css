@@ -696,7 +696,8 @@ a {
 
 /* An own line the box has not taken yet, and why in its words. */
 .turnwaits,
-.turnnote {
+.turnnote,
+.erasewaits {
   color: var(--note);
   font: var(--t-note);
 }

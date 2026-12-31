@@ -1987,7 +1987,7 @@ fn turn(
         // A queued question keeps its menu: a message above the answer that drew otherwise once the
         // answer is done would hold the finished answer behind the updates line.
         items.push(if queued(t) {
-            view! { Span "proposalconfirm" ["It can be erased once it is answered."] }
+            view! { Span "erasewaits" ["It can be erased once it is answered."] }
         } else {
             erase(m, t)
         });
