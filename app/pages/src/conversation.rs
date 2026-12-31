@@ -640,7 +640,11 @@ impl Program for Conversation {
         let drawn = payload(m).into_iter().flat_map(|p| &p.proposals);
         let mut sealed = m.cards.sealed(|k| row(m, k), drawn);
         let named = |question: &Question| ObjectKey(format!("question/{}", question.name()));
-        sealed.unanswered.extend(owed(m).iter().map(named));
+        // A question that says why it has not gone is answered by those words: taken out here, they
+        // show at once, where the answer's row under them would otherwise hold them back.
+        let kept = kept(m);
+        let coming = owed(m).into_iter().filter(|q| !kept.contains(q));
+        sealed.unanswered.extend(coming.map(|q| named(&q)));
         sealed.refused.extend(ended(m).iter().map(named));
         sealed
     }
@@ -2365,6 +2369,19 @@ fn owed(m: &Model) -> Vec<Question> {
         .collect()
 }
 
+/// The questions that say why the box does not hold them.
+fn kept(m: &Model) -> BTreeSet<Question> {
+    let turns = payload(m).into_iter().flat_map(|p| &p.turns);
+    turns
+        .filter(|t| match ruling(m, t) {
+            Some(Ruling::Unsent) => reach(m, t) == Connection::Lost,
+            Some(Ruling::Trust | Ruling::Later { .. }) => true,
+            Some(Ruling::Refused { .. } | Ruling::Declined { .. }) | None => false,
+        })
+        .map(|t| m.presses.of_turn(t.index))
+        .collect()
+}
+
 /// The questions whose answer's row is gone: refused, unsealed or stopped, and those a later question's one answer
 /// covers.
 fn ended(m: &Model) -> Vec<Question> {
@@ -2834,6 +2851,25 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The answer's row stands under the question, and a row above it waits unless its write is
+    /// answered.
+    #[test]
+    fn a_question_that_says_it_is_kept_is_sealed_unanswered_no_longer() {
+        let line = format!("{:064x}", 0);
+        let mut rt = page();
+        let unsent = json!([{"line": line, "ruling": {"type": "Unsent"}}]);
+        drawn_whole(&mut rt, window_waiting(1, &unsent));
+        assert_eq!(Conversation::sealed(rt.model()).unanswered.len(), 1);
+        for why in [
+            json!({"type": "Trust"}),
+            json!({"type": "Later", "why": "full"}),
+        ] {
+            let waiting = json!([{"line": line, "ruling": why}]);
+            drawn_whole(&mut rt, window_waiting(1, &waiting));
+            assert!(Conversation::sealed(rt.model()).unanswered.is_empty());
+        }
     }
 
     /// Only the window knows which words an open conversation lacks, so the box's return asks
