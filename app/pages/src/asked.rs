@@ -121,12 +121,12 @@ impl Presses {
     }
 
     /// Finds each pending press in the window: its refusal, or the first turn of a person's that no press has, after
-    /// those there were. Answers the turns found.
+    /// those there were. Answers where each one found now stands.
     pub(crate) fn find(
         &mut self,
         p: &ConversationPayload,
         retried: &BTreeSet<String>,
-    ) -> Vec<usize> {
+    ) -> Vec<Found> {
         // The box refuses a line whose turn stood while it was on its way: that turn is another's from then on.
         let ruled: BTreeSet<&str> = p
             .waiting
@@ -173,7 +173,7 @@ impl Presses {
             if let Some((_, t)) = turn {
                 press.found = Found::Turn(t.index);
                 taken.insert(t.index);
-                found.push(t.index);
+                found.push(press.found.clone());
                 continue;
             }
             let ruled = p
@@ -192,6 +192,7 @@ impl Presses {
             if let Some((line, ..)) = ruled {
                 press.found = Found::Refused(line.to_owned());
                 refused.insert(line.to_owned());
+                found.push(press.found.clone());
             }
         }
         found

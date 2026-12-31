@@ -1450,7 +1450,26 @@ fn find(m: &mut Model) -> Vec<Effect> {
         return Vec::new();
     };
     let found = m.presses.find(&grouped.payload, &m.retried);
-    found.into_iter().flat_map(|turn| sent(m, turn)).collect()
+    found
+        .into_iter()
+        .flat_map(|found| match found {
+            Found::Turn(turn) => sent(m, turn),
+            Found::Refused(_) => {
+                unanswered(m);
+                Vec::new()
+            }
+            Found::Pending | Found::Failed => Vec::new(),
+        })
+        .collect()
+}
+
+/// One question the list was waiting to scroll to will have no turn.
+fn unanswered(m: &mut Model) {
+    m.anchor = match m.anchor {
+        Anchor::Asking(n) if n > 1 => Anchor::Asking(n - 1),
+        Anchor::Asking(_) => Anchor::Newest,
+        anchor @ (Anchor::Newest | Anchor::Question(_) | Anchor::Drifted) => anchor,
+    };
 }
 
 fn sent(m: &mut Model, turn: usize) -> Vec<Effect> {
@@ -2662,11 +2681,7 @@ fn answered_said(
         Ok(sealed) => sealed.line,
         Err(e) => {
             m.presses.failed(spoken.press, spoken.resent.as_deref());
-            m.anchor = match m.anchor {
-                Anchor::Asking(n) if n > 1 => Anchor::Asking(n - 1),
-                Anchor::Asking(_) => Anchor::Newest,
-                a @ (Anchor::Newest | Anchor::Question(_) | Anchor::Drifted) => a,
-            };
+            unanswered(m);
             let outs = match spoken.resent {
                 None => m.composer.failed(spoken.into()),
                 // The refused message holds them, and stands again.
