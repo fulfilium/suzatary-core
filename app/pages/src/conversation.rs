@@ -399,7 +399,7 @@ pub enum Msg {
     Named(Option<String>),
     Copy(String),
     Dismissed(String),
-    /// Try again, by the refused line.
+    /// Try again, on the question the box refused.
     Resend(Question),
     Flip(Folded),
 }

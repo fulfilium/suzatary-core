@@ -1,6 +1,7 @@
 //! A line of the person's the box refused for good, kept on the device until they act on it: a
-//! question placed into an empty composer, or else shown with Copy and Dismiss. Placing the same
-//! words twice is one write, and acting is a join of names, so any number of tabs may do either.
+//! question placed into an empty composer, and shown with Try again in its conversation; anything else is shown
+//! with Copy and Dismiss. Placing the same words twice is one write, and acting is a join of names, so any number of
+//! tabs may do either.
 
 use std::collections::BTreeSet;
 

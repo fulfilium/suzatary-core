@@ -43,7 +43,6 @@ export namespace storeset {
 
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
-  // What a seal tells the page: the conversation the line is of.
   // A line kept: its conversation, and the name of the words said in it, null where the tab could not spell them.
   export type LineTold = { readonly conversation: string; readonly line: string | null }
   // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
