@@ -20,6 +20,7 @@ mod git;
 mod half;
 pub mod instant;
 mod job_log;
+mod journeys;
 mod lock;
 pub mod oid;
 mod outcome;

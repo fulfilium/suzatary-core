@@ -53,3 +53,9 @@ impl Error {
         }
     }
 }
+
+/// An I/O error at `path`.
+pub(crate) fn io(path: &std::path::Path) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.to_owned();
+    move |source| Error::Io { path, source }
+}

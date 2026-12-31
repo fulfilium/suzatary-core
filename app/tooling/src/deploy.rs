@@ -13,8 +13,8 @@ mod moves;
 mod pause;
 mod revision;
 mod roots;
-mod served_copy;
 
+use crate::error::io;
 use crate::git;
 use crate::lock::Lock;
 use crate::oid::Oid;
@@ -229,11 +229,6 @@ pub(super) fn say(text: impl Display) {
 
 fn refused<T>(text: impl Into<String>) -> Result<T, Error> {
     Err(Error::Said(text.into()))
-}
-
-fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
-    let path = path.to_owned();
-    move |source| Error::Io { path, source }
 }
 
 /// The copy of a carried instance beside the live one, removed when the deploy ends.
