@@ -1,15 +1,14 @@
 use super::checks::Checked;
 use super::ending::Reached;
-use super::served_copy::copy_served;
 use super::{Deploy, io, say};
 use crate::Error;
 use crate::data_tree::DataTree;
+use crate::journeys::{self, BOUND, Bundle, StoresCopy, Verdict, pair};
 use crate::steps::table::WEB_OUTPUTS;
-use crate::supervisor::{Cut, Status, Supervisor};
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Whether a deploy runs the core journeys after the restart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,7 +22,7 @@ pub(super) enum Journeys {
 impl Journeys {
     pub(super) fn parse(given: Option<&str>) -> Result<Journeys, Error> {
         match given {
-            None => Ok(Journeys::Within(480)),
+            None => Ok(Journeys::Within(BOUND)),
             Some("off") => Ok(Journeys::Off),
             Some(text) => text.parse().map(Journeys::Within).map_err(|_| {
                 Error::Usage(format!(
@@ -32,21 +31,6 @@ impl Journeys {
             }),
         }
     }
-}
-
-/// How a run of the journeys ended, read from `web-e2e.sh`'s status and words.
-enum Verdict {
-    Green {
-        journeys: usize,
-    },
-    /// Each red journey's name and the first line of its failure, which names the tap.
-    Red(Vec<String>),
-    /// No journey was red, and the run failed or ran none: why.
-    Unrun(String),
-    /// The bound cut the run with no journey red: it was slow, not broken.
-    OutOfTime {
-        journeys: usize,
-    },
 }
 
 impl Deploy {
@@ -68,12 +52,9 @@ impl Deploy {
         Err(red)
     }
 
-    /// `web/e2e/journeys.test.ts` against the bundle the units serve, over a copy of the stores the
-    /// served instance `served` names; an error naming each red journey and its tap, or why none
-    /// ran. At nice 19 and idle I/O, since the box serves its owner first. The server is the app's
-    /// `.#suzatary-fixture` over a scratch store on a loopback port: the units' `.#suzatary`
-    /// refuses a loopback tab at its door and compiles neither the scripted model nor the build
-    /// file the journeys need, and adding them would add a write path.
+    /// The journeys against the bundle the units serve, over a copy of the stores the served
+    /// instance `served` names; an error naming each red journey and its tap, or why none ran. At
+    /// nice 19 and idle I/O, since the box serves its owner first.
     fn journeys(&self, checked: &Checked, served: &Path) -> Result<(), Error> {
         let bound = match self.environment.journeys {
             Journeys::Off => {
@@ -84,85 +65,45 @@ impl Deploy {
         };
         let started = Instant::now();
         let dir = self.scratch.path().join("journeys");
-        for made in ["tmp", "state"] {
-            std::fs::create_dir_all(dir.join(made)).map_err(io(&dir))?;
-        }
-        let copy = dir.join("copy");
-        copy_served(&DataTree::parse(served)?, &copy)?;
+        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+        let copy = StoresCopy::of(&DataTree::parse(served)?, &dir)?;
         say(format!(
             "running the core journeys against {} (at most {bound}s)",
             self.short()
         ));
-        let fetched = self.fetched(&checked.app, &dir, started)?;
-        // The tree's own build is the live half's; the journeys read the bundle the units serve,
-        // copied after the generated sources, which `web-e2e.sh` refuses when newer.
-        let dist = checked.tree.join("web/dist");
-        match std::fs::remove_dir_all(&dist) {
-            Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
-                return Err(Error::Io { path: dist, source });
-            }
-            Err(_) | Ok(()) => {}
-        }
-
-        let mut run = Command::new("nice");
-        run.args(["-n", "19", "ionice", "-c", "3"])
-            .args(["nix", "develop", ".#triage", "--command"])
-            .args(["env", "-u", "XDG_RUNTIME_DIR", "-u", "SUZATARY_E2E_SHOTS"])
-            .arg(pair("TMPDIR", &dir.join("tmp")))
-            .arg(pair("XDG_STATE_HOME", &dir.join("state")))
-            .arg(pair("SUZATARY_E2E_COPY", &copy))
-            // A page of the app the owner ran until this deploy, as journey 6 deploys under it.
-            .arg(pair(
-                "SUZATARY_E2E_BEFORE",
-                &checked.roots.join("previous-dist"),
-            ))
-            .arg("SUZATARY_E2E_FIXTURES=proposed before copy")
-            .args(&fetched)
-            .args(["bash", "-c"])
-            .arg(
-                r#"root="$PWD" && . scripts/web-inputs.sh &&
-                cp -rL --no-preserve=mode "$1" web/dist && exec scripts/web-e2e.sh journeys"#,
-            )
-            .arg("journeys")
-            .arg(checked.roots.join("web-dist-serving"))
-            .current_dir(&checked.tree);
+        let inputs = self.fetched(&checked.app, &dir, started)?;
+        let mut env = Command::new("nice");
+        env.args(["-n", "19", "ionice", "-c", "3"]).args([
+            "nix",
+            "develop",
+            ".#triage",
+            "--command",
+            "env",
+        ]);
         for (name, _) in std::env::vars_os() {
             if name
                 .to_str()
                 .is_some_and(|name| crate::verbs::read_by_steps(name) || name.starts_with("E2E_"))
             {
-                run.env_remove(name);
+                env.env_remove(name);
             }
         }
-        let log = dir.join("journeys.log");
-        let mut runner =
-            Supervisor::new().map_err(|e| Error::Unrun(format!("the journeys' runner: {e}")))?;
-        let (status, cut) = runner.run(run, &log, Some(Duration::from_secs(bound)), |_| {});
-        let said = std::fs::read_to_string(&log).map_err(io(&log))?;
-        let verdict = match cut {
-            Some(Cut::Signal(signal)) => return Err(Error::Stopped(signal.as_raw())),
-            Some(Cut::Bound) => match tally(&said) {
-                (_, red) if !red.is_empty() => Verdict::Red(red),
-                (green, _) => Verdict::OutOfTime { journeys: green },
-            },
-            None => read(status, &said),
+        let run = journeys::Journeys {
+            copy: &copy,
+            bundle: Bundle::Served(checked.roots.join("web-dist-serving")),
+            // A page of the app the owner ran until this deploy, as journey 6 deploys under it.
+            before: checked.roots.join("previous-dist"),
+            checkout: &checked.tree,
+            scratch: &dir,
+            inputs,
+            bound,
         };
-        match verdict {
-            Verdict::Green { journeys } => {
-                say(format!(
-                    "journeys-live: green {journeys} journeys {}s",
-                    started.elapsed().as_secs()
-                ));
-                Ok(())
-            }
-            Verdict::Red(journeys) => Err(red(started, journeys.join("\n  "))),
-            Verdict::Unrun(why) => Err(red(started, why)),
-            Verdict::OutOfTime { journeys } => Err(Error::Said(format!(
-                "journeys-live: out of time after {}s, {journeys} journeys green, 0 failed \
-                 (the bound is {bound}s, SUZATARY_DEPLOY_JOURNEYS)",
-                started.elapsed().as_secs()
-            ))),
+        let verdict = run.run(env)?;
+        if matches!(verdict, Verdict::OutOfTime { .. }) {
+            say("SUZATARY_DEPLOY_JOURNEYS sets the bound");
         }
+        say(verdict.report(started.elapsed().as_secs(), bound)?);
+        Ok(())
     }
 
     /// The fixture and each web input, `VAR=path` as `web-e2e.sh` and `web-inputs.sh` read them,
@@ -200,65 +141,4 @@ fn red(started: Instant, why: impl std::fmt::Display) -> Error {
         "journeys-live: red after {}s: {why}",
         started.elapsed().as_secs()
     ))
-}
-
-/// `name=path`, an argument of `env`.
-fn pair(name: &str, path: &Path) -> OsString {
-    let mut pair = OsString::from(name);
-    pair.push("=");
-    pair.push(path);
-    pair
-}
-
-/// The verdict `web-e2e.sh` gave, from its status and the lines of node's spec reporter that its
-/// durations also read: `✔ journeys: <name> (<ms>ms)` per green journey, and `✖ journeys: …` per
-/// red one, which the summary at the end repeats with its failure's first line indented below.
-fn read(status: Status, said: &str) -> Verdict {
-    let (green, red) = tally(said);
-    match (status, red.is_empty(), green) {
-        (_, false, _) => Verdict::Red(red),
-        (Status::Read(0), true, journeys @ 1..) => Verdict::Green { journeys },
-        (Status::Read(code), true, journeys) => Verdict::Unrun(format!(
-            "scripts/web-e2e.sh exited {code} with {journeys} journeys green and none red (its \
-             words above)"
-        )),
-        (Status::Unread, true, _) => {
-            Verdict::Unrun("scripts/web-e2e.sh did not start or was not reaped".into())
-        }
-    }
-}
-
-/// How many journeys were green and each red one, as `read` names them.
-fn tally(said: &str) -> (usize, Vec<String>) {
-    let lines: Vec<&str> = said.lines().collect();
-    let name = |line: &str| {
-        line.rsplit_once(" (")
-            .filter(|(_, ms)| ms.ends_with("ms)"))
-            .map_or(line, |(name, _)| name)
-            .to_owned()
-    };
-    let mut green: Vec<String> = Vec::new();
-    let mut red: Vec<(String, Option<&str>)> = Vec::new();
-    for (at, line) in lines.iter().enumerate() {
-        if let Some(journey) = line.strip_prefix("✔ journeys: ").map(name)
-            && !green.contains(&journey)
-        {
-            green.push(journey);
-        }
-        if let Some(journey) = line.strip_prefix("✖ journeys: ").map(name) {
-            let failure = lines
-                .get(at + 1)
-                .filter(|next| next.starts_with("  "))
-                .map(|next| next.trim());
-            match red.iter_mut().find(|(known, _)| *known == journey) {
-                Some((_, words)) => *words = words.or(failure),
-                None => red.push((journey, failure)),
-            }
-        }
-    }
-    let red: Vec<String> = red
-        .into_iter()
-        .map(|(journey, failure)| format!("{journey}: {}", failure.unwrap_or("(words above)")))
-        .collect();
-    (green.len(), red)
 }

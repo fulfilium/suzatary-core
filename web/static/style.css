@@ -527,6 +527,8 @@ h1,
 .unranked,
 .nothere,
 .turnwaits,
+.turnnote,
+.ownwords,
 .cardid,
 .todoid,
 .todobody,
@@ -697,7 +699,9 @@ a {
 }
 
 /* An own line the box has not taken yet, and why in its words. */
-.turnwaits {
+.turnwaits,
+.turnnote,
+.erasewaits {
   color: var(--note);
   font: var(--t-note);
 }
@@ -2376,79 +2380,6 @@ h1[tabindex="-1"]:focus {
 
 /* --- one conversation --- */
 
-/* The host keeps the reader's place by the boxes it sees, so `.rounds` and
-   `.roundwrap` have boxes of their own. */
-.turns,
-.rounds,
-.roundwrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-with);
-}
-
-.rounds:empty {
-  display: none;
-}
-
-/* The shape carries the speaker: a person's turn sits on the right, the
-   secretary's on the left, and a verb's answer is full width. */
-.turn {
-  max-width: 88%;
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  padding: var(--s-with) var(--s-3);
-  background: var(--raised);
-}
-
-.turn-person {
-  align-self: flex-end;
-  border-bottom-right-radius: var(--s-near);
-  border-color: var(--act);
-  background: var(--mark);
-}
-
-.turn-model {
-  align-self: flex-start;
-  border-bottom-left-radius: var(--s-near);
-}
-
-/* The box's own answer to a verb. Full width, sunk, and set in the monospace
-   the `.turn-verb .turntext` rule below already gives it. */
-.turn-verb {
-  align-self: stretch;
-  max-width: none;
-  background: var(--mark);
-  border-style: dashed;
-}
-
-/* A verb's answer is REFERENCE, not conversation: smaller and dimmer, and still shown,
-   so a reader can check what the model was told. */
-.turn-verb .turntext {
-  font: var(--t-code);
-  color: var(--note);
-  max-height: 12rem;
-  overflow: auto;
-}
-
-.turn.refused {
-  border-color: var(--act);
-}
-
-/* The model's reply while it streams: a dashed border, no second colour. */
-.turn.partial {
-  border-style: dashed;
-  border-color: var(--note);
-}
-
-.turnwho {
-  font: var(--t-note);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--note);
-  margin-bottom: var(--s-near);
-}
-
 .turntext {
   white-space: pre-wrap;
   line-height: 1.45;
@@ -2523,9 +2454,8 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-with);
 }
 
-/* THE ANSWER'S PLACE (§4.8): the last row of the column, where the answer
-   will land — Queued, Thinking · 12 s, Searching mail · 3 checked, then the
-   answer itself, block by block. While a question is held at the top of the
+/* THE ANSWER'S PLACE: under the talk, Stop while the box answers and the
+   last answer asked again once it has. While a question is held at the top of the
    box, `.answerroom` under it is the room its answer grows into (§4.9), its
    height set by the transcript. */
 .answerplace {
@@ -2538,7 +2468,8 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
-.answerstate {
+.answerstate,
+.answerawaited {
   margin: 0;
   font: var(--t-note);
   color: var(--note);
@@ -2608,15 +2539,46 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-near);
 }
 
-/* A round (its opening, folded trace and answer) has no border of its own. */
-.round {
+/* A turn's parts stand together in its bubble. */
+.turnparts {
   display: flex;
   flex-direction: column;
   gap: var(--s-with);
 }
 
-/* THE FOLD LINE — small, dim, on the sunk background `.turn-verb` already
-   uses for the same reason: it is reference material a reader opens on
+/* Out of the flow, so it stands at the top of the message, which is the nearest box that places it. */
+.turnfield {
+  position: absolute;
+  inset-block-start: 0;
+}
+
+.ownwords {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* A step under a fold names who took it. */
+.stepname {
+  font: var(--t-note);
+  font-weight: 600;
+  color: var(--note);
+}
+
+.roundfoldbody .turnheld.refused {
+  border-inline-start: 2px solid var(--act);
+  padding-inline-start: var(--s-with);
+}
+
+/* A verb's answer is REFERENCE, not conversation: smaller and dimmer, and still shown,
+   so a reader can check what the model was told. */
+.turnheld[data-who="verb"] .turntext {
+  font: var(--t-code);
+  color: var(--note);
+  max-height: 12rem;
+  overflow: auto;
+}
+
+/* THE FOLD LINE — small, dim, on the sunk background: it is reference material a reader opens on
    purpose, not the conversation itself. Closed by default, exactly like
    `.turnsource`. */
 .roundfold {
@@ -2647,16 +2609,6 @@ h1[tabindex="-1"]:focus {
   flex-direction: column;
   gap: var(--s-with);
   margin-top: var(--s-with);
-}
-
-.dayseparator {
-  align-self: center;
-  font: var(--t-note);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--note);
-  margin: var(--s-with) 0 0;
 }
 
 .earlierbtn {

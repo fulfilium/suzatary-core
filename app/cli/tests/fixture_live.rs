@@ -238,3 +238,30 @@ fn a_silent_server_over_a_copy_that_owes_setup_cards_files_none() {
     assert!(filed > before, "the control copy's server filed no card");
     assert_eq!(kept, before, "the silent copy's server filed a card");
 }
+
+#[test]
+fn a_copy_that_names_a_store_outside_itself_is_refused_before_it_is_written() {
+    let scratch = suzatary_testkit::scratch("fixture-copy");
+    let root = scratch.path();
+    std::fs::create_dir_all(root.join("state")).expect("a directory");
+    let instance = built(root, &[]);
+    let text = std::fs::read_to_string(&instance).expect("the instance");
+    let mut doc: toml_edit::DocumentMut = text.parse().expect("an instance file");
+    doc["secretary"]["inbox"] = toml_edit::value(root.join("served-inbox").display().to_string());
+    std::fs::write(&instance, doc.to_string()).expect("the instance is written");
+
+    let ran = fixture(root)
+        .args(["fixture-copy", "--copy-of"])
+        .arg(root.join("box"))
+        .args(["--port", "0", "--repo"])
+        .arg(root)
+        .output()
+        .expect("fixture-copy runs");
+
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        !ran.status.success() && said.contains("outside the copy"),
+        "{said}"
+    );
+    assert!(!root.join("served-inbox").exists(), "nothing was written");
+}

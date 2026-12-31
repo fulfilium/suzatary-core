@@ -623,7 +623,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "e856a6247ebce170e97424eeee622ccb8d6e1391"
+rev = "945e1514a9c23396bd330aa5b85bfa46038f3c40"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

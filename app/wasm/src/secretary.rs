@@ -11,7 +11,6 @@ use suzatary_base::conversation_id::DEFAULT;
 use crate::pulls::Puller;
 use suzatary_api::query;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::offsets::Offset;
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Stored;
 use suzatary_inbox::secretary::inbox::Fold;
@@ -370,8 +369,7 @@ impl Lines {
     }
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
-    /// from?}`: read further back where it starts after turn `from`, and grouped into rounds on
-    /// the owner's days under `page.offsets` (`[{from, minutes}]`). Asked about a reference no round
+    /// from?}`: read further back where it starts after turn `from`, and grouped into rounds. Asked about a reference no round
     /// held touches, it is the whole conversation, which `whole` (a pull has ended whole since)
     /// says is all of it. Said beside it: what it found of `about`, each block of its answers as
     /// [`Lines::stream`] says them, each card the box draws with the print of its row, and how
@@ -388,7 +386,7 @@ impl Lines {
     ) -> Result<Read, JsError> {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
         let asked: AskedWindow = parsed("window", asked)?;
-        let Page { offsets, given } = parsed("page", page)?;
+        let Page { given } = parsed("page", page)?;
         let given: HashMap<String, ProposalRow> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
@@ -408,12 +406,9 @@ impl Lines {
             .map_err(|r| said(&r))?,
             about: about.1,
         };
-        let grouped = rounds::grouped(
-            rounds::covering(&window, asked.from, |w| {
-                self.payload(&id, fold, w, memory.as_ref())
-            })?,
-            &offsets,
-        );
+        let grouped = rounds::grouped(rounds::covering(&window, asked.from, |w| {
+            self.payload(&id, fold, w, memory.as_ref())
+        })?);
         let p = &grouped.payload;
         let drawing = p
             .proposals
@@ -802,10 +797,9 @@ pub(crate) struct AskedWindow {
     from: Option<usize>,
 }
 
-/// What a page holds of a window: the owner's days, and the cards it holds.
+/// What a page holds of a window: the cards.
 #[derive(serde::Deserialize)]
 struct Page {
-    offsets: Vec<Offset>,
     given: Vec<Given>,
 }
 

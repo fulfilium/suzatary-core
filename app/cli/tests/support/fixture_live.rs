@@ -107,6 +107,12 @@ pub(super) fn retarget(text: &str, place: &Place<'_>, who: &Who) -> anyhow::Resu
     if matches!(who, Who::Owner) {
         let owner = owner.context("the instance file's [web.act_as] names no actor")?;
         web["act_as"][login] = toml_edit::value(owner);
+        // A writer keeps how models, sources and phones answer beside the heartbeat, which a
+        // deployment may name outside its data tree: a writing copy keeps its own.
+        let beside = std::path::absolute(place.root)?.join(".copy-box");
+        std::fs::create_dir_all(&beside)?;
+        doc["mail"]["heartbeat"] =
+            toml_edit::value(beside.join("triage-heartbeat").display().to_string());
     }
     doc["signatures"]["root"] = toml_edit::value(super::fixture::fixture_root().as_str());
     let serving = doc["web"]["serving"]

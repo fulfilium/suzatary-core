@@ -102,19 +102,25 @@ A change is a pull request to `master` of this repository. A coding session does
    `scripts/merge-gate.sh --steps fmt,changelog` yourself.
 3. When the work is done and the review items hold, write "Ready for review." in a comment.
 
-The maintainer runs three commands:
+The maintainer's steps:
 
 1. Review the draft. Then, on the box, in a clone of this repository, run
    `nix develop .#triage -c scripts/pr-scan.sh <pr>`. It prints the place of each private term
    that the pull request's commits or description hold. Merge only when it ends with "clean".
 2. When you accept it, mark it ready for review, which runs the whole tree half of the merge
    gate on its head. Merge on GitHub when that run is green.
-3. Before a deploy, on the box, run `nix develop .#triage -c scripts/train.sh release`. It first
+3. Before a release, on the box, check out what it will cut (`master`; or a head while GitHub's
+   gate runs on it) in a clone that has `instance.toml`, and run
+   `nix develop .#triage -c scripts/merge-gate.sh --only-live --steps journeys-live`: the core
+   journeys over a copy of the stores. Release nothing while it is red. One that says it skipped
+   ran nothing.
+4. Then run `nix develop .#triage -c scripts/train.sh release`. It first
    asks the app of what `master` holds, from the binary cache, to load every plugin the instance
    pins, and cuts nothing when one is refused or `master`'s publication run has not filled the
    cache. It then cuts the release, tags it and records it on the roadmap, and prints the command
    for the next step, `scripts/deploy.sh <rev>`. The deploy asks `verify` and the plugins, then
-   runs the live half at that revision, and moves nothing unless all of them pass.
+   runs the live half at that revision, and moves nothing unless all of them pass; the
+   journeys it runs after the restart instead.
 
 ## Context budget
 

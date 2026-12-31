@@ -364,6 +364,8 @@ impl Asking {
 #[derive(Debug, FromJson)]
 pub(crate) struct Sealed {
     pub(crate) conversation: String,
+    /// The line of the words said, where the tab could spell it.
+    pub(crate) line: Option<String>,
 }
 
 /// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).
@@ -447,7 +449,7 @@ pub enum Local {
         chosen: Vec<String>,
         pages: u32,
     },
-    /// Grouped into rounds on the owner's days (`Windowed`).
+    /// Grouped into rounds (`Windowed`).
     Window {
         id: String,
         window: Window,

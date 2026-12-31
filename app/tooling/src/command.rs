@@ -16,6 +16,7 @@ pub(crate) const USAGE: &str = "usage: train nightly [--instance <file>]
        train data-push [--repo <dir>] [--instance <file>] dry [--with <program>] | commit <message>
        train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]
        train release
+       train journeys
        train merge-gate [--full|--nightly] [--no-live|--only-live] [--steps <a,b>] | --list | --affected <rev> [...] | --unread [...]
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
 
@@ -41,6 +42,8 @@ pub(crate) enum Command {
     DataPush(crate::data_push::Push),
     Deploy(crate::deploy::Asked),
     MergeGate(crate::steps::Asked),
+    /// The core journeys of this checkout over a copy of the stores.
+    Journeys,
     CacheUnserved {
         mode: Mode,
         input: std::path::PathBuf,
@@ -73,6 +76,7 @@ impl Command {
             ["merge-gate", ref rest @ ..] => {
                 crate::steps::Asked::parse(rest).map(Command::MergeGate)
             }
+            ["journeys"] => Ok(Command::Journeys),
             ["cache-unserved", mode, input, dir] => Ok(Command::CacheUnserved {
                 mode: match mode {
                     "closure" => Mode::Closure,
@@ -178,6 +182,7 @@ fn run(command: Command) -> Result<u8, Error> {
         Command::DataPush(push) => crate::data_push::run(&push),
         Command::MergeGate(asked) => crate::steps::run(&asked),
         Command::Deploy(asked) => crate::deploy::run(&asked),
+        Command::Journeys => crate::journeys::here().map(|()| 0),
         Command::CacheUnserved { mode, input, dir } => unserved::run(mode, &input, &dir),
         Command::CoreSettings { touch, repo } => core_settings(touch, repo),
         Command::Context { repo, act } => crate::context::run(&repo, &act)

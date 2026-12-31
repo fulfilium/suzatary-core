@@ -16,7 +16,10 @@ if [[ "${1:-}" == --tag ]]; then
   echo "$tag"
   exit 0
 fi
-git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+# A shallow fetch into a whole clone cuts its history off at the tag.
+depth=()
+[[ "$(git rev-parse --is-shallow-repository)" != true ]] || depth=(--depth=1)
+git fetch --quiet "${depth[@]}" origin "refs/tags/$tag:refs/tags/$tag"
 rev="$(git rev-parse "$tag^{commit}")"
 nix build --print-out-paths --out-link "$(git rev-parse --absolute-git-dir)/before-web" \
   "git+file://$PWD?rev=$rev&shallow=1#suzatary-web"

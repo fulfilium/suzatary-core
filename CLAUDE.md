@@ -413,7 +413,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 - **Deploy is a commit to the user repository, by `scripts/deploy.sh`, and
   nothing else.** Before the lock moves it runs, at exactly the revision it pins, the new
   `verify` and plugin admission and then the live half against the served
-  stores; a refusal, a red live half or one with no verdict moves nothing. The nightly gate runs the live half on master
+  stores (its journeys after the restart); a refusal, a red live half or one with no verdict moves nothing. The nightly gate runs the live half on master
   and files a todo on red; its tree half, without the lanes that need a pull request, runs on GitHub
   on a schedule (`gate.yml`), where the run is the record. A rollback is a
   deploy of an earlier rev; committing or pushing in a dev checkout deploys

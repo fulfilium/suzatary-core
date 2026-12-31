@@ -425,6 +425,17 @@ pub(crate) enum Skip {
     OtherHalf,
     /// `--steps` names other steps.
     Unnamed,
+    /// A deploy's live half, where the deploy runs this step itself at its end.
+    DeploysOwn,
+}
+
+/// Who runs the gate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Caller {
+    /// A person, a program or the nightly.
+    Gate,
+    /// `train deploy`, before its lock moves.
+    Deploy,
 }
 
 /// The steps a run chose: its halves, and of them the steps `--steps` names, or all.
@@ -432,6 +443,7 @@ pub(crate) enum Skip {
 pub(crate) struct Selection {
     halves: Halves,
     named: Vec<String>,
+    caller: Caller,
 }
 
 impl Selection {
@@ -450,12 +462,23 @@ impl Selection {
                 "--steps names {name}, which is no step of the {half} half"
             )));
         }
-        Ok(Selection { halves, named })
+        Ok(Selection {
+            halves,
+            named,
+            caller: Caller::Gate,
+        })
+    }
+
+    /// The same selection, run by `caller`.
+    pub(crate) fn run_by(self, caller: Caller) -> Selection {
+        Selection { caller, ..self }
     }
 
     pub(crate) fn choice(&self, step: &Step) -> Choice {
         if !self.halves.holds(step.half) {
             Choice::Skipped(Skip::OtherHalf)
+        } else if self.caller == Caller::Deploy && step.name == table::DEPLOY_RUNS {
+            Choice::Skipped(Skip::DeploysOwn)
         } else if self.named.is_empty() || self.named.iter().any(|n| n == step.name) {
             Choice::Runs
         } else {

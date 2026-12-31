@@ -112,6 +112,9 @@ fn in_words(source: &str, html: &str) -> Vec<(Range<usize>, Reference)> {
         .map(|reference| (wording::drawn(&reference.to_string()), reference))
         .collect();
     let mut found = Vec::new();
+    if named.is_empty() {
+        return found;
+    }
     let mut opaque = 0_i32;
     let mut at = 0;
     while at < html.len() {

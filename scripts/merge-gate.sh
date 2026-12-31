@@ -224,13 +224,24 @@ web_live() (
     SUZATARY_GATE_UNITS="${live_web_units[*]}" web_units
   fi
 )
-# In the quiet lane, so nothing else of the gate runs beside its waits.
+# HEAD's bundle in web/dist, and its fixture in $SUZATARY_FIXTURE.
 # shellcheck disable=SC1091,SC2329
+live_bundle() {
+  web_outputs && . scripts/web-inputs.sh && public_fixture && scripts/build-web.sh >/dev/null
+}
+# The quiet lane's steps run alone, so nothing else of the gate runs beside their waits.
+# shellcheck disable=SC2329
 pages_live() (
   instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
   [[ -f "$instance" ]] || { echo "pages-live: the scenes skipped: no instance file at $instance"; exit 0; }
-  web_outputs && . scripts/web-inputs.sh && public_fixture || exit
-  scripts/build-web.sh >/dev/null && SUZATARY_E2E_TRACE_REQUESTS=1 SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
+  live_bundle && SUZATARY_E2E_TRACE_REQUESTS=1 SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
+)
+# The core journeys over a copy of the stores, against HEAD's bundle and binary; a deploy runs them
+# at its end instead, against the bundle the units serve.
+# shellcheck disable=SC2329
+journeys_live() (
+  live_bundle && before="$(scripts/before-web.sh)" &&
+    SUZATARY_E2E_BEFORE="$before" "$train" journeys
 )
 # push-dry and public-check run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the
 # step, not the lane. Dry: it commits nothing and reaches no remote.
@@ -257,6 +268,10 @@ outputs_now() {
   done
 }
 
+# The target scripts/context.sh shares. SUZATARY_GATE_TOOL names a built tool: the guards' gate in a
+# throwaway checkout, which holds no app/.
+train="${SUZATARY_GATE_TOOL:-$(git rev-parse --path-format=absolute --git-common-dir)/train/tool-check/debug/train}"
+
 # Sourced by the tool for a step, the gate ends here.
 (return 0 2>/dev/null) && return 0
 
@@ -264,9 +279,6 @@ outputs_now() {
 . "$root/scripts/background.sh"
 background "$root/scripts/merge-gate.sh" "$@"
 cd "$root" || exit 1
-# The target scripts/context.sh shares. SUZATARY_GATE_TOOL names a built tool: the guards' gate in a
-# throwaway checkout, which holds no app/.
-train="${SUZATARY_GATE_TOOL:-$(git rev-parse --path-format=absolute --git-common-dir)/train/tool-check/debug/train}"
 if [[ -z "${SUZATARY_GATE_TOOL:-}" ]]; then
   cargo build --quiet --locked -p suzatary-tooling --manifest-path app/Cargo.toml --target-dir "${train%/debug/train}" ||
     { echo "merge-gate.sh: the train's tool (app/tooling) did not build (above). Not starting." >&2; exit 75; }
