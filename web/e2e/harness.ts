@@ -375,7 +375,7 @@ export async function topicRounds(page: Page): Promise<void> {
       `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.startsWith("Change(")).length >= ${memberships})`,
       { timeout: 20000 },
     );
-    await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+    await page.waitFor(`document.querySelector(".prosopon-talk .answerstate") === null`, { timeout: 20000 });
   }
 }
 

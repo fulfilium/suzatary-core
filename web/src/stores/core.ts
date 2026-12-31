@@ -50,7 +50,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type thread from "../prosopon/thread";
-import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
+import type { Days, GroupedWindow } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -410,7 +410,7 @@ export interface Lines extends Written, Refusable, Pulls {
     about: string | undefined,
     memory: string | undefined,
   ) => string;
-  /** `asked` is `{before?, limit?, about?, from?}` and `offsets` the zone's `[{from, minutes}]`, as JSON. */
+  /** `asked` is `{before?, limit?, about?, from?}` as JSON. */
   window: (id: string, inbox: InboxThread, asked: string, memory: string | undefined, page: string, whole: boolean) => Printed;
   /** `whole`: the device's pull of the skeleton has ended whole, so it names every conversation. */
   search: (q: string, whole: boolean) => string;
@@ -606,7 +606,7 @@ export const listingOf = (lines: Lines, inbox: InboxThread, drawn: readonly stri
 export const conversationOf = (lines: Lines, inbox: InboxThread, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
   orThrow("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
 
-/** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
+/** The window grouped into rounds; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
 export const windowOf = (
   lines: Lines,
@@ -614,11 +614,10 @@ export const windowOf = (
   id: string,
   asked: AskedWindow,
   memory: MemoryPayload | null,
-  offsets: readonly Offset[],
   whole: boolean,
   given: readonly Drawing[],
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), answers.WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ given }), whole), answers.WindowSaid);
 
 /** The ids of the conversations whose answer is being written. */
 export const answeringOf = (lines: Lines): readonly string[] => orThrow("answering", lines.answering(), d.arr(d.str));

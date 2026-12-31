@@ -736,7 +736,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
         }
         Answer::Done { body } => match act {
             Act::Begin { .. } => vec![match prosopon::answered::<runtime::Sealed>(Answer::Done { body }) {
-                Ok(runtime::Sealed { conversation }) => Effect::Go {
+                Ok(runtime::Sealed { conversation, line: _ }) => Effect::Go {
                     href: focused(&conversation),
                 },
                 Err(words) => refused(words),

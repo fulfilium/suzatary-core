@@ -346,7 +346,7 @@ app.scene("journey 3: a question asked on the secretary's page is answered there
   assert.ok(samples.length > 0, "the stream drew");
   const mixed = samples.find((sample) => CALL_MARKUP.test(sample) && sample.includes("The renewal and the permit"));
   assert.equal(mixed, undefined, `no instant of the stream draws the first reply's markup beside the second reply: ${mixed}`);
-  const drawn = await page.evaluate<string>(`[...document.querySelectorAll("#view .round")].map((r) => r.textContent).join("\\n")`);
+  const drawn = await page.evaluate<string>(`[...document.querySelectorAll("#view .prosopon-message")].map((r) => r.textContent).join("\\n")`);
   assert.ok(!CALL_MARKUP.test(drawn), `the rounds hold prose, never call markup: ${drawn}`);
   const held = atTheTerminal(["secretary", "show", id]);
   assert.ok(held.includes("what is still open"), `the box holds the question: ${held}`);

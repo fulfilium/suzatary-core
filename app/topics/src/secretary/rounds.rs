@@ -1,16 +1,14 @@
-//! A conversation's window grouped into rounds on the owner's days, as its page draws it.
+//! A conversation's window grouped into rounds, as its page draws it.
 //!
 //! The window's turns are divided, in order, into runs: a run begins at the first turn and at every
 //! turn that opens (a person's turn, or a current act or box note). A round's opening is its first
 //! turn where that turn is current and opens; its answer is its last current turn where that is a
 //! model turn with words; its trace is every other current turn; its earlier turns are those a
 //! rewind set aside. A card is drawn in the last round begun before the turn it was said after, else
-//! in the first. A round's day is the owner's date of its first dated turn, and a separator stands
-//! above a round whose day differs from the last dated round's before it.
+//! in the first.
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use suzatary_base::offsets::{self, Offset};
 use suzatary_conversations::secretary::about;
 use ts_rs::TS;
 
@@ -30,17 +28,6 @@ pub struct Round {
     pub proposals: Vec<usize>,
     /// Turns a rewind set aside; for a question an edit replaced, the whole round.
     pub earlier: Vec<usize>,
-    pub above: Above,
-}
-
-/// What stands above a round.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Above {
-    /// The round is undated, or on the day of the dated round before it.
-    Continues,
-    /// A separator naming the day the round opened on, `Monday 14 September`.
-    Day { label: String },
 }
 
 /// A window and its rounds.
@@ -80,8 +67,8 @@ pub(crate) fn runs(turns: &[TurnRow]) -> Vec<(&TurnRow, &[TurnRow])> {
         .collect()
 }
 
-/// A round of one run, with no cards yet, and the turn that dates it.
-fn round<'t>(head: &'t TurnRow, rest: &'t [TurnRow]) -> (Round, Option<&'t TurnRow>) {
+/// A round of one run, with no cards yet.
+fn round(head: &TurnRow, rest: &[TurnRow]) -> Round {
     let opening = (head.attempt == Attempt::Current && opens(head)).then_some(head);
     let tail: Vec<&TurnRow> = match opening {
         Some(_) => rest.iter().collect(),
@@ -98,24 +85,20 @@ fn round<'t>(head: &'t TurnRow, rest: &'t [TurnRow]) -> (Round, Option<&'t TurnR
         Some(_) | None => (&body[..], None),
     };
     let answer = said.filter(|t| !t.text.is_empty());
-    let dated = opening.or(trace.first().copied()).or(answer);
+    let keyed = opening.or(trace.first().copied()).or(answer);
     let index = |t: &&TurnRow| t.index;
-    (
-        Round {
-            key: dated.map_or(head.index, |t| t.index),
-            opening: opening.map(|t| t.index),
-            trace: trace.iter().map(index).collect(),
-            answer: answer.map(|t| t.index),
-            proposals: Vec::new(),
-            earlier: tail
-                .iter()
-                .filter(|t| t.attempt == Attempt::Earlier)
-                .map(index)
-                .collect(),
-            above: Above::Continues,
-        },
-        dated,
-    )
+    Round {
+        key: keyed.map_or(head.index, |t| t.index),
+        opening: opening.map(|t| t.index),
+        trace: trace.iter().map(index).collect(),
+        answer: answer.map(|t| t.index),
+        proposals: Vec::new(),
+        earlier: tail
+            .iter()
+            .filter(|t| t.attempt == Attempt::Earlier)
+            .map(index)
+            .collect(),
+    }
 }
 
 /// `window` as `read` reads it, read again further back where it starts after turn `from`: a page
@@ -136,26 +119,14 @@ pub fn covering<E>(
     }
 }
 
-/// The window's rounds on the owner's days under `offsets`.
+/// The window's rounds.
 #[must_use]
-pub fn grouped(payload: ConversationPayload, offsets: &[Offset]) -> Grouped {
+pub fn grouped(payload: ConversationPayload) -> Grouped {
     let runs = runs(&payload.turns);
     let starts: Vec<usize> = runs.iter().map(|(head, _)| head.index).collect();
-    let mut last = None;
     let mut rounds: Vec<Round> = runs
         .into_iter()
-        .map(|(head, rest)| {
-            let (mut r, dated) = round(head, rest);
-            if let Some(day) = dated.and_then(|t| offsets::day(offsets, &t.at)) {
-                if last != Some(day) {
-                    r.above = Above::Day {
-                        label: offsets::day_words(day),
-                    };
-                }
-                last = Some(day);
-            }
-            r
-        })
+        .map(|(head, rest)| round(head, rest))
         .collect();
     for card in &payload.proposals {
         let made = about::drawn_in(starts.iter().copied(), card.turn);
@@ -239,7 +210,7 @@ pub(crate) mod tests {
     }
 
     fn rounds_of(turns: &[TurnRow]) -> Vec<Round> {
-        grouped(window(turns, &[]), &[]).rounds
+        grouped(window(turns, &[])).rounds
     }
 
     const AT: &str = "2026-09-15T09:00:00";
@@ -438,50 +409,6 @@ pub(crate) mod tests {
         Ok(())
     }
 
-    /// Over turns ascending in time, the dated rounds' days ascend, and a separator stands where
-    /// the day changes and names it.
-    fn law_days_ascend_and_separate(
-        turns: &[TurnRow],
-        offsets: &[Offset],
-    ) -> Result<(), TestCaseError> {
-        let at = |i: usize| turns.iter().find(|t| t.index == i).map(|t| t.at.as_str());
-        let mut last = None;
-        for r in grouped(window(turns, &[]), offsets).rounds {
-            let dated = r
-                .opening
-                .or(r.trace.first().copied())
-                .or(r.answer)
-                .and_then(at);
-            let day = dated.and_then(|at| offsets::day(offsets, at));
-            let want = match day {
-                Some(d) if last != Some(d) => Above::Day {
-                    label: offsets::day_words(d),
-                },
-                Some(_) | None => Above::Continues,
-            };
-            prop_assert_eq!(&r.above, &want);
-            if let Some(d) = day {
-                prop_assert!(last.is_none_or(|l| l <= d), "the days ascend");
-                last = Some(d);
-            }
-        }
-        Ok(())
-    }
-
-    fn offsets() -> impl Strategy<Value = Vec<Offset>> {
-        prop_oneof![
-            Just(Vec::new()),
-            Just(vec![Offset {
-                from: 0,
-                minutes: -300
-            }]),
-            Just(vec![Offset {
-                from: 0,
-                minutes: 765
-            }]),
-        ]
-    }
-
     /// The window of the first `total` turns that a store answers: `[before - limit, before)`.
     fn reader(
         turns: &[TurnRow],
@@ -516,18 +443,13 @@ pub(crate) mod tests {
             law_rounds_partition_the_window(&turns)?;
         }
 
-        #[test]
-        fn the_days_ascend_and_a_separator_stands_where_one_changes(turns in turns(40), offsets in offsets()) {
-            law_days_ascend_and_separate(&turns, &offsets)?;
-        }
-
         /// Every card is drawn once, in the last round begun before the turn it follows, else
         /// the first; none without a round.
         #[test]
         fn every_card_is_drawn_once_where_it_was_said(turns in turns(16), said in prop::collection::vec(0..40usize, 0..6)) {
             let cards: Vec<ProposalRow> = said.iter().enumerate().map(|(i, t)| card(i, *t)).collect();
             let starts: Vec<usize> = runs(&turns).iter().map(|(h, _)| h.index).collect();
-            let rounds = grouped(window(&turns, &cards), &[]).rounds;
+            let rounds = grouped(window(&turns, &cards)).rounds;
             let drawn: usize = rounds.iter().map(|r| r.proposals.len()).sum();
             prop_assert_eq!(drawn, if rounds.is_empty() { 0 } else { cards.len() });
             for (k, r) in rounds.iter().enumerate() {

@@ -331,7 +331,7 @@ app.scene("a reload without the box keeps the composer, and a first open without
   await app.page.waitFor(`document.querySelector("#compose").value === ""`, { timeout: 8000 });
   await app.page.waitFor(newsSays("not sent"), { timeout: 15000 });
   // The stale bar stands in the page over the talk, so the kept turn is not drawn under it.
-  await app.page.waitFor(`(() => { const turns = document.querySelectorAll("#view .turn"); return turns.length > 0 && turns[turns.length - 1].getBoundingClientRect().top >= document.getElementById("stale").getBoundingClientRect().bottom })()`, { timeout: 5000 });
+  await app.page.waitFor(`(() => { const turns = document.querySelectorAll("#view .turnheld"); return turns.length > 0 && turns[turns.length - 1].getBoundingClientRect().top >= document.getElementById("stale").getBoundingClientRect().bottom })()`, { timeout: 5000 });
   await photographed("phone-light-offline-reload-3-write-kept");
   await app.page.resumeRequests();
   await app.page.waitFor(`!${newsSays("not sent")}`, { timeout: 30000 });

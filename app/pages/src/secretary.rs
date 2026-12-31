@@ -1,5 +1,7 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
+use std::collections::BTreeSet;
+
 use crate::layers::Sheeted;
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
@@ -232,10 +234,8 @@ pub struct Model {
     inset: Inset,
     search: Searching,
     composer: Composer,
-    /// The questions sent under topics whose rounds the reading does not hold yet.
     tagging: Vec<Tagging>,
     known: Known,
-    /// The rounds whose prompt the reader opened or shut, by the round's target.
     folds: Folds<String, 64>,
     today: Today,
 }
@@ -542,7 +542,7 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     let Reading::Val { v } = &m.stream else {
         return Vec::new();
     };
-    let Some((line, sent)) = refused::question(&v.stream.refused) else {
+    let Some((line, sent)) = refused::question(&v.stream.refused, &BTreeSet::new()) else {
         return Vec::new();
     };
     let Some(outs) = m.composer.place(&sent) else {
@@ -1203,12 +1203,14 @@ mod tests {
 
     fn sealed(rt: &mut Runtime<Secretary>, words: &str) -> Vec<Effect> {
         let spoken = Spoken {
+            press: 0,
             text: words.to_owned(),
             references: Vec::new(),
             files: Vec::new(),
             mode: composer::Mode::Asking,
+            resent: None,
         };
-        let body = Text::printed(&json!({"conversation": "default"}));
+        let body = Text::printed(&json!({"conversation": "default", "line": null}));
         rt.step(Msg::Host(Box::new(Input::Answered {
             ask: Ask::Said(Box::new(spoken)),
             answer: Answer::Done { body },
@@ -1333,10 +1335,12 @@ mod tests {
         let mut rt = page(&["garden"]);
         typed_and_sent(&mut rt, "water the ferns");
         let spoken = Spoken {
+            press: 0,
             text: "water the ferns".to_owned(),
             references: Vec::new(),
             files: Vec::new(),
             mode: composer::Mode::Asking,
+            resent: None,
         };
         let (_, effects) = rt.step(Msg::Host(Box::new(Input::Answered {
             ask: Ask::Said(Box::new(spoken)),

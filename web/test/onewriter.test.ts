@@ -133,7 +133,7 @@ after(async () => {
 // The conversation read through the worker, as the page reads it.
 const read = async (w: ReturnType<typeof worker>): Promise<void> => {
   assert.equal(await w.ask({ type: "Pull" }), true, "the pull ends whole")
-  const window = await w.ask({ type: "Window", id: conversation, window: {}, memory: null, drawn: [], offsets: [] })
+  const window = await w.ask({ type: "Window", id: conversation, window: {}, memory: null, drawn: [] })
   assert.equal(window.type, "Held")
 }
 

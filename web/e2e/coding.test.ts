@@ -13,7 +13,7 @@ const app = await suite("coding");
 const SESSION = ".proposal .codingsession";
 
 // What a failure writes down of the card: its register and intent as it draws them, and its DOM whole.
-const PROBE = `(() => { const n = document.querySelector('${SESSION}'); return n === null ? null : { ui: n.dataset.ui, asked: n.dataset.asked, hash: location.hash, focus: document.activeElement?.className ?? null, place: document.querySelector(".answerplace")?.hidden, turns: [...document.querySelectorAll(".turn")].map((t) => t.dataset.who + ": " + t.textContent.slice(0, 60)), html: new XMLSerializer().serializeToString(n) }; })()`;
+const PROBE = `(() => { const n = document.querySelector('${SESSION}'); return n === null ? null : { ui: n.dataset.ui, asked: n.dataset.asked, hash: location.hash, focus: document.activeElement?.className ?? null, place: document.querySelector(".answerplace")?.hidden, turns: [...document.querySelectorAll(".turnheld")].map((t) => t.dataset.who + ": " + t.textContent.slice(0, 60)), html: new XMLSerializer().serializeToString(n) }; })()`;
 
 app.scene("a reported session shows its report, then is dropped", async () => {
   const { mark } = await app.journal();

@@ -8,6 +8,7 @@
 pub mod about;
 mod actions;
 pub mod answer;
+mod asked;
 pub mod briefing;
 pub mod briefings;
 pub mod calendar;
@@ -62,6 +63,7 @@ pub mod releases;
 mod restore;
 pub mod route;
 pub mod runtime;
+mod said;
 mod samples;
 pub mod secretary;
 mod serves;
