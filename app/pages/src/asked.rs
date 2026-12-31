@@ -110,8 +110,8 @@ impl Presses {
         }
     }
 
-    /// Finds each pending press in the window: its refusal, or the first turn of a person's that no press has, after
-    /// those there were, of its line or else in its words. Answers the turns found.
+    /// Finds each pending press in the window: its refusal, or the turn of a person's that no press has, of its line
+    /// wherever it stands, or else the first in its words after those there were. Answers the turns found.
     pub(crate) fn find(
         &mut self,
         p: &ConversationPayload,
@@ -131,20 +131,21 @@ impl Presses {
             if press.found != Found::Pending {
                 continue;
             }
-            let mut persons = p
-                .turns
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| matches!(t.who, Speaker::Person { .. }))
-                .filter(|(_, t)| !taken.contains(&t.index));
-            let of_it = |(at, t): &(usize, &TurnRow)| {
-                (press.line.is_some() && p.lines.get(*at) == press.line.as_ref())
-                    || t.text == press.words
+            let persons = || {
+                p.turns
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| matches!(t.who, Speaker::Person { .. }))
+                    .filter(|(_, t)| !taken.contains(&t.index))
             };
-            let turn = match press.since {
-                Some(since) => persons.filter(|(_, t)| t.index >= since).find(of_it),
-                None => persons.rfind(of_it),
-            };
+            // A question sent again stands where its refused turn counted, so only the words ask where.
+            let of_line = persons()
+                .find(|(at, _)| press.line.is_some() && p.lines.get(*at) == press.line.as_ref());
+            let worded = |(_, t): &(usize, &TurnRow)| t.text == press.words;
+            let turn = of_line.or_else(|| match press.since {
+                Some(since) => persons().filter(|(_, t)| t.index >= since).find(worded),
+                None => persons().rfind(worded),
+            });
             if let Some((_, t)) = turn {
                 press.found = Found::Turn(t.index);
                 taken.insert(t.index);
@@ -207,5 +208,31 @@ impl Press {
             Found::Turn(turn) => Some(turn),
             Found::Pending | Found::Refused(_) | Found::Failed => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ConversationPayload, Found, Presses};
+
+    /// A question sent again takes the place its refused turn counted in.
+    #[test]
+    fn a_turn_of_the_presss_line_is_its_own_though_it_stands_below_the_count_at_the_press() {
+        let turn = json!({"index": 0, "text": "why", "at": "2026-09-15T09:00:00", "attempt": "current",
+            "gone": null, "who": "person", "references": [], "attachments": [], "queued": true});
+        let window: ConversationPayload = serde_json::from_value(json!({"id": "c", "title": "",
+            "model": "", "opened": "", "turns": [turn], "lines": ["a"], "proposals": [], "unplaced": [],
+            "waiting": [], "state": "queued", "first": 0, "total": 1, "again": null, "rounds": []}))
+        .unwrap_or_else(|e| panic!("{e}"));
+        let mut presses = Presses::default();
+        let at = presses.press("why", Some(1), None);
+        presses.sealed_into(at, Some("a".to_owned()));
+        assert_eq!(presses.find(&window, &BTreeSet::new()), vec![0]);
+        assert_eq!(
+            presses.iter().next().map(|p| &p.found),
+            Some(&Found::Turn(0))
+        );
     }
 }
