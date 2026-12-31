@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { newsSays, openPanel, shutPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
+import { newsSays, openPanel, shutPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, row, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
@@ -35,7 +35,7 @@ async function untilHeld(): Promise<number> {
 }
 
 // The list asks the box for its fold once per tab even when the tab's own fold is fresh first, since only the box's
-// fold is kept as the dated copy an offline reload draws.
+// fold carries what the box rendered.
 app.scene("a warm tab whose own fold is fresh before the list mounts still keeps the box's fold", async () => {
   await app.open(BASE);
   await app.page.waitFor(`window.localStorage.getItem("suzatary.fold.life") !== null`);
@@ -90,6 +90,22 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   await app.page.waitFor(newsSays("ffline"), { timeout: 20000 });
 });
 
+// The copy alone draws here: the objects are deleted and the box is out of reach.
+app.scene("the cached fold holds the person's own acts: a todo added is in it and one finished is not", async () => {
+  await app.open(WRITE_BASE);
+  const added = await addTodo(app.page, "Kept for the next visit");
+  const finished = await addTodo(app.page, "Finished before leaving");
+  await tapped(app.page, rowDone(finished));
+  await app.page.waitFor(`document.querySelector('${row(finished)}') === null`);
+  assert.equal(await app.page.evaluate<boolean>(FORGET_COPY), true, "the database is deleted under the running app");
+  await app.page.failRequests(["/api/", "/events"]);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
+  const listed = await everyTodo(app.page);
+  assert.ok(listed.includes(added), `${added} is missing from ${listed.join(", ")}`);
+  assert.ok(!listed.includes(finished), `${finished} came back`);
+});
+
 /** How many goals say their level: a goal over a todo with no fulfillment has none to say. */
 const levels = `[...document.querySelectorAll(".stand .rowlevels")].filter((level) => /\\d%/.test(level.textContent)).length`;
 
@@ -108,6 +124,7 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   const online = await app.page.evaluate<number>(levels);
   assert.ok(online > 0, "the box's prices drew no level");
   await app.page.failRequests(["/api/", "/events"]);
+  await app.page.evaluate(`(localStorage.setItem("suzatary.fold.life", JSON.stringify({ ...JSON.parse(localStorage.getItem("suzatary.fold.life")), fetchedAt: 1000 })), true)`);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 20000 });
@@ -123,6 +140,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   assert.ok(lines.length > 0, "the local fold drew no lines");
   // And holding the functions, the tab prices every goal the box priced.
   await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
+  // The device's own fold is kept under the date the box was last heard, not under now.
+  assert.equal(await app.page.evaluate<number>(`JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt`), 1000);
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {

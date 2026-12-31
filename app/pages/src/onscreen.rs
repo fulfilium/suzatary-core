@@ -29,8 +29,8 @@ pub enum Fold {
     },
 }
 
-/// Who read the rows: a reader about now, or the device's copy of an earlier fold of the box,
-/// which knows only when it was heard.
+/// Who read the rows: a reader about now, or the device's copy of an earlier reading,
+/// which knows only when the box was last heard.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenBy")]
@@ -104,7 +104,7 @@ pub enum Event {
     Reset,
 }
 
-/// The box's last fold as the device keeps it (`web/src/app/cache.ts` prints and parses it).
+/// The last reading about now as the device keeps it (`web/src/app/cache.ts` prints and parses it).
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 pub(crate) struct CachedFold {
     at: String,
