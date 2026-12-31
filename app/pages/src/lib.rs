@@ -20,7 +20,6 @@ pub mod conversations;
 pub mod desk;
 mod destination;
 mod digest;
-mod dock;
 mod editing;
 mod elsewhere;
 mod erasure;
@@ -73,6 +72,7 @@ pub mod shell;
 mod slices;
 mod span;
 pub mod strip;
+mod subject;
 pub mod thread;
 pub mod todo;
 pub mod todoparts;
@@ -273,8 +273,7 @@ pub fn ask(json: &str) -> Result<String, wasm_bindgen::JsError> {
         .map_err(|e| wasm_bindgen::JsError::new(&format!("ask: {e}")))
 }
 
-/// `viewtree::stays` over keys: the places in `new` of the
-/// keys that stay where they are when `old` becomes `new`.
+/// `viewtree::stays` over keys.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn keyed_stays(old: Vec<String>, new: Vec<String>) -> Vec<usize> {

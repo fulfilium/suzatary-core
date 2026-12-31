@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, openPanel, panelRow, rowAct, shutPanel } from "./harness";
+import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1064,7 +1064,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("#view > .prosopon-tile .hidesecretary");
+      await page.click(CLOSE);
     },
   },
   {
@@ -1211,6 +1211,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
+    split: true,
     act: async (page: Page): Promise<void> => {
       const card = await answerable(page);
       await page.click(`${card} .act-dismiss`);
@@ -1715,6 +1716,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
     base: NAMED_BASE,
     phoneOnly: true,
+    split: true,
     act: async (page: Page): Promise<void> => {
       if (state === "running") {
         await page.evaluate(`(() => { const real = crypto.subtle.generateKey.bind(crypto.subtle); window.__stalled = new Promise((go) => { window.__go = go; }); crypto.subtle.generateKey = async (...a) => { await window.__stalled; return real(...a); }; return true; })()`);
@@ -1740,8 +1742,7 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       // The held key is made now, and a new key loads the page again.
       if (state === "running") await page.reloadedBy(() => page.evaluate(`window.__go(true)`));
-      await page.navigate(`${NAMED_BASE}/#/about`);
-      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+      await nothingOpen(page);
     },
   })),
   // The reset of a copy that does not read, in the strip's panel: asked and cancelled. Its running and
@@ -1752,6 +1753,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector("#view") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
+    split: true,
     act: async (page: Page): Promise<void> => {
       await new Promise((done) => setTimeout(done, 3000));
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
@@ -1806,6 +1808,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll("${ROWS}").length > 0`,
     base: WRITE_BASE,
     phoneOnly: true,
+    split: true,
     act: async (page: Page): Promise<void> => {
       const id = await page.evaluate<string>(`document.querySelector("${ROWS} .prosopon-unfolds-title").getAttribute("data-todo")`);
       // The script runs in the next document, so the first unsent reading is the staged one.
@@ -1885,12 +1888,11 @@ const SHOTS: readonly Shot[] = [
       if (state !== "refused") assert.equal(await page.evaluate<boolean>(unmarked), true, "no control is left marked busy");
       if (state === "refused") await page.waitFor(`(document.querySelector("#toast:not([hidden])")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
     },
-    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left
-    // by a route change, since the same hash would keep it, and the control it holds busy, for the next shot.
+    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is
+    // forgotten, since it would go on running behind another, with the control it holds busy, for the next shot.
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await page.navigate(`${NAMED_BASE}/#/about`);
-      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+      await nothingOpen(page);
     },
   })),
   // The This box group, where a device's line stands when it holds something: the picture of it holding nothing.
@@ -2908,6 +2910,9 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   await app.resize(size);
   await app.page.colorScheme(theme);
   let taken = 0;
+  // The shot before. A page goes on running as an act left it: the shot's own undo puts it back, and where there is none
+  // the next shot opens in a new document.
+  let last: Shot | undefined;
   for (const shot of SHOTS) {
     // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
     stop.throwIfAborted();
@@ -2918,6 +2923,8 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (resized && label !== "phone") continue;
     if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
     if (shot.base === WRITE_BASE) await app.trust();
+    if (last?.act !== undefined && last.undo === undefined) await nothingOpen(app.page);
+    last = shot;
     await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
     if (!(await routed(app.page, shot.ready))) {
       // Not built yet on this branch: said once, and the rest of the gallery goes on.

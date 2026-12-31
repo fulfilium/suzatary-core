@@ -8,11 +8,12 @@ use tiles::Page;
 use crate::route::{Kind, Route};
 use crate::settings::Section;
 
+/// The date that names today's briefing in an address.
+pub(crate) const TODAY: &str = "today";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Destination {
     pub(crate) route: Route,
-    /// What a press beside a page of many things is kept under.
-    pub(crate) name: &'static str,
     pub(crate) label: &'static str,
     pub(crate) part: Part,
     /// The key that goes there after `g`, if one does.
@@ -28,36 +29,34 @@ pub(crate) enum Part {
     App,
 }
 
-/// In the bar's order, which the root's children keep. Briefing is today's briefing; the list of
-/// earlier days is one tap back from it.
+/// In the bar's order. Briefing is today's briefing.
 #[must_use]
 pub(crate) fn all() -> [Destination; 8] {
-    let at = |route, (name, label), part, key| Destination {
+    let at = |route, label, part, key| Destination {
         route,
-        name,
         label,
         part,
         key,
     };
     [
-        at(Route::Todos, ("todos", "Todos"), Part::Places, Some('t')),
+        at(Route::Todos, "Todos", Part::Places, Some('t')),
         at(
             Route::Inbox { open: None },
-            ("inbox", "Inbox"),
+            "Inbox",
             Part::Places,
             Some('i'),
         ),
         at(
             Route::Secretary { topics: Vec::new() },
-            ("secretary", "Secretary"),
+            "Secretary",
             Part::Places,
             Some('s'),
         ),
         at(
             Route::Briefing {
-                date: "today".to_owned(),
+                date: TODAY.to_owned(),
             },
-            ("briefings", "Briefing"),
+            "Briefing",
             Part::Places,
             Some('b'),
         ),
@@ -66,7 +65,7 @@ pub(crate) fn all() -> [Destination; 8] {
                 query: String::new(),
                 account: String::new(),
             },
-            ("mail", "Mail"),
+            "Mail",
             Part::Places,
             Some('m'),
         ),
@@ -74,111 +73,91 @@ pub(crate) fn all() -> [Destination; 8] {
             Route::Calendar {
                 date: String::new(),
             },
-            ("calendar", "Calendar"),
+            "Calendar",
             Part::Places,
             None,
         ),
         at(
             Route::Settings { at: Section::Top },
-            ("settings", "Settings"),
+            "Settings",
             Part::App,
             None,
         ),
-        at(Route::About, ("about", "About"), Part::App, None),
+        at(Route::About, "About", Part::App, None),
     ]
 }
 
-/// The root's crumb row as the bar draws it: the destinations that fit its width, in order, then
-/// the ones More holds.
+/// The bar: the destinations that fit its width, in order, then the ones More holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Bar {
     pub(crate) shown: Vec<Tab>,
     pub(crate) more: Vec<Tab>,
 }
 
-/// A destination as the bar draws it: lit where it is the focused workspace.
+/// A destination as the bar draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
-    /// `#` first.
+    /// `#` first: the application's first page, whose press opens the application as the person left it.
     pub(crate) href: String,
     pub(crate) route: Route,
     pub(crate) part: Part,
-    pub(crate) active: bool,
+    pub(crate) stands: Standing,
 }
 
-/// The workspace whose declared home is `home`, as the bar draws it.
+/// The destination whose first page is `first`, as the bar draws it.
 #[must_use]
-pub(crate) fn tab(home: &Route, active: bool) -> Tab {
-    let d = of(home);
+pub(crate) fn tab(first: &Route, stands: Standing) -> Tab {
+    let d = of(first);
     Tab {
         label: d.label.to_owned(),
-        href: d.route.href(),
+        href: first.href(),
         route: d.route,
         part: d.part,
-        active,
+        stands,
     }
 }
 
-/// The word a crumb names a page by: a page of its own kind by what it is, a workspace's home by
-/// the bar's word for its workspace.
+/// Where a destination stands: in the focused pane, in another pane on the screen, or on neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "TabStanding")]
+pub(crate) enum Standing {
+    Focused,
+    Shown,
+    Away,
+}
+
+/// The word a crumb names a page by: a page of its own kind by what it is, a day's briefing by its
+/// date, an application's first page by the bar's word.
 #[must_use]
-pub(crate) fn word(route: &Route) -> &'static str {
+pub(crate) fn word(route: &Route) -> String {
     match route {
         Route::Todo { .. } => "Todo",
+        Route::Typst { .. } => "Typst",
         Route::Message { .. } => "Message",
         Route::Thread { .. } => "Thread",
-        Route::Briefing { .. } => "Briefing",
+        Route::Briefing { date } if date != TODAY => date,
+        Route::Briefings => "Earlier briefings",
         Route::Conversation { .. } => "Conversation",
         Route::Conversations => "Conversations",
         Route::Memory => "Memory",
-        Route::Aside { .. } => "Secretary",
+        Route::Aside => "Secretary",
+        Route::Talk { .. } => "Talk",
         Route::Todos
         | Route::Add { .. }
-        | Route::Typst { .. }
         | Route::Inbox { .. }
         | Route::Mail { .. }
         | Route::About
         | Route::Settings { .. }
-        | Route::Briefings
+        | Route::Briefing { .. }
         | Route::Calendar { .. }
         | Route::Secretary { .. }
         | Route::Unknown { .. } => of(route).label,
     }
+    .to_owned()
 }
 
-/// The list a page is read from and takes the place of, since the two are one kind of tile: its way
-/// back where no page stands before it.
-#[must_use]
-pub(crate) fn parent(route: &Route) -> Option<Route> {
-    let mail = || Route::Mail {
-        query: String::new(),
-        account: String::new(),
-    };
-    match route {
-        Route::Message { .. } | Route::Thread { .. } => Some(mail()),
-        Route::Briefing { .. } => Some(Route::Briefings),
-        Route::Todos
-        | Route::Add { .. }
-        | Route::Todo { .. }
-        | Route::Typst { .. }
-        | Route::Inbox { .. }
-        | Route::Mail { .. }
-        | Route::About
-        | Route::Settings { .. }
-        | Route::Briefings
-        | Route::Calendar { .. }
-        | Route::Secretary { .. }
-        | Route::Memory
-        | Route::Conversations
-        | Route::Conversation { .. }
-        | Route::Aside { .. }
-        | Route::Unknown { .. } => None,
-    }
-}
-
-/// The destination an address belongs to where no path says which: that of the page the secretary
-/// is about for the secretary beside a page, the list's where it is about no page.
+/// The destination a page belongs to by what it is, whatever way led to it.
 #[must_use]
 pub(crate) fn of(route: &Route) -> Destination {
     let [
@@ -192,12 +171,11 @@ pub(crate) fn of(route: &Route) -> Destination {
         about,
     ] = all();
     match route.kind() {
-        Kind::Aside => route.subject().map_or(todos, |s| of(&s)),
-        Kind::Todos | Kind::Todo => todos,
+        Kind::Todos | Kind::Typst | Kind::Todo | Kind::Unknown => todos,
         Kind::Inbox => inbox,
-        Kind::Secretary | Kind::Conversation => secretary,
-        Kind::Briefings => briefing,
-        Kind::Mail => mail,
+        Kind::Secretary | Kind::Conversation | Kind::Memory | Kind::Aside | Kind::Talk => secretary,
+        Kind::Briefing | Kind::Briefings => briefing,
+        Kind::Mail | Kind::Message => mail,
         Kind::Calendar => calendar,
         Kind::Settings => settings,
         Kind::About => about,

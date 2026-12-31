@@ -8,31 +8,9 @@
 //! links with a `ref=`, which no page reads any more, are in `hashes.json`: each opens its page.
 
 use proptest::prelude::*;
-use suzatary_pages::desk::{Face, Model};
-use tileshost::{Drawing, Scroller};
-
-use super::desk::Host;
 use suzatary_pages::route::Route;
 use suzatary_pages::settings::Section;
-use tiles::{Address, Home, Page, Pin, Policy, Px, Viewport};
-
-/// The end of `r`'s `home` chain, followed at most the default policy's `most` steps.
-fn end(r: &Route) -> Route {
-    let mut at = r.clone();
-    for _ in 0..Policy::default().most().get() {
-        let home = at.home();
-        if home == at {
-            break;
-        }
-        at = home;
-    }
-    at
-}
-
-/// The leaves the desk's tree holds.
-fn leaves(desk: &Model) -> usize {
-    desk.tiles().root().iter().map(|p| p.leaves().len()).sum()
-}
+use tiles::{Address, Home, Policy, Px, Viewport};
 
 /// A word with bytes that need escaping, and some that are malformed escapes.
 fn word() -> impl Strategy<Value = String> {
@@ -66,7 +44,8 @@ fn route() -> impl Strategy<Value = Route> {
         Just(Route::Conversations),
         (w(), any::<bool>(), prop::option::of(0..=(1u64 << 53) - 1))
             .prop_map(|(id, focus, at)| Route::Conversation { id, focus, at }),
-        w().prop_map(|about| Route::Aside { about }),
+        Just(Route::Aside),
+        w().prop_map(|about| Route::Talk { about }),
         w().prop_map(|hash| Route::Unknown { hash }),
     ]
 }
@@ -92,10 +71,11 @@ fn every_variant_is_drawn() {
         | Route::Memory
         | Route::Conversations
         | Route::Conversation { .. }
-        | Route::Aside { .. }
+        | Route::Aside
+        | Route::Talk { .. }
         | Route::Unknown { .. } => (),
     };
-    Route::destinations().iter().for_each(variant);
+    Route::applications().iter().for_each(variant);
 }
 
 /// A route's print, the same print cut or extended, or a string of its own.
@@ -112,11 +92,6 @@ pub(super) fn hash() -> impl Strategy<Value = String> {
 pub(super) fn viewport() -> impl Strategy<Value = Viewport> {
     (200u32..2400, 0u32..1600).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
 }
-
-/// A list's least width, a divider and a column's (`tokens.typ`): the room two tiles need.
-const BESIDE: u32 = 320 + 24 + 480;
-/// A list's least width, a divider and the secretary's.
-const ASIDE: u32 = 320 + 24 + 352;
 
 #[derive(serde::Deserialize)]
 struct Pair {
@@ -197,11 +172,11 @@ fn spells(s: &str) -> bool {
     })
 }
 
-/// A hash with a `~` before `|` or `-` is read as an address with a tree, damaged or not, and
-/// stands for its head when the tree does not read: no route this app prints holds one but a
-/// message id that spells `~|` or `~-`, which a hash cannot tell from a tree cut short.
+/// A hash with a `~` before `|`, `-` or `>` is read as an address with a tree, damaged or not, and
+/// stands for its head when the tree does not read; one that ends with `~*` is a tree of one page.
+/// A route prints none of these: it spells such a `~` as `%7E`.
 fn bare(h: &str) -> bool {
-    !(h.contains("~|") || h.contains("~-"))
+    !(["~|", "~-", "~>"].iter().any(|tree| h.contains(tree)) || h.ends_with("~*"))
 }
 
 proptest! {
@@ -218,133 +193,35 @@ proptest! {
 
 proptest! {
     /// `print` is a section of `parse`: a route parsed from any hash prints as a hash that parses
-    /// back to it, so every link the app writes reads as the page it names.
+    /// back to it, so every link the app writes reads as the page it names, to the desk also, whatever
+    /// `~` stands in the words of the page.
     #[test]
     fn a_printed_route_parses_back(h in hash()) {
         let r = Route::parse(&h);
         prop_assert_eq!(Route::parse(&r.href()), r.clone());
-        prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r));
+        prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r.clone()));
+        if !matches!(r, Route::Unknown { .. }) {
+            let desk = tiles::parse(&r.print(), &tiles::Desk::new(&Route::Todos, Policy::default()));
+            prop_assert_eq!(desk.focused().page(), &r);
+        }
     }
 
-    /// A bare hash focuses its route, and the layout prints that tree as the same bare hash. The
-    /// secretary, which is pinned, prints as the tree, and the tree's address reads as the same tree.
+    /// A bare hash focuses its route, and the desk prints as the same bare hash.
     #[test]
     fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
         let r = Route::parse(&h);
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.go(&h);
-        prop_assert_eq!(desk.tiles().focused().page(), &r);
-        let printed = tiles::print(desk.tiles());
-        match r.pin() {
-            Pin::Free => prop_assert_eq!(printed, r.print()),
-            Pin::Pinned => prop_assert_eq!(tiles::print(&tiles::go(&printed, desk.tiles())), printed),
-        }
+        let desk = tiles::parse(h.trim_start_matches('#'), &tiles::Desk::new(&Route::Todos, Policy::default()));
+        prop_assert_eq!(desk.focused().page(), &r);
+        prop_assert_eq!(tiles::print(&desk), r.print());
     }
 
-    /// A page opened from its workspace's home, the end of its `home` chain, the way a person
-    /// reaches it (a conversation from the stream, a todo from the list), stands where its bare
-    /// hash puts it, at the same address.
+    /// Every route's `home` chain ends at an application, in as many steps as a path holds pages after
+    /// its first.
     #[test]
-    fn a_page_opened_from_its_workspaces_home_is_its_bare_hash(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
+    fn every_chain_ends_at_an_application(h in hash()) {
         let r = Route::parse(&h);
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.go(&end(&r).href());
-        let home = desk.drawing(at).drawing.tiles[0].key;
-        desk.open(u32::try_from(home).expect("a small key"), &r.href());
-        let mut cold = Model::new().expect("the destinations are a home");
-        cold.go(&r.href());
-        prop_assert_eq!(desk.address(), cold.address());
-        let pages = |d: &Model| d.tiles().root().focus.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
-        prop_assert_eq!(pages(&desk), pages(&cold));
-    }
-
-    /// Every route's `home` chain ends at one of the bar's destinations within the default policy's `most` steps.
-    #[test]
-    fn every_chain_ends_at_a_destination(h in hash()) {
-        let r = Route::parse(&h);
-        prop_assert!(Route::destinations().contains(&end(&r)), "{:?} ends at {:?}", r, end(&r));
-    }
-
-    /// A bare hash's layout: a page drawn alone scrolls the document, and only a todo or the
-    /// secretary beside the list it is opened from, and a conversation beside the conversations,
-    /// make two tiles, exactly where the room holds both least widths and a divider, at any height. Alone, such a
-    /// page stands under its workspace's crumb row; the two stand either side of one divider,
-    /// named by the list.
-    #[test]
-    fn a_bare_hash_draws_its_home_and_its_page(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
-        let r = Route::parse(&h);
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.go(&h);
-        let d = desk.drawing(at).drawing;
-        // Every leaf of the tree is drawn or behind, once.
-        let mut keys: Vec<u64> = d.tiles.iter().map(|t| t.key).chain(d.behind.iter().map(|b| b.key)).collect();
-        let leaves = desk.tiles().root().iter().map(|p| p.leaves().len()).sum::<usize>();
-        keys.sort_unstable();
-        keys.dedup();
-        prop_assert_eq!(keys.len(), leaves);
-        prop_assert_eq!(d.tiles.len() + d.behind.len(), leaves);
-        // The list a bare hash opens its page beside, and the workspace both stand in.
-        let from = if matches!(r, Route::Todo { .. }) {
-            Some(("#/", 0, BESIDE))
-        } else if matches!(r, Route::Aside { .. }) {
-            Some(("#/", 0, ASIDE))
-        } else if matches!(r, Route::Conversation { .. } | Route::Memory) {
-            Some(("#/conversations", 2, BESIDE))
-        } else {
-            None
-        };
-        let hrefs: Vec<&str> = d.tiles.iter().map(|t| t.leaf.href()).collect();
-        // A tile stands at its page (`Route::page`): a share the list is opened with draws the list.
-        let href = Route::parse(&r.page()).href();
-        match from {
-            Some((list, ws, least)) if at.w.0 >= least => {
-                prop_assert_eq!(hrefs, vec![list, href.as_str()]);
-                prop_assert_eq!(d.scroll, Scroller::Tiles);
-                prop_assert!(d.rows.is_empty());
-                prop_assert_eq!(d.dividers.len(), 1);
-                prop_assert_eq!(d.dividers[0].before, d.tiles[0].key);
-                prop_assert_eq!(&d.dividers[0].node, &vec![ws]);
-                prop_assert!(d.tiles.iter().all(|t| t.rect.y == 0 && t.rect.h == at.h.0));
-            }
-            Some(_) | None => {
-                prop_assert_eq!(hrefs, vec![href.as_str()]);
-                prop_assert_eq!(d.scroll, Scroller::Document);
-                prop_assert!(d.dividers.is_empty());
-                let rows: Vec<Vec<usize>> = d.rows.iter().map(|r| r.node.clone()).collect();
-                prop_assert_eq!(rows, from.map(|(_, ws, _)| vec![ws]).into_iter().collect::<Vec<_>>());
-            }
-        }
-    }
-
-    /// Links followed in drawn tiles, through the desk: each address the desk prints, read by a
-    /// desk that never saw it, prints the same address and draws the same pages, at two rooms;
-    /// and the address before an open draws again what was drawn before it, which is Back. No
-    /// address holds a line, so where the lines stand is the reading desk's.
-    #[test]
-    fn an_open_reads_back_from_its_address(first in hash(), opens in prop::collection::vec((any::<prop::sample::Index>(), link()), 1..6), at in viewport(), other in viewport()) {
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.go(&first);
-        for (i, h) in opens {
-            let key = pick(&desk, at, i);
-            let (was, drawn) = (desk.address(), pages_drawn(&desk, at));
-            desk.open(key, &h);
-            let address = desk.address();
-            let mut cold = Model::new().expect("the destinations are a home");
-            cold.go(&address);
-            prop_assert_eq!(cold.address(), address.clone());
-            for room in [at, other] {
-                prop_assert_eq!(pages_drawn(&cold, room), pages_drawn(&desk, room));
-                // Every leaf drawn or behind, once; and the host keeps pages by the addresses behind.
-                let d = desk.drawing(room).drawing;
-                prop_assert_eq!(d.tiles.len() + d.behind.len(), leaves(&desk));
-                let behind = |d: &Drawing<Face>| d.behind.iter().map(|b| b.leaf.href().to_owned()).collect::<Vec<_>>();
-                prop_assert_eq!(behind(&cold.drawing(room).drawing), behind(&d));
-            }
-            let mut back = Model::new().expect("the destinations are a home");
-            back.go(&address);
-            back.go(&was);
-            prop_assert_eq!(pages_drawn(&back, at), drawn);
-        }
+        let ends = (0..Policy::default().more().get()).fold(r.clone(), |at, _| at.home());
+        prop_assert!(Route::applications().contains(&ends), "{:?} ends at {:?}", r, ends);
     }
 }
 
@@ -354,27 +231,4 @@ pub(super) fn link() -> impl Strategy<Value = String> {
         1 => hash(),
         2 => prop::sample::select(vec!["#/todo/a", "#/todo/b", "#/mail/m", "#/mail/thread/t", "#/secretary/c", "#/briefings/2026-01-02", "#/inbox"]).prop_map(str::to_owned),
     ]
-}
-
-/// The key of a drawn tile, as the host hands it to the desk.
-fn small(key: u64) -> u32 {
-    u32::try_from(key).expect("a test's keys are small")
-}
-
-fn pick(desk: &Model, at: Viewport, i: prop::sample::Index) -> u32 {
-    let keys = keys(&desk.drawing(at).drawing);
-    small(keys[i.index(keys.len())].0)
-}
-
-fn keys(d: &Drawing<Face>) -> Vec<(u64, String)> {
-    d.tiles
-        .iter()
-        .map(|t| (t.key, t.leaf.href().to_owned()))
-        .collect()
-}
-
-fn pages_drawn(desk: &Model, at: Viewport) -> (Scroller, Vec<String>) {
-    let d = desk.drawing(at).drawing;
-    let hrefs = d.tiles.iter().map(|t| t.leaf.href().to_owned());
-    (d.scroll, hrefs.collect())
 }

@@ -1,5 +1,5 @@
-// The window's chrome, as the wide rules of `style.css` read it (`Chrome` in `app/pages/src/dock.rs`): an input of the
-// pages, never a rule that hides a door.
+// The window's chrome, as the wide rules of `style.css` read it (`Chrome` in `app/pages/src/runtime.rs`): an input of the
+// pages.
 
 import tokens from "../view/tokens"
 import type { Chrome } from "../wire/generated/pages"

@@ -402,8 +402,6 @@ export interface Lines extends Written, Refusable, Pulls {
   listing: (inbox: InboxThread, drawn: string) => string;
   /** `[<id>]`: the conversations whose answer is being written; no print is read. */
   answering: () => string;
-  /** Whether a round of conversation `id` touches the reference `about`; false where it is not held whole. */
-  talks: (id: string, about: string) => boolean;
   conversation: (
     id: string,
     inbox: InboxThread,
@@ -621,9 +619,6 @@ export const windowOf = (
   given: readonly Drawing[],
 ): Beside<GroupedWindow, WindowSaid> =>
   said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), answers.WindowSaid);
-
-/** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
-export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);
 
 /** The ids of the conversations whose answer is being written. */
 export const answeringOf = (lines: Lines): readonly string[] => orThrow("answering", lines.answering(), d.arr(d.str));

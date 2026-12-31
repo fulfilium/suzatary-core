@@ -46,8 +46,8 @@ const wasBanner = (l: StreamLink, f: OnscreenFold, zone: time.Zone): StaleBanner
   return why === null ? HIDDEN : { type: "Shown", text: wasSaid(why, zone) }
 }
 const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; here: boolean }[]): NavView => {
-  const link = (t: Tab) => ({ label: t.label, href: t.href, active: t.active, count: t.route.type === "inbox" ? waiting : 0 })
-  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.active), open, picks: picks.map(p => ({ ...p, label: p.name === "life" ? "My todos" : p.name })), places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
+  const link = (t: Tab) => ({ label: t.label, href: t.href, stands: t.stands, count: t.route.type === "inbox" ? waiting : 0 })
+  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.stands === "Focused"), open, picks: picks.map(p => ({ ...p, label: p.name === "life" ? "My todos" : p.name })), places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
 }
 
 const LATE_MS = 5000
@@ -181,7 +181,7 @@ test("law: the bar and the More sheet are drawn from the desk's tabs as they wer
   forAll(CASES, r => {
     const tab = (): Tab => {
       const route = r.pick<Tab["route"]>([{ type: "inbox", open: null }, { type: "settings", at: { type: "Top" } }, { type: "about" }])
-      return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Places", "App"] as const), active: r.bool(0.2) }
+      return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Places", "App"] as const), stands: r.pick(["Focused", "Shown", "Away"] as const) }
     }
     const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }
     const [waiting, open] = [r.int(5), r.bool()]

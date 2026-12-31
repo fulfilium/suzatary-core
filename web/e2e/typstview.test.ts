@@ -131,10 +131,10 @@ app.scene("no page overflows sideways at 390 or 1280; at 1280 the open todo stan
     await app.page.waitFor(`document.querySelector(".typstframe .tinplace .tpanetitle") !== null`);
     if (size === DESKTOP) {
       // Opened from the list where a page opened from it stands beside it, the todo is its own page in the tile after
-      // the list's, and the list draws it nowhere.
+      // the list's, and the list draws it nowhere. The third tile is Todos, which the suite opened first.
       await typst();
       await app.page.click(`.typstframe [data-intent="open todo:life/${ID}"]`);
-      await app.page.waitFor(`document.querySelectorAll("#view.prosopon-tiled > .prosopon-tile").length === 2 && document.querySelector("#view > .prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 });
+      await app.page.waitFor(`document.querySelectorAll("#view.prosopon-tiled > .prosopon-tile").length === 3 && document.querySelector("#view > .prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 });
       const [list, todo] = await app.page.evaluate<[number, number]>(
         `[document.querySelector(".typstframe").closest(".prosopon-tile").getBoundingClientRect().x, document.querySelector(".todoview").closest(".prosopon-tile").getBoundingClientRect().x]`,
       );

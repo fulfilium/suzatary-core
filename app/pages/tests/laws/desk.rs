@@ -1,302 +1,237 @@
-//! The desk as an application, driven as `web/src/shell/tiles.ts` drives it: the host performs
-//! each `Navigate` the desk answers by moving its address, and tells the desk the address moved.
+//! The desk driven as `web/src/shell/desk.ts` drives it: the host performs each `Navigate` the desk
+//! answers by moving its address, and tells the desk the address moved.
 
 use proptest::prelude::*;
-use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
+use suzatary_pages::desk::{Desk, Model, Msg, Origin, Said};
 use suzatary_pages::route::Route;
-use tiles::{Px, Viewport};
-use tileshost::{Dressed, Pinned, Pull};
+use tiles::Viewport;
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
 
-/// The host's acts on the desk, each answered as the host answers it.
-pub(crate) trait Host {
-    /// The address moved to `url`.
-    fn go(&mut self, url: &str);
-    /// A link to `href` followed in the tile `key`.
-    fn open(&mut self, key: u32, href: &str);
-    fn dock(&mut self, dock: Dock);
-    fn pull(&mut self, before: u32, after: u32, by: Pull);
-    fn room(&mut self, at: Viewport);
+/// The desk with the host's address, each move performed.
+struct Host {
+    desk: Model,
+    at: String,
+    room: Viewport,
 }
 
-impl Host for Model {
+impl Host {
+    fn new(kept: Option<&str>, room: Viewport, url: &str) -> Host {
+        let desk = Model::new(kept);
+        let at = String::new();
+        let mut host = Host { desk, at, room };
+        host.resize(room);
+        host.go(url);
+        host
+    }
+
+    fn resize(&mut self, room: Viewport) {
+        let (w, h) = (room.w.0, room.h.0);
+        let moved = Desk::update(&mut self.desk, Msg::Said(Said::Room { w, h }));
+        assert_eq!(moved, Vec::new(), "a room moves no address");
+        self.room = room;
+    }
+
     fn go(&mut self, url: &str) {
-        let mut at = url.to_owned();
-        let moved = Desk::update(self, Msg::Changed(at.clone()));
-        performed(self, &mut at, moved);
+        url.clone_into(&mut self.at);
+        for m in Desk::update(&mut self.desk, Msg::Changed(url.to_owned())) {
+            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
+            self.go(&url);
+        }
     }
 
-    fn open(&mut self, key: u32, href: &str) {
-        let mut at = self.address();
-        let asked = Desk::update(self, push(Origin::Tile { key: key.into() }, href));
-        performed(self, &mut at, asked);
-    }
-
-    fn dock(&mut self, dock: Dock) {
-        said(self, Said::Dock { dock });
-    }
-
-    fn pull(&mut self, before: u32, after: u32, by: Pull) {
-        let line = (before.into(), after.into());
-        assert!(
-            Desk::update(self, Msg::Pull { line, by }).is_empty(),
-            "a line pulled moves no address"
-        );
-    }
-
-    fn room(&mut self, at: Viewport) {
-        said(
-            self,
-            Said::Room {
-                w: at.w.0,
-                h: at.h.0,
-            },
-        );
-    }
-}
-
-fn said(desk: &mut Model, s: Said) {
-    assert!(
-        Desk::update(desk, Msg::Said(s)).is_empty(),
-        "what the host says moves no address"
-    );
-}
-
-fn push(from: Origin, href: &str) -> Msg {
-    Msg::Requested(Requested {
-        from,
-        to: Navigate::Push {
+    fn press(&mut self, from: Origin, href: &str) {
+        let to = Navigate::Push {
             url: href.to_owned(),
-        },
-    })
-}
+        };
+        for m in Desk::update(&mut self.desk, Msg::Requested(Requested { from, to })) {
+            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
+            self.go(&url);
+        }
+    }
 
-/// Each move the desk asked for, made at the host's address `at` and told back to the desk, as
-/// the host does, until the desk asks for none.
-fn performed(desk: &mut Model, at: &mut String, moves: Vec<Navigate<String>>) {
-    for m in moves {
-        let (Navigate::Push { url } | Navigate::Replace { url }) = m;
-        at.clone_from(&url);
-        let again = Desk::update(desk, Msg::Changed(url));
-        performed(desk, at, again);
+    fn close(&mut self, app: &str) {
+        let app = app.to_owned();
+        for m in Desk::update(&mut self.desk, Msg::Said(Said::Close { app })) {
+            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
+            self.go(&url);
+        }
+    }
+
+    fn here(&self) -> Route {
+        self.desk.tiles().focused().page().clone()
+    }
+
+    fn about(&self) -> Route {
+        Route::parse(self.desk.drawing(self.room).about.href())
+    }
+
+    /// The strip's press that shows the secretary about the page in focus, where it offers one.
+    fn secretary(&self) -> Option<String> {
+        let shown = serde_json::to_value(self.desk.drawing(self.room)).expect("a drawing is JSON");
+        (shown["secretary"]["type"] == "Offered").then(|| Route::Aside.href())
+    }
+
+    /// The key of the drawn tile `page` stands in, in another pane than the secretary's.
+    fn tile(&self, page: &Route) -> Option<Origin> {
+        let paths = self.desk.tiles().panes().paths();
+        let leaf = paths
+            .iter()
+            .filter(|path| *path.first().page() != Route::Aside)
+            .flat_map(|path| path.pages())
+            .find(|leaf| leaf.page() == page)?;
+        let key = leaf.id().key();
+        let tiles = self.desk.drawing(self.room).drawing.tiles;
+        tiles
+            .iter()
+            .any(|t| t.key == key)
+            .then_some(Origin::Tile { key })
     }
 }
 
-/// A host's step: an address typed or moved to, or a link followed in a drawn tile (`Some`) or
-/// outside every tile, as a new entry or in place.
-#[derive(Debug, Clone)]
-enum Step {
-    Moved(String),
-    Asked(Option<prop::sample::Index>, String, bool),
+/// The tree an address carried until the panes held paths: an axis, then its places with a weight, a
+/// page and a mark each.
+fn old_tree() -> impl Strategy<Value = String> {
+    "[|-](!|2|)\\((:|%2F|2%2Ftodo%2Fa\\*|%2Fmail%2Fm|,|\\(|\\)){0,8}\\)?"
 }
 
-fn step() -> impl Strategy<Value = Step> {
-    prop_oneof![
-        hash().prop_map(Step::Moved),
-        (
-            proptest::option::of(any::<prop::sample::Index>()),
-            link(),
-            any::<bool>()
-        )
-            .prop_map(|(at, h, push)| Step::Asked(at, h, push)),
-    ]
+/// The secretary's pane was left on a todo opened in it; its button shows the secretary.
+#[test]
+fn the_secretary_is_shown_where_its_pane_was_left_on_another_page() {
+    let phone = Viewport {
+        w: tiles::Px(412),
+        h: tiles::Px(800),
+    };
+    let mut host = Host::new(None, phone, "#/todo/b");
+    let to = host.secretary().expect("a todo offers the secretary");
+    host.press(Origin::Outside, &to);
+    host.press(Origin::Outside, "#/todo/b");
+    host.press(Origin::Outside, "#/");
+    let page = host.here();
+    let to = host.secretary().expect("a page offers the secretary");
+    host.press(Origin::Outside, &to);
+    assert_eq!((host.here(), host.about()), (Route::Aside, page));
 }
 
-/// The pages of each workspace, in order.
-fn workspaces(t: &tiles::Tiles<Route>) -> Vec<Vec<Route>> {
-    t.root()
-        .iter()
-        .map(|p| p.leaves().into_iter().map(|l| l.page().clone()).collect())
-        .collect()
+/// On a phone the desk without the todo prints as the secretary alone, which the strip's button names
+/// too: the button closes no pane.
+#[test]
+fn the_secretary_s_button_keeps_the_page_beside_it() {
+    let wide = Viewport {
+        w: tiles::Px(1408),
+        h: tiles::Px(800),
+    };
+    let phone = Viewport {
+        w: tiles::Px(380),
+        ..wide
+    };
+    let mut host = Host::new(None, wide, "#/todo/b");
+    host.press(Origin::Outside, &Route::Aside.href());
+    host.resize(phone);
+    let page = host.about();
+    let rows = host.desk.drawing(phone).drawing.rows;
+    let mut crumbs = rows.iter().flat_map(|r| &r.crumbs);
+    let back = crumbs.next().expect("the todo has a crumb").to.clone();
+    host.press(Origin::Outside, &back);
+    assert_eq!(host.here(), page);
+    host.press(Origin::Outside, &Route::Aside.href());
+    assert_eq!(host.here(), Route::Aside);
+    host.resize(wide);
+    assert!(host.tile(&page).is_some());
+}
+
+/// Two pages stand beside the secretary, and the second had the focus last: after Back from a
+/// message opened in it, the secretary is about the second again, also once that pane is closed. The
+/// second is a search, which took the place of its application's first page.
+#[test]
+fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
+    let wide = Viewport {
+        w: tiles::Px(1600),
+        h: tiles::Px(900),
+    };
+    let mut host = Host::new(None, wide, "#/");
+    let shown = host.desk.drawing(wide);
+    let mail = shown
+        .offered()
+        .find(|to| to.contains("mail") && to.contains('~'));
+    let mail = mail.expect("mail fits beside the list").to_owned();
+    host.press(Origin::Outside, &mail);
+    let mail = host.here();
+    let tile = host.tile(&mail).expect("mail is drawn");
+    host.press(tile, "#/mail?q=a");
+    let page = host.here();
+    assert_eq!(page, Route::parse("#/mail?q=a"));
+    host.press(Origin::Outside, &Route::Aside.href());
+    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
+    let was = host.at.clone();
+    let tile = host.tile(&page).expect("mail stands beside the secretary");
+    assert!(host.tile(&Route::Todos).is_some());
+    host.press(tile, "#/mail/m");
+    assert_eq!(host.about(), Route::parse("#/mail/m"));
+    host.go(&was);
+    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
+    let tiles = host.desk.drawing(wide).drawing.tiles;
+    let mut closes = tiles.iter().filter_map(|t| t.closes.as_ref());
+    let close = closes.find(|c| c.app.href() == mail.href());
+    let close = close.expect("mail's pane closes");
+    host.close(close.app.href());
+    assert!(host.tile(&page).is_none());
+    assert_eq!(host.about(), page);
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
-
-    /// A request answers one move, and the desk keeps the tree it acted on, whose print is the
-    /// move's address.
-    /// A request to replace is answered in place. One to push is answered as a new entry exactly
-    /// where something new comes into view (`tiles::entry`), and Back and Forward then read each
-    /// workspace as it was. That move, told back as a move of the address, changes nothing drawn;
-    /// and after every step the desk's address is the host's, so every address the host holds
-    /// reached the desk, the desk's own pushes included.
+    /// An address of the tree the app no longer writes opens the page it names, whatever `~` the page
+    /// has of its own.
     #[test]
-    fn a_request_moves_the_address_only_by_its_answer(first in hash(), steps in prop::collection::vec(step(), 1..8), room in viewport()) {
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.room(room);
-        let mut at = String::new();
-        let moved = Desk::update(&mut desk, Msg::Changed(first.clone()));
-        at.clone_from(&first);
-        performed(&mut desk, &mut at, moved);
-        prop_assert_eq!(desk.address(), at.clone());
-        for s in steps {
-            let mut asked = None;
-            let mut kept = None;
-            let m = suzatary_pages::desk::measures();
-            let band = Viewport { w: room.w, h: room.h + m.row };
-            let answered = match s {
-                Step::Moved(to) => {
-                    at.clone_from(&to);
-                    Desk::update(&mut desk, Msg::Changed(to))
-                }
-                Step::Asked(tile, href, entry) => {
-                    let from = tile.map_or(Origin::Outside, |i| {
-                        let keys: Vec<u64> = desk.drawing(room).drawing.tiles.iter().map(|t| t.key).collect();
-                        Origin::Tile { key: keys[i.index(keys.len())] }
-                    });
-                    let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
-                    let (was, tiles) = (desk.address(), desk.tiles().clone());
-                    let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
-                    prop_assert_eq!(answer.len(), 1);
-                    let (Navigate::Push { url } | Navigate::Replace { url }) = &answer[0];
-                    prop_assert_eq!(&desk.address(), url);
-                    kept = Some(desk.drawing(room).drawing);
-                    let pushed = matches!(answer[0], Navigate::Push { .. });
-                    prop_assert!(entry || !pushed);
-                    asked = entry.then_some((tiles, pushed, was));
-                    answer
-                }
-            };
-            performed(&mut desk, &mut at, answered);
-            prop_assert_eq!(desk.address(), at.clone());
-            if let Some(kept) = kept {
-                prop_assert_eq!(desk.drawing(room).drawing, kept);
+    fn an_old_address_opens_its_page(page in hash(), tree in old_tree(), room in viewport()) {
+        let page = Route::parse(&page);
+        let host = Host::new(None, room, &format!("{}~{tree}", page.href()));
+        prop_assert_eq!(host.here(), page);
+    }
+
+    /// A press of an address the desk draws around its tiles goes to the desk that address prints,
+    /// whichever page it is pressed from.
+    #[test]
+    fn an_address_the_desk_offers_goes_to_its_desk(walk in prop::collection::vec((link(), any::<prop::sample::Index>()), 1..8), room in viewport()) {
+        let mut host = Host::new(None, room, "#/");
+        for (page, offer) in walk {
+            host.press(Origin::Outside, &Route::parse(&page).href());
+            let shown = host.desk.drawing(room);
+            let offered: Vec<&str> = shown.offered().collect();
+            if offered.is_empty() {
+                continue;
             }
-            if let Some((before, pushed, was)) = asked {
-                prop_assert_eq!(pushed, tiles::entry(&before, desk.tiles(), band, &m) == tiles::Entry::Push);
-                if pushed {
-                    // Back reads the entry before, and Forward the entry after: every workspace as it was.
-                    let now = desk.address();
-                    let _ = Desk::update(&mut desk, Msg::Changed(was.clone()));
-                    prop_assert_eq!(desk.address(), was);
-                    prop_assert_eq!(workspaces(desk.tiles()), workspaces(&before));
-                    let _ = Desk::update(&mut desk, Msg::Changed(now.clone()));
-                    prop_assert_eq!(desk.address(), now);
-                }
+            let to = *offer.get(&offered);
+            host.press(Origin::Outside, to);
+            prop_assert_eq!(&host.at, to);
+        }
+    }
+
+    /// The secretary shown from a page is about that page, and once the two stand side by side about
+    /// the page a link in it opens, and after Back about that page again. The device's own desk
+    /// opens again about the same page.
+    #[test]
+    fn the_secretary_is_about_the_last_page_in_focus(pages in prop::collection::vec((link(), link()), 1..6), room in viewport()) {
+        let mut host = Host::new(None, room, "#/");
+        for (page, next) in pages {
+            host.press(Origin::Outside, &Route::parse(&page).href());
+            let page = host.here();
+            let Some(to) = host.secretary() else { continue };
+            prop_assert_eq!(host.about(), page.clone());
+            host.press(Origin::Outside, &to);
+            prop_assert_eq!(host.here(), Route::Aside);
+            prop_assert_eq!(host.about(), page.clone());
+            let kept = host.desk.drawing(room).kept;
+            let again = Host::new(Some(&kept), room, &host.at);
+            prop_assert_eq!((again.here(), again.about(), &again.at), (host.here(), host.about(), &host.at));
+            if let Some(tile) = host.tile(&page) {
+                let was = host.at.clone();
+                host.press(tile, &Route::parse(&next).href());
+                prop_assert_eq!(host.about(), host.here());
+                host.go(&was);
+                prop_assert_eq!(host.about(), page);
             }
         }
-    }
-}
-
-/// What the person has open in each tab: `workspaces` without the secretary beside a page, which
-/// follows the tab in focus.
-fn paths(desk: &Model) -> Vec<Vec<Route>> {
-    let mut paths = workspaces(desk.tiles());
-    for path in &mut paths {
-        path.retain(|p| !matches!(p, Route::Aside { .. }));
-    }
-    paths
-}
-
-/// The address the desk stands at once `to` was pressed.
-fn pressed(desk: &mut Model, from: Origin, to: &str) -> String {
-    let mut at = desk.address();
-    let moved = Desk::update(desk, push(from, to));
-    performed(desk, &mut at, moved);
-    at
-}
-
-/// A person's move: a link followed in a drawn tile or from the palette, or a press on a tab, which
-/// is what a tab's own page is from the palette too, or a press on a crumb.
-#[derive(Debug, Clone)]
-enum Press {
-    Link(Option<prop::sample::Index>, String),
-    Crumb(prop::sample::Index),
-    Tab(prop::sample::Index),
-}
-
-fn press() -> impl Strategy<Value = Press> {
-    prop_oneof![
-        3 => (proptest::option::of(any::<prop::sample::Index>()), link())
-            .prop_filter("a link names a page, no tree and no tab from outside", |(at, to)| {
-                !to.contains('~') && (at.is_some() || !Route::destinations().contains(&Route::parse(to)))
-            })
-            .prop_map(|(at, to)| Press::Link(at, to)),
-        1 => any::<prop::sample::Index>().prop_map(Press::Tab),
-        1 => any::<prop::sample::Index>().prop_map(Press::Crumb),
-    ]
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
-
-    /// The tabs are the destinations in every state, one of them lit. A link lights no other tab and
-    /// moves no other tab's path; a crumb moves no path at all. A press on another tab lights it and moves no path, and the press
-    /// back is the state before both; a press on the lit tab leaves its own page there alone.
-    #[test]
-    fn a_link_stays_in_its_tab_and_a_tab_keeps_its_path(steps in prop::collection::vec(press(), 1..8), room in viewport()) {
-        let tabs = Route::destinations();
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.room(room);
-        for s in steps {
-            let (was, before, lit) = (desk.address(), paths(&desk), desk.tiles().root().index());
-            let mut expected = before.clone();
-            let stands = match s {
-                Press::Link(tile, to) => {
-                    let from = tile.map_or(Origin::Outside, |i| {
-                        let tiles = desk.drawing(room).drawing.tiles;
-                        Origin::Tile { key: tiles[i.index(tiles.len())].key }
-                    });
-                    pressed(&mut desk, from, &to);
-                    prop_assert_eq!(desk.tiles().focused().page(), &Route::parse(&to));
-                    expected[lit] = paths(&desk).swap_remove(lit);
-                    lit
-                }
-                Press::Crumb(i) => {
-                    let rows = desk.drawing(room).drawing.rows;
-                    let crumbs: Vec<_> = rows.into_iter().flat_map(|r| r.crumbs).collect();
-                    if !crumbs.is_empty() {
-                        let crumb = &crumbs[i.index(crumbs.len())];
-                        pressed(&mut desk, Origin::Outside, &crumb.to);
-                        prop_assert_eq!(&desk.tiles().focused().page().leaf(), &crumb.leaf);
-                    }
-                    lit
-                }
-                Press::Tab(i) => {
-                    let i = i.index(tabs.len());
-                    let there = pressed(&mut desk, Origin::Outside, &tabs[i].href());
-                    if i == lit {
-                        expected[lit] = vec![tabs[lit].clone()];
-                    } else {
-                        prop_assert_eq!(pressed(&mut desk, Origin::Outside, &tabs[lit].href()), was);
-                        prop_assert_eq!(pressed(&mut desk, Origin::Outside, &tabs[i].href()), there);
-                    }
-                    i
-                }
-            };
-            prop_assert_eq!(paths(&desk), expected);
-            let bar = &serde_json::to_value(desk.drawing(room)).expect("a drawing is JSON")["bar"];
-            let drawn: Vec<_> = ["shown", "more"].iter().flat_map(|k| bar[k].as_array().expect("tabs")).map(|t| (t["href"].clone(), t["active"].clone())).collect();
-            let named: Vec<_> = tabs.iter().enumerate().map(|(i, r)| (r.href().into(), (i == stands).into())).collect();
-            prop_assert_eq!(drawn, named);
-        }
-        // From wherever they ended, the way back goes to the page it names, and comes to an end.
-        for _ in 0..32 {
-            let back = &serde_json::to_value(desk.drawing(room)).expect("a drawing is JSON")["back"];
-            let Some(to) = back["to"].as_str() else { return Ok(()) };
-            pressed(&mut desk, Origin::Outside, to);
-            let here = serde_json::to_value(desk.tiles().focused().page().leaf()).expect("a leaf is JSON");
-            prop_assert_eq!(&here["label"], &back["label"]);
-        }
-        prop_assert!(false, "the way back does not end: {}", desk.address());
-    }
-
-    /// A talk alone on the screen is left for the page it covers.
-    #[test]
-    fn a_talk_alone_goes_back_to_the_page_it_covers(page in link(), about in "[a-z]{1,8}", w in 200u32..400) {
-        prop_assume!(!page.contains("aside"));
-        let room = Viewport { w: Px(w), h: Px(844) };
-        let mut desk = Model::new().expect("the destinations are a home");
-        desk.room(room);
-        desk.go(&page);
-        let covered = desk.address();
-        pressed(&mut desk, Origin::Outside, &format!("#/aside/{about}"));
-        let drawn = desk.drawing(room);
-        prop_assert!(matches!(drawn.drawing.pinned, Pinned::Drawn { .. }), "{:?}", drawn.drawing.pinned);
-        prop_assert_eq!(drawn.drawing.tiles.len(), 1);
-        let back = &serde_json::to_value(&drawn).expect("a drawing is JSON")["back"];
-        prop_assert_eq!((back["to"].as_str(), back["by"].as_str()), (Some(covered.as_str()), Some("Behind")));
     }
 }

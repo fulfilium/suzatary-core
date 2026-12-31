@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import chrome from "../src/shell/chrome"
 
 const whole = (waiting: number): chrome.Chrome => ({
-  nav: { tabs: [{ label: "Inbox", href: "#/inbox", active: false, count: waiting }], more: { on: false, open: false, picks: [], places: [], app: [], theme: "auto" } },
+  nav: { tabs: [{ label: "Inbox", href: "#/inbox", stands: "Away", count: waiting }], more: { on: false, open: false, picks: [], places: [], app: [], theme: "auto" } },
   stale: { type: "Hidden" },
 })
 

@@ -5,15 +5,14 @@ import ui from "./ui"
 import d from "../wire/decoder"
 import question from "../chat/question"
 import type { Theme } from "./theme"
-import type { DockPress } from "../wire/generated/pages"
 
 export namespace registers {
   // Per device: a phone in the dark and a desk in daylight differ.
   export const theme = ui.kind<Theme>({ name: "theme", tier: "Device", initial: "auto", value: d.oneOf({ auto: null, light: null, dark: null }) })
   // "" for the deployment's first chain.
   export const chain = ui.kind<string>({ name: "chain", tier: "Device", initial: "", value: d.str })
-  // By page (`app/pages/src/dock.rs`).
-  export const presses = ui.kind<Record<string, DockPress>>({ name: "presses", tier: "Tab", initial: {} })
+  // The desk as the views module prints it (`Shown.kept` of `app/pages/src/desk.rs`): "" until it has stood once.
+  export const desk = ui.kind<string>({ name: "desk", tier: "Device", initial: "", value: d.str })
 
   // By conversation: the owner's question as written so far (`chat/question.ts`), so it follows the owner.
   export const draft = ui.kind<question.T>({ name: "draft", tier: "Owner", initial: question.empty, value: question.decode })

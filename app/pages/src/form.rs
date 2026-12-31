@@ -191,10 +191,7 @@ pub(crate) fn as_percent(level: f64) -> String {
     whole(level).to_string()
 }
 
-/// What a form says of what it refused: its words stand under the form until the next edit of it.
-///
-/// A form holds one of these and draws it once, with `view` under the controls or with `said` under the field the
-/// words are about; `edited` is the form's next edit.
+/// What a form says of what it refused, until its next edit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Refusal(Option<String>);
 
