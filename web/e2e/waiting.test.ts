@@ -41,7 +41,7 @@ async function mailWaiting(): Promise<() => Promise<void>> {
   await app.page.waitFor(`getComputedStyle(document.querySelector(".mailpage .placeholder")).visibility === "visible"`, { timeout: 8000 });
   return async () => {
     await release();
-    await app.page.waitFor(`document.querySelector(".mailpage .count") !== null && document.querySelector(".mailpage .placeholder") === null`, { timeout: 15000 });
+    await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null && document.querySelector(".mailpage .placeholder") === null`, { timeout: 15000 });
   };
 }
 

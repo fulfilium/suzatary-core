@@ -1089,7 +1089,7 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
     `window.__forgetting = false; new MutationObserver(() => { if (document.querySelector(".memoryfacts")?.textContent.includes("Forgetting")) window.__forgetting = true }).observe(document.body, { childList: true, subtree: true, characterData: true })`,
   );
   await app.page.click(".memoryfacts .prosopon-item-press");
-  await app.page.waitFor(`document.querySelector(".memoryfacts > li") === null`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelector(".memoryfacts li") === null`, { timeout: 30000 });
   assert.equal(await app.page.evaluate<boolean>(`window.__forgetting`), true, "the fact said it was being forgotten until the box answered");
   assert.equal(
     await app.page.evaluate<boolean>(

@@ -1,93 +1,60 @@
-//! A page's rows as the library's list, kept in the order the page has them.
+//! Rows with the words that stand where there are none, and the row whose button asks the box.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 
-use components::{Answered, Empty, Go, Title, item, link, list};
-use viewtree::Node;
+use components::{Answered, Empty, Sentence, Title, item, list, rows};
+use viewtree::Attr::Class;
 use viewtree::gap::Mark;
 use viewtree::optic::All;
+use viewtree::{Node, view};
 
-/// One row: a title over its facts, what a tap on it opens, and its button.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Line<A> {
-    pub(crate) title: String,
-    pub(crate) facts: Vec<Fact>,
-    pub(crate) opens: Option<String>,
-    pub(crate) press: Press<A>,
-}
+use crate::pending::Pending;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum Fact {
-    Words(String),
-    Link { words: String, href: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum Press<A> {
-    Without,
-    Sends {
-        label: &'static str,
-        act: A,
-    },
-    /// Asked and not yet answered: the button's room stays.
-    Spent {
-        label: &'static str,
-    },
-    /// The box refused the act: its words stand where the facts stood, and the button asks again.
-    Refused {
-        label: &'static str,
-        act: A,
-        words: String,
-    },
-}
-
-fn draw<A: Clone + 'static>(line: &Line<A>, mark: Mark<'_>) -> Node<A> {
-    let facts = line.facts.iter().map(|f| match f {
-        Fact::Words(words) => words.as_str().into(),
-        Fact::Link { words, href } => link(words.as_str(), href.as_str()),
-    });
-    let row = item(Title::new(line.title.as_str()).facts(facts.collect::<Vec<_>>()));
-    let row = match &line.opens {
-        Some(href) => row.opens(Go::Link(href.clone())),
-        None => row,
-    };
-    match &line.press {
-        Press::Without => row.draw(mark),
-        Press::Sends { label, act } => row.press(*label, act.clone()).draw(mark),
-        Press::Spent { label } => row.spent(*label).draw(mark),
-        Press::Refused { label, act, words } => {
-            row.press(*label, act.clone()).draw(Mark::Refused { words })
-        }
-    }
-}
-
-/// The rows as a list of `class`, or `empty` where there are none.
-pub(crate) fn listed<A, M>(
+/// The keyed rows in a box of `class`, or the library's empty words where there are none. The
+/// library draws those words only from a list, so an empty one is drawn for them.
+pub(crate) fn listed<M: Clone + 'static>(
     class: &'static str,
-    rows: Vec<(String, Line<A>)>,
+    keyed: Vec<(String, Node<M>)>,
     empty: impl Into<Empty<M>>,
-    lift: fn(&(usize, String), A) -> M,
-) -> Node<M>
-where
-    A: Clone + std::hash::Hash + 'static,
-    M: Clone + 'static,
-{
-    // The list takes a map's entries: the place in front of each name keeps the page's order.
-    let rows: BTreeMap<(usize, String), Line<A>> = rows
-        .into_iter()
-        .enumerate()
-        .map(|(at, (name, line))| ((at, name), line))
-        .collect();
-    list(
-        &All::<BTreeMap<(usize, String), Line<A>>>::new(),
-        &rows,
-        Answered::In,
-        0,
-        class,
-        empty,
-        &(),
-        |_, line, mark, ()| draw(line, mark),
-        |(_, name)| name.clone(),
-        lift,
-    )
+) -> Node<M> {
+    let body = if keyed.is_empty() {
+        list(
+            &All::<BTreeMap<u8, u8>>::new(),
+            &BTreeMap::new(),
+            Answered::In,
+            0,
+            "",
+            empty,
+            &(),
+            |_, _, _, ()| viewtree::node::text::<Infallible>(""),
+            |_| String::new(),
+            |_, never| match never {},
+        )
+    } else {
+        rows(keyed).into()
+    };
+    view! { Div {Class => class} [body] }
+}
+
+/// A row whose button asks `act`, drawn from where that ask stands: none where the button is not
+/// offered. While the box has not answered, `doing` stands in the facts' place and the button's
+/// room stays.
+pub(crate) fn asking<M: Clone + 'static>(
+    title: &str,
+    facts: Vec<Sentence>,
+    standing: Option<Pending>,
+    label: &str,
+    doing: &str,
+    act: M,
+) -> Node<M> {
+    let row = |facts: Vec<Sentence>| item::<M>(Title::new(title).facts(facts));
+    match standing {
+        None => row(facts).draw(Mark::Quiet),
+        Some(Pending::Quiet) => row(facts).press(label, act).draw(Mark::Quiet),
+        Some(Pending::Waiting) => row(vec![doing.into()]).spent(label).draw(Mark::Quiet),
+        Some(Pending::Refused { e }) => row(facts)
+            .press(label, act)
+            .draw(Mark::Refused { words: &e }),
+    }
 }

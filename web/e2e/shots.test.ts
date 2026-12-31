@@ -2111,7 +2111,7 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`location.hash = "#/mail?q=" + encodeURIComponent("gallery " + Date.now())`);
       await page.waitFor(`getComputedStyle(document.querySelector(".mailpage .placeholder") ?? document.body).visibility === "visible" && document.querySelector(".mailpage .placeholder") !== null`, { timeout: 8000 });
     },
-    undo: release(`document.querySelector(".mailpage .count") !== null`),
+    undo: release(`document.querySelector(".mailpage .maillist") !== null`),
   },
   {
     name: "conversation-waiting",

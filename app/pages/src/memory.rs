@@ -1,7 +1,7 @@
 //! `#/secretary/memory`: every fact the secretary keeps, each with Forget, and the summaries of
 //! the owner's words a conversation is told, each with Wrong.
 
-use components::{Empty, Go, section};
+use components::{Empty, Go, Sentence, link, section};
 use prosopon::ToastKind;
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
@@ -10,8 +10,8 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted};
-use crate::listed::{Fact, Line, Press, listed};
-use crate::pending::{Asks, Heard, Pending};
+use crate::listed::{asking, listed};
+use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
 use crate::runtime::{self, Context, Effect, Gate, Input, Kept, Listening, Local};
@@ -27,7 +27,7 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Memory, Record, Asks);
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
     Forget(FactId),
     /// Write a summary again from the owner's lines.
@@ -247,7 +247,7 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
     let mut out: Vec<Node<Msg>> = KINDS
         .iter()
         .filter_map(|&(k, label)| {
-            let facts: Vec<(String, Line<Act>)> = p
+            let facts: Vec<(String, Node<Msg>)> = p
                 .facts
                 .iter()
                 .filter(|f| f.kind == k)
@@ -255,17 +255,17 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
                 .collect();
             (!facts.is_empty()).then(|| {
                 let heading = format!("{label} · {}", counted(facts.len(), "fact", "facts"));
-                section(heading, rows(facts, ""))
+                section(heading, listed("memoryfacts", facts, ""))
             })
         })
         .collect();
     if out.is_empty() {
-        out.push(rows(Vec::new(), "Nothing remembered yet."));
+        out.push(listed("memoryfacts", Vec::new(), "Nothing remembered yet."));
     }
     match r {
         Reading::Val { v: r } if r.summaries.is_empty() => {}
         Reading::Val { v: r } => {
-            let summaries: Vec<(String, Line<Act>)> = r
+            let summaries: Vec<(String, Node<Msg>)> = r
                 .summaries
                 .iter()
                 .map(|s| (s.node.clone(), summary(m, s)))
@@ -273,16 +273,17 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
             let count = counted(summaries.len(), "summary", "summaries");
             out.push(section(
                 format!("{SUMMARIES} · {count}"),
-                rows(summaries, ""),
+                listed("memoryfacts", summaries, ""),
             ));
         }
         Reading::Loading => out.push(section(
             SUMMARIES,
-            rows(Vec::new(), "Reading the summaries…"),
+            listed("memoryfacts", Vec::new(), "Reading the summaries…"),
         )),
         Reading::Error { e } => out.push(section(
             SUMMARIES,
-            rows(
+            listed(
+                "memoryfacts",
                 Vec::new(),
                 Empty::Press(
                     format!("The summaries did not read: {e}."),
@@ -296,13 +297,9 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
     out
 }
 
-fn rows(lines: Vec<(String, Line<Act>)>, empty: impl Into<Empty<Msg>>) -> Node<Msg> {
-    listed("memoryfacts", lines, empty, |_, act| Msg::Run(act))
-}
-
-/// The conversation windowed at the turn, or the talk about the card a tap answered; in its own
-/// words unless `words` says otherwise.
-fn said(s: &SaidOn, words: Option<String>) -> Fact {
+/// The conversation windowed at the turn, or the talk about the card a tap answered; in `words`
+/// where given, else in a phrase that names no id.
+fn said(s: &SaidOn, words: Option<String>) -> Sentence {
     let card;
     let (place, own) = match s {
         SaidOn::Turn {
@@ -314,24 +311,21 @@ fn said(s: &SaidOn, words: Option<String>) -> Fact {
                 focus: false,
                 at: Some(*turn),
             },
-            format!("said in {c}, turn {turn}"),
+            "said in a conversation",
         ),
         SaidOn::Tapped {
             conversation: c,
             proposal: p,
         } => {
             card = format!("proposal:{c}/{p}");
-            (Place::Ask(&card), format!("tapped in {c}, card {p}"))
+            (Place::Ask(&card), "tapped on a card")
         }
     };
-    Fact::Link {
-        words: words.unwrap_or(own),
-        href: place.href(),
-    }
+    link(words.unwrap_or_else(|| own.to_owned()), place.href())
 }
 
-/// The round that said it, or the facts it replaced and where each was said.
-fn provenance(s: &FactSaid) -> Vec<Fact> {
+/// The round that said it, or how many facts it replaced and where each was said.
+fn provenance(s: &FactSaid) -> Vec<Sentence> {
     match s {
         FactSaid::Said { on } => vec![said(on, None)],
         FactSaid::Merged {
@@ -339,8 +333,8 @@ fn provenance(s: &FactSaid) -> Vec<Fact> {
             origins,
             round,
         } => {
-            let from: Vec<String> = from.iter().map(|id| format!("fact {id}")).collect();
-            let merged = said(round, Some(format!("merged from {}", from.join(", "))));
+            let facts = counted(from.len(), "fact", "facts");
+            let merged = said(round, Some(format!("merged from {facts}")));
             std::iter::once(merged)
                 .chain(origins.iter().map(|o| said(o, None)))
                 .collect()
@@ -348,45 +342,29 @@ fn provenance(s: &FactSaid) -> Vec<Fact> {
     }
 }
 
-/// A row whose button asks `a`: offered only to a login that writes, spent while the box has not
-/// answered, and beside the box's refusal until the person asks again.
-fn asking(m: &Model, title: &str, mut facts: Vec<Fact>, label: &'static str, a: Act) -> Line<Act> {
+/// A row whose button asks `a`, offered only to a login that writes.
+fn row(m: &Model, title: &str, facts: Vec<Sentence>, label: &str, a: Act) -> Node<Msg> {
     let asked = a.asked();
+    let writes = m.context.gate == Gate::Writes;
+    let standing = writes.then(|| m.asks.standing(&asked)).flatten();
     let doing = a.doing();
-    let press = match (m.context.gate == Gate::Writes, m.asks.standing(&asked)) {
-        (false, _) | (true, None) => Press::Without,
-        (true, Some(Pending::Quiet)) => Press::Sends { label, act: a },
-        (true, Some(Pending::Waiting)) => {
-            facts.push(Fact::Words(doing.to_owned()));
-            Press::Spent { label }
-        }
-        (true, Some(Pending::Refused { e })) => {
-            facts.push(Fact::Words(e));
-            Press::Sends { label, act: a }
-        }
-    };
-    Line {
-        title: title.to_owned(),
-        facts,
-        opens: None,
-        press,
-    }
+    asking(title, facts, standing, label, doing, Msg::Run(a))
 }
 
-fn fact(m: &Model, f: &FactRow) -> Line<Act> {
-    asking(m, &f.fact, provenance(&f.said), "Forget", Act::Forget(f.id))
+fn fact(m: &Model, f: &FactRow) -> Node<Msg> {
+    row(m, &f.fact, provenance(&f.said), "Forget", Act::Forget(f.id))
 }
 
-fn summary(m: &Model, s: &RecordSummary) -> Line<Act> {
+fn summary(m: &Model, s: &RecordSummary) -> Node<Msg> {
     let lines = format!(
         "of {} {}",
         s.lines,
         suzatary_base::spelling::plural(s.lines, "line", "lines")
     );
-    asking(
+    row(
         m,
         &s.text,
-        vec![Fact::Words(lines)],
+        vec![lines.into()],
         "Wrong",
         Act::Retract(s.node.clone()),
     )
