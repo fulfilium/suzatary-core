@@ -1619,7 +1619,7 @@ fn deploy_carrying_an_instance_runs_the_journeys_over_the_served_instance() {
     std::fs::create_dir(deployed.user().join("events")).expect("a store");
     let carried = deployed.carry(
         "next-instance.toml",
-        &format!("{WORLD_CURRENT}\n[[chains]]\nevents = \"events\"\n"),
+        &format!("{WORLD_CURRENT}\n[[chains]]\nname = \"life\"\nevents = \"events\"\n"),
     );
     let out = deployed.deploy_carrying(
         "--instance",
@@ -1649,7 +1649,7 @@ fn deploy_names_a_journeys_run_cut_by_its_bound_as_out_of_time_and_reverts() {
     std::fs::create_dir(deployed.user().join("events")).expect("a store");
     let carried = deployed.carry(
         "next-instance.toml",
-        &format!("{WORLD_CURRENT}\n[[chains]]\nevents = \"events\"\n"),
+        &format!("{WORLD_CURRENT}\n[[chains]]\nname = \"life\"\nevents = \"events\"\n"),
     );
     let out =
         deployed.deploy_carrying("--instance", &carried, &[("SUZATARY_DEPLOY_JOURNEYS", "1")]);

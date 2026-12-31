@@ -9,8 +9,8 @@ use super::run::{
 };
 use super::table::{self, STEPS};
 use super::{
-    Checkout, Choice, Env, Halves, Moved, Reads, Selection, Step, Units, WebOutput, affected,
-    tracked, unread,
+    Caller, Checkout, Choice, Env, Halves, Moved, Reads, Selection, Step, Units, WebOutput,
+    affected, tracked, unread,
 };
 use crate::data_tree::DataTree;
 use crate::instant::Instant;
@@ -286,10 +286,20 @@ fn settings(env: &mut Env) -> Result<Settings, Error> {
         Some(stub) if !stub.is_empty() => Program::Stub(PathBuf::from(stub)),
         Some(_) | None => Program::Shell,
     };
+    let caller = match taken(env, "SUZATARY_GATE_CALLER").as_str() {
+        "" => Caller::Gate,
+        "deploy" => Caller::Deploy,
+        other => {
+            return Err(Error::Usage(format!(
+                "SUZATARY_GATE_CALLER is deploy or unset, not {other}"
+            )));
+        }
+    };
     Ok(Settings {
         sharing,
         builds,
         program,
+        caller,
     })
 }
 
@@ -349,6 +359,7 @@ fn evidence(env: &Env) -> Result<Result<Evidence, String>, Error> {
 fn gate(depth: Depth, selection: &Selection) -> Result<u8, Error> {
     let mut env: Env = std::env::vars_os().collect();
     let settings = settings(&mut env)?;
+    let selection = &selection.clone().run_by(settings.caller);
     let held = match start(&env, &settings.program)? {
         Ok(held) => held,
         Err(why) => return Ok(unstarted(&why)),

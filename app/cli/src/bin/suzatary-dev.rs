@@ -25,7 +25,7 @@ struct Cli {
 enum Dev {
     /// Build the end-to-end fixture's chain and instance file.
     FixtureChain(fixture::Args),
-    /// Make the deploy's copy of the served stores a world the live journeys write in.
+    /// Make a copy of the served stores a world the live journeys write in.
     FixtureCopy(fixture_copy::Args),
     /// Copy a deployment's data tree for a server the browser suite reads it through.
     FixtureLive(fixture_live::Args),

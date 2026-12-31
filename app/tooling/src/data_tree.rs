@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 pub struct DataTree {
     instance: PathBuf,
     root: PathBuf,
+    chains: Vec<(String, PathBuf)>,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +23,7 @@ struct Declared {
 
 #[derive(Deserialize)]
 struct Chain {
+    name: String,
     events: PathBuf,
 }
 
@@ -38,24 +40,38 @@ impl DataTree {
             .map_err(|e| Error::Malformed(format!("{}: {e}", instance.display())))?;
         let here = instance.parent().unwrap_or(Path::new("/"));
         let root = here.join(declared.data.unwrap_or_default());
-        let stores: Vec<PathBuf> = declared
+        let chains: Vec<(String, PathBuf)> = declared
             .chains
-            .iter()
-            .map(|chain| root.join(&chain.events))
+            .into_iter()
+            .map(|chain| (chain.name, root.join(chain.events)))
             .collect();
+        // A copy of the tree names a directory after a chain.
+        if let Some((name, _)) = chains
+            .iter()
+            .find(|(name, _)| Path::new(name).file_name() != Some(name.as_ref()))
+        {
+            return Err(Error::Malformed(format!(
+                "{}: {name:?} is no chain name",
+                instance.display()
+            )));
+        }
         let mut missing = Vec::new();
         if !root.join(".git").exists() {
             missing.push(format!("no git repository at {}", root.display()));
         }
-        if !stores.iter().any(|store| store.is_dir()) {
-            let named: Vec<_> = stores
+        if !chains.iter().any(|(_, store)| store.is_dir()) {
+            let named: Vec<_> = chains
                 .iter()
-                .map(|store| store.display().to_string())
+                .map(|(_, store)| store.display().to_string())
                 .collect();
             missing.push(format!("none of its stores exists ({})", named.join(", ")));
         }
         if missing.is_empty() {
-            Ok(DataTree { instance, root })
+            Ok(DataTree {
+                instance,
+                root,
+                chains,
+            })
         } else {
             Err(said(format!(
                 "{} is not a data tree: {}. A gate's live half reads the owner's stores, so it \
@@ -83,6 +99,11 @@ impl DataTree {
     #[must_use]
     pub fn instance(&self) -> &Path {
         &self.instance
+    }
+
+    /// Each declared chain's name and store, which may lie outside the root.
+    pub(crate) fn chains(&self) -> &[(String, PathBuf)] {
+        &self.chains
     }
 
     /// The data root the instance file declares, absolute.
