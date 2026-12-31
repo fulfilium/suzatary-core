@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 use components::{Answered, Bubble, By, Content, Message, Tap, talk};
 use viewtree::gap::Mark;
@@ -38,9 +39,9 @@ impl Key {
 /// What a message holds, as the page drew it.
 #[derive(Debug, Clone)]
 pub(crate) enum Said {
-    Whole(Node<Msg>),
+    Whole(Rc<Node<Msg>>),
     /// The answer as it is thought about or written.
-    Growing(Node<Msg>),
+    Growing(Rc<Node<Msg>>),
 }
 
 /// A node has no hash of its own. This takes in all that it draws: long words as they are, since
@@ -113,8 +114,8 @@ impl Content for Said {
     type Act = Msg;
     fn drawn(&self) -> Bubble<Msg> {
         match self {
-            Said::Whole(node) => Bubble::Drawn(node.clone()),
-            Said::Growing(node) => Bubble::Growing(node.clone()),
+            Said::Whole(node) => Bubble::Drawn(Node::clone(node)),
+            Said::Growing(node) => Bubble::Growing(Node::clone(node)),
         }
     }
 }

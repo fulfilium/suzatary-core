@@ -6,6 +6,7 @@ use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::rc::Rc;
 use std::str::FromStr;
 use suzatary_base::conversation_id::DEFAULT;
 
@@ -2169,9 +2170,9 @@ impl Draft {
                 by: self.by,
                 at: Moment(*before),
                 said: if self.growing {
-                    Said::Growing(held)
+                    Said::Growing(Rc::new(held))
                 } else {
-                    Said::Whole(held)
+                    Said::Whole(Rc::new(held))
                 },
             },
             refused: None,
