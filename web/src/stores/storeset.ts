@@ -437,7 +437,7 @@ export namespace storeset {
       if (line.type !== "SetUp") {
         void handOverLines(formed).catch(failed("lines"))
         // A question's line is the last of them: an edit's first asks it again.
-        return { conversation: line.conversation, line: formed.type === "Spelled" ? formed.names[formed.names.length - 1] : null }
+        return { conversation: line.conversation, line: formed.type === "Spelled" ? (formed.names.at(-1) ?? null) : null }
       }
       switch (formed.type) {
         case "Unspelled":
