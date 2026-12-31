@@ -4369,6 +4369,13 @@ h1[tabindex="-1"]:focus {
   vertical-align: middle;
 }
 
+/* A link in the library's facts line is one tap high, and the words of a fact on its way or refused are not: the line
+   keeps that height, so nothing below moves at the tap. */
+.memoryfacts .prosopon-facts {
+  min-height: var(--tap);
+  align-content: center;
+}
+
 /* --- the secretary's conversations -----
    `#/secretary` is the list; at 62rem and up the same list stands as a column
    beside a conversation. Below that the column is not drawn at all: a phone
