@@ -1,7 +1,6 @@
 //! What waits on the owner, most urgent first, each row resolved to its card: the inbox's
 //! proposals, each chain's open decisions, and what was settled today.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -247,15 +246,6 @@ impl<'a> Row<'a> {
         .and_then(Fulfillment::number)
         .unwrap_or(f64::INFINITY)
     }
-
-    /// Most urgent first, one without a price last, then as asked.
-    fn order(self, other: Row<'_>) -> Ordering {
-        let (a, b) = (self.waiting(), other.waiting());
-        self.urgency()
-            .total_cmp(&other.urgency())
-            .then_with(|| a.since().cmp(&b.since()))
-            .then_with(|| a.key().cmp(b.key()))
-    }
 }
 
 #[must_use]
@@ -433,7 +423,10 @@ impl Readings {
                 },
             })
             .collect();
-        rows.sort_by(|a, b| a.order(*b));
+        // Most urgent first, one without a price last, then as asked. A time is read by parsing it, so each row's is
+        // read once; the second sort keeps that order among rows of one urgency.
+        rows.sort_by_cached_key(|row| (row.waiting().since(), row.waiting().key()));
+        rows.sort_by(|a, b| a.urgency().total_cmp(&b.urgency()));
         rows
     }
 
@@ -560,8 +553,10 @@ mod tests {
                 let n: usize = row.waiting().key()[1..].parse().expect("an index");
                 prop_assert!(row.urgency().total_cmp(&asked[n].0.flatten().unwrap_or(f64::INFINITY)).is_eq());
             }
+            let place = |row: Row<'_>| (row.waiting().since(), row.waiting().key().to_owned());
             for pair in rows.windows(2) {
-                prop_assert!(pair[0].order(pair[1]).is_lt());
+                let urgency = pair[0].urgency().total_cmp(&pair[1].urgency());
+                prop_assert!(urgency.then_with(|| place(pair[0]).cmp(&place(pair[1]))).is_lt());
             }
         }
     }
