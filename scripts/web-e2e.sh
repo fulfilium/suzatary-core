@@ -16,7 +16,7 @@
 #   SUZATARY_E2E_LIVE=<instance> scripts/web-e2e.sh pages
 #                                 web/e2e/pages.test.ts against a copy of that deployment's data tree
 #   SUZATARY_E2E_COPY=<dir> scripts/web-e2e.sh journeys
-#                                 also journey 8 over <dir>, the deploy's copy of the served stores; keeps nothing of the run
+#                                 also journey 8 over <dir>, a copy of the served stores; keeps nothing of the run
 #
 # $SUZATARY_E2E_SHOTS: failure screenshots and server logs (by default a private directory of this
 # run's, kept when it fails and removed when it passes). $SUZATARY_SHOTS: the gallery
@@ -816,7 +816,7 @@ wanted() {
   fi
 }
 fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before copied long)
-# Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
+# Journey 8 (web/e2e/journeys.test.ts) runs over a copy of the box's stores; the tree half sets none.
 [[ -z "${SUZATARY_E2E_COPY:-}" ]] || fixtures+=(copy)
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done

@@ -19,7 +19,7 @@ to merge a draft, and the maintainer merges a ready pull request only when the w
 is green.
 
 The box runs the live half, which reads the owner's stores. `scripts/deploy.sh`
-runs it before it pins a revision. `scripts/train.sh nightly` runs it on `master`
+runs it before it pins a revision, and its journeys after the restart. `scripts/train.sh nightly` runs it on `master`
 every night, in the background class, and files a todo on the upkeep chain when it
 is red.
 

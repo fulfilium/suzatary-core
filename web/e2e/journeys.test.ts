@@ -523,7 +523,7 @@ app.scene("journey 10: the most urgent action stands on the first screen, Done p
 });
 
 /**
- * The copy world of a deploy's run: the served stores, copied and served as a writer. A run in the tree half has no copy,
+ * The copy world of a run over the box's stores: the served stores, copied and served as a writer. A run in the tree half has no copy,
  * and no scene of it.
  */
 const COPY = process.env["E2E_BASE_COPY"];

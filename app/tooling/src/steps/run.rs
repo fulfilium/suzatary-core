@@ -3,7 +3,7 @@
 
 use super::kept::{Planned, Planner, Scope, passed_on, with_outputs, with_suffix};
 use super::table::{HEAVY, OUTPUTS_MAKER, STEPS, STOPS};
-use super::{Env, Half, Lane, Reads, Skip, Step, TestDir, Units};
+use super::{Caller, Env, Half, Lane, Reads, Skip, Step, TestDir, Units};
 use crate::lock::Lock;
 use crate::supervisor::{Child, Status};
 use rustix::process::Signal;
@@ -59,6 +59,9 @@ impl Outcome {
             Outcome::Kept => "ok  kept".into(),
             Outcome::Skipped(Skip::OtherHalf, half) => format!("skipped ({} half)", half.name()),
             Outcome::Skipped(Skip::Unnamed, _) => "skipped (not named by --steps)".into(),
+            Outcome::Skipped(Skip::DeploysOwn, _) => {
+                "skipped (the deploy runs it at its end)".into()
+            }
             Outcome::Stopped(By::Step(by)) => format!("stopped (by {by})"),
             Outcome::Stopped(By::Signal(signal)) => format!("stopped (by signal {signal})"),
         }
@@ -110,6 +113,7 @@ pub(crate) struct Settings {
     pub(crate) sharing: Sharing,
     pub(crate) builds: Builds,
     pub(crate) program: Program,
+    pub(crate) caller: Caller,
 }
 
 /// What runs in a step's place: its command in the gate's shell, or a stub with its name.
@@ -150,6 +154,7 @@ const OWN: &[&str] = &[
     "SUZATARY_E2E_READS",
     "SUZATARY_E2E_SHOTS",
     "SUZATARY_GATE_UNITS",
+    "SUZATARY_GATE_ROW",
     "SHLVL",
     "_",
     "PWD",
@@ -398,7 +403,10 @@ impl<'a> Run<'a> {
             start = Instant::now();
         }
         eprintln!("==> {name} ({} lane)", step.lane.name());
-        let (own, fetched, shots) = self.given(step, env, &scope, &mut of);
+        let (mut own, fetched, shots) = self.given(step, env, &scope, &mut of);
+        // Where a step may write the words its red row ends with.
+        let row = self.logs.join(format!("row-{name}"));
+        own.insert("SUZATARY_GATE_ROW".into(), row.clone().into());
         let status = self.spawn(step, &own);
         let took = start.elapsed().as_secs();
         drop(heavy);
@@ -415,7 +423,12 @@ impl<'a> Run<'a> {
         done.outcome = match (status, self.settings.builds) {
             (Status::Read(0), _) => Outcome::Ok { took, of },
             (Status::Read(75), Builds::Cache) => Outcome::Missed { took, of },
-            (status, Builds::Here | Builds::Cache) => Outcome::Failed { status, took, of },
+            (status, Builds::Here | Builds::Cache) => {
+                if let Ok(words) = std::fs::read_to_string(&row) {
+                    let _ = write!(of, ": {words}");
+                }
+                Outcome::Failed { status, took, of }
+            }
         };
         self.shared().turned.insert(name);
         self.changed.notify_all();

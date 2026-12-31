@@ -48,7 +48,7 @@ landing.
 | Questions, acts on todos, changes of topics and lines as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
 | The card and the mark drawn from the standing | `app/pages/src/card.rs`, `app/pages/src/outbox.rs` |
 | The device tells the box of an `Unmade` decision, by its class and never its words | `POST /api/devices/report`, `SourceKey::Device`, `app/health/src/health/failure.rs` |
-| The deploy's journeys over a copy of the served stores | `app/tooling/src/deploy/journeys.rs` |
+| The journeys over a copy of the served stores | `app/tooling/src/journeys.rs` |
 
 ## The acts, the topics and the lines
 
