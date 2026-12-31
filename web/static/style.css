@@ -571,8 +571,7 @@ pre,
 .tpanetitle,
 .tdetail,
 .twhy,
-.tcreated,
-.watchwhat {
+.tcreated {
   overflow-wrap: anywhere;
   min-width: 0;
 }
