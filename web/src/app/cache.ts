@@ -1,8 +1,8 @@
-// The last fold, slimmed and dated, so the app opens instantly offline and the page says it is stale;
+// The last fold, slimmed, dated and priced, so the app opens instantly offline with the list as it was left;
 // the service worker never serves a chain silently, since an undated number has no provenance.
 
 import type { Authored, Entry, FieldDrawing } from "../wire/generated/wire";
-import type { CachedFold } from "../wire/generated/pages";
+import type { CachedFold, Pricing } from "../wire/generated/pages";
 import d from "../wire/decoder";
 import lo from "../algebra/lo";
 import payload from "../wire/generated/payload";
@@ -49,11 +49,19 @@ export function slim(entry: Entry): Entry {
 const CLOSED_KEPT_MS = 2 * 86_400_000
 const listed = (at: string) => (entry: Entry): boolean => entry.state === "open" || Date.parse(at) - Date.parse(entry.at) < CLOSED_KEPT_MS
 
+export const UNPRICED: Pricing = { prices: [], works: {} }
+
 export function printFold(fold: CachedFold): string {
+  const entries = fold.entries.filter(listed(fold.at))
+  const kept = new Set(entries.map((entry) => entry.todo))
   return JSON.stringify({
     at: fold.at,
     fetchedAt: fold.fetchedAt,
-    entries: fold.entries.filter(listed(fold.at)).map(slim),
+    entries: entries.map(slim),
+    pricing: {
+      prices: fold.pricing.prices.filter((priced) => kept.has(priced.todo)),
+      works: Object.fromEntries(Object.entries(fold.pricing.works).filter(([todo]) => kept.has(todo))),
+    },
   })
 }
 
@@ -63,10 +71,17 @@ export function keptAt(printed: string | null): number | undefined {
   return head === null ? undefined : Number(head[1])
 }
 
-/** A cache from a build with another `Entry` shape is refused by the decoder, costing one fetch. */
+/** A cache of another shape is refused by the decoder, costing one fetch. */
 export const parseFold = (raw: unknown): CachedFold | null =>
   lo.withDefault(
-    d.json(d.obj<CachedFold>({ at: d.str, fetchedAt: d.num, entries: d.arr(payload.Entry) }))(raw),
+    d.json(
+      d.obj<CachedFold>({
+        at: d.str,
+        fetchedAt: d.num,
+        entries: d.arr(payload.Entry),
+        pricing: d.obj<Pricing>({ prices: d.arr(payload.Priced), works: d.rec(d.arr(payload.Work)) }),
+      }),
+    )(raw),
     null,
   );
 

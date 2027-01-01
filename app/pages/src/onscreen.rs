@@ -7,6 +7,7 @@ use suzatary_api::wire::{FoldPayload, NextChange, Order};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 
+use crate::held::Pricing;
 use crate::link::Link;
 use crate::zone::{Offset, ms, next_day_ms};
 
@@ -40,7 +41,16 @@ pub(crate) enum By {
         #[serde(rename = "fetchedAt")]
         #[ts(type = "number")]
         fetched_at: i64,
+        asked: Asked,
     },
+}
+
+/// Where the box's answer stands, for a list drawn from the device's copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "OnscreenAsked")]
+pub(crate) enum Asked {
+    Waiting,
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -113,6 +123,9 @@ pub(crate) struct CachedFold {
     #[ts(type = "number")]
     fetched_at: i64,
     entries: Vec<Entry>,
+    /// Part of the copy's shape. The shell reads it from the copy, not from this event.
+    #[allow(dead_code)]
+    pricing: Pricing,
 }
 
 /// An instant on the device's clock, epoch milliseconds; not `exact` is a bound that may come
@@ -214,44 +227,70 @@ impl Fold {
                     fold.at,
                     By::Cached {
                         fetched_at: fold.fetched_at,
+                        asked: Asked::Waiting,
                     },
                 )),
                 Fold::Shown { .. } => None,
             },
-            Event::Stale => match self {
-                Fold::Shown {
-                    entries,
-                    at,
-                    by:
-                        By::Now(
-                            now @ Now {
-                                fresh: Freshness::Fresh,
-                                ..
-                            },
-                        ),
-                } => Some(Fold::Shown {
-                    entries: entries.clone(),
-                    at: at.clone(),
-                    by: By::Now(Now {
-                        fresh: Freshness::Stale,
-                        ..now.clone()
-                    }),
-                }),
-                Fold::Unloaded
-                | Fold::Shown {
-                    by:
-                        By::Cached { .. }
-                        | By::Now(Now {
-                            fresh: Freshness::Stale,
-                            ..
-                        }),
-                    ..
-                } => None,
-            },
+            Event::Stale => self.stale(),
             Event::Reset => match self {
                 Fold::Unloaded => None,
                 Fold::Shown { .. } => Some(Fold::Unloaded),
             },
+        }
+    }
+
+    /// What is shown once the box did not answer: the same rows, said to be what they are.
+    /// `None` where that is said already.
+    fn stale(&self) -> Option<Fold> {
+        match self {
+            Fold::Shown {
+                entries,
+                at,
+                by:
+                    By::Now(
+                        now @ Now {
+                            fresh: Freshness::Fresh,
+                            ..
+                        },
+                    ),
+            } => Some(Fold::Shown {
+                entries: entries.clone(),
+                at: at.clone(),
+                by: By::Now(Now {
+                    fresh: Freshness::Stale,
+                    ..now.clone()
+                }),
+            }),
+            Fold::Shown {
+                entries,
+                at,
+                by:
+                    By::Cached {
+                        fetched_at,
+                        asked: Asked::Waiting,
+                    },
+            } => Some(Fold::Shown {
+                entries: entries.clone(),
+                at: at.clone(),
+                by: By::Cached {
+                    fetched_at: *fetched_at,
+                    asked: Asked::Failed,
+                },
+            }),
+            Fold::Unloaded
+            | Fold::Shown {
+                by:
+                    By::Cached {
+                        asked: Asked::Failed,
+                        ..
+                    }
+                    | By::Now(Now {
+                        fresh: Freshness::Stale,
+                        ..
+                    }),
+                ..
+            } => None,
         }
     }
 
@@ -538,6 +577,7 @@ mod tests {
                     at: "2026-09-15T09:00:00".to_owned(),
                     fetched_at,
                     entries,
+                    pricing: Pricing::default(),
                 },
             },
             Act::Stale => Event::Stale,
@@ -611,7 +651,17 @@ mod tests {
             Act::Stale => {
                 prop_assert_eq!(rows(&after), rows(f));
                 prop_assert!(!fresh(&after));
-                prop_assert_eq!(stepped.is_none(), !fresh(f));
+                let waiting = matches!(
+                    f,
+                    Fold::Shown {
+                        by: By::Cached {
+                            asked: Asked::Waiting,
+                            ..
+                        },
+                        ..
+                    }
+                );
+                prop_assert_eq!(stepped.is_none(), !fresh(f) && !waiting);
                 prop_assert_eq!(after.after(Event::Stale), None);
             }
             Act::Cached(..) => {

@@ -36,7 +36,7 @@ import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import inboxpage from "../stores/inboxpage"
-import chains, { refetchFold, resetChain } from "../stores/sync"
+import chains, { priced, refetchFold, resetChain } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
@@ -151,6 +151,9 @@ export namespace program {
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
       case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
+      case "Priced":
+        priced(q.chain, q.pricing)
+        return Promise.resolve(text.printed({}))
       case "Acted":
         return storesync.acted(q.lines).then(() => text.printed({}))
     }

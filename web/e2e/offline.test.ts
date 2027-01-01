@@ -79,8 +79,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
 
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector(".stalewhat").textContent`);
-  assert.match(said, /^Stale since \d\d:\d\d on \d{4}-\d\d-\d\d/, `the banner must date the fold, it said ${said}`);
-  assert.match(said, /the last fold this browser saw/);
+  assert.match(said, /^This list is from \d\d:\d\d on \d{4}-\d\d-\d\d\.$/, `the banner must date the list, it said ${said}`);
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll(".staleretry").length`),
     1,

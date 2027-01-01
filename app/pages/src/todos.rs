@@ -116,6 +116,7 @@ pub enum Ask {
     Added,
     Act(parts::Asked),
     Reread,
+    Priced,
     /// The level of this goal.
     Level(String),
     /// The new date of this todo, past its deadline.
@@ -124,7 +125,7 @@ pub enum Ask {
     Edited(String),
 }
 
-viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
+viewtree::kinded!(Ask: Fold, Added, Act, Reread, Priced, Level, NewDate, Edited);
 
 /// How many actions stand before "More actions".
 const NEXT_SHOWN: usize = 5;
@@ -1012,8 +1013,15 @@ impl Model {
             }
             Hold::Prices => {
                 if let Reading::Val { v } = read::<PricesPayload>(reading) {
-                    self.prices.heard(v);
+                    let pricing = self.prices.heard(v);
                     self.fold = self.fold.take().map(|fold| self.prices.on(fold));
+                    return vec![Effect::Other(AppEffect::Core {
+                        ask: Ask::Priced,
+                        question: Core::Priced {
+                            chain: self.chain.clone(),
+                            pricing,
+                        },
+                    })];
                 }
                 Vec::new()
             }
@@ -1078,7 +1086,7 @@ impl Model {
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
             // The fold, or its refusal, arrives through the fold's own watch; the answer only ends the wait.
-            Ask::Fold | Ask::Reread => Vec::new(),
+            Ask::Fold | Ask::Reread | Ask::Priced => Vec::new(),
             Ask::Level(goal) => match answered::<runtime::Kept>(answer) {
                 Ok(runtime::Kept {}) => {
                     self.level.saved(&goal);

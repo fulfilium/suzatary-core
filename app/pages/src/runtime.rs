@@ -11,6 +11,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::{Beside, Subs, Text};
 
+use crate::held::Pricing;
 use crate::restore::Lands;
 use crate::zone::Offset;
 
@@ -249,6 +250,8 @@ pub(crate) fn pressed(answer: &viewtree::Answer) -> bool {
 pub(crate) enum Core {
     /// The chain's fold, as the page asks it on opening.
     Fold,
+    /// What the list of `chain` is now drawn at: the device keeps it with the rows.
+    Priced { chain: String, pricing: Pricing },
     /// A line sealed as this tab's and handed to the box (`Line`): answered `{name, conversation}`
     /// once the box holds a line that begins a conversation alone, and at once for every other.
     Line { line: Sealing },
