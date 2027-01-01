@@ -2055,7 +2055,8 @@ footer {
   display: flex;
   flex-direction: column;
   gap: var(--s-near);
-  max-height: 46vh;
+  /* The height ends halfway down a row, so a list that goes on shows that it does. */
+  max-height: calc(round(down, 46vh - var(--tap) / 2, var(--tap) + var(--s-near)) + var(--tap) / 2);
   overflow-y: auto;
 }
 
