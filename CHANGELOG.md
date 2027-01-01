@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.64] - 2027-01-01
+
+- Completes `offlinedateflake`: The check of the list without a connection passes every time
+
+### Changed
+- A page that is still reading shows nothing for a moment and then a turning ring; the grey bars and the filling pie are gone, and a button that waits says so in words.
+- The conversations are the same rows as every other list, and the open one is marked. A row says in words what waits on you.
+
+### Fixed
+- A browser test of the offline list no longer fails by chance.
+
 ## [2.2.63] - 2027-01-01
 
 - Completes `anyalphabet`: You can add a todo in any alphabet
