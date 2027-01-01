@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.62] - 2027-01-01
+
+- Completes `conversationshowscene`: The check of new messages in a conversation passes every time
+
+### Changed
+- A list of todos waits only for the stores it reads, so the Inbox's first card no longer waits for a followed store that it shows nothing of.
+
+### Fixed
+- The browser scene of a conversation's updates line sees its own question before it starts, so it no longer fails on a question it never saw.
+
 ## [2.2.61] - 2027-01-01
 
 - Completes `donebeforesent`: A todo you finished says it is on its way until it has arrived
