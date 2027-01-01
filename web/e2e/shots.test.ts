@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel, wheelShown } from "./harness";
+import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, longRow, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel, wheelShown } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1964,6 +1964,14 @@ const SHOTS: readonly Shot[] = [
     hash: "#/secretary/looks",
     ready: `document.querySelectorAll("#view .proposal").length === 4`,
     base: WRITE_BASE,
+  },
+  /** A row with a long title and long last words, among the rows of the others: each is a line. */
+  {
+    name: "conversations",
+    hash: "#/conversations",
+    ready: `document.querySelector("#view .chatsections") !== null`,
+    base: WRITE_BASE,
+    act: (page: Page) => longRow(page, click),
   },
   /** The fixture script's `remember my accountant and my answers` line has the secretary remember two facts, once. */
   {

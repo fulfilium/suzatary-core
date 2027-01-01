@@ -320,6 +320,17 @@ export async function converse(page: Page, base: string, said: string, title = "
   return id;
 }
 
+/** The titles of the two rows `longRow` leaves in the writer's list: one long in every word, and one to measure it by. */
+export const LONG_ROW = "Where the boxes from the old flat went and who still has the spare keys";
+export const SHORT_ROW = "Boxes";
+
+/** The two conversations, answered, with the page left on the writer's list once it shows both answers. */
+export async function longRow(page: Page, press: Press = tapped): Promise<void> {
+  for (const title of [SHORT_ROW, LONG_ROW]) await converse(page, WRITE_BASE, "tell me where the boxes went", title, press);
+  await page.navigate(`${WRITE_BASE}/#/conversations`);
+  await page.waitFor(`[...document.querySelectorAll(".chatsections .prosopon-item")].filter((r) => r.textContent.includes("引っ越しの箱")).length >= 2`, { timeout: 20000 });
+}
+
 /** A card in the writer's Inbox whose why text, field and body hold a 64-character digest, the long token a phone's card must wrap. */
 export async function longDigestCard(page: Page, press: Press = tapped): Promise<string> {
   const id = await converse(page, WRITE_BASE, "propose a changeset holding a long digest", "Untitled", press);
