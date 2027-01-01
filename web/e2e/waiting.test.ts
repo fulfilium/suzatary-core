@@ -64,7 +64,7 @@ app.scene("a page on its way shows its wheel after 300 ms with no words, still w
         ring: ${wheel}.borderTopColor,
         ground: getComputedStyle(document.documentElement).backgroundColor,
       })`);
-      assert.equal(seen.moves, "busy-show", `${theme}: with reduced motion the wheel holds still`);
+      assert.equal(seen.moves, "prosopon-busy-show", `${theme}: with reduced motion the wheel holds still`);
       assert.notEqual(seen.ring, seen.ground, `${theme}: the wheel stands out from the ground`);
     }
   } finally {
