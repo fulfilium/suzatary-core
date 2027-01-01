@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HERE, atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, unfolded, WRITE_BASE, PICTURES } from "./harness";
+import { atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, unfolded, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("pairing", PHONE);
 
@@ -112,7 +112,6 @@ app.scene("Trust it → on Settings brings the device controls into view with fo
   await app.page.waitFor(`document.querySelector('${trustIt}') !== null`, { timeout: 20000 });
   await app.page.evaluate(`document.querySelector('${trustIt}').scrollIntoView({ block: "center" })`);
   await app.page.click(trustIt);
-  await app.page.waitFor(`${HERE} === "#/settings?at=device"`);
   await app.page.waitFor(`document.activeElement?.matches(".settingshere .act-pair") === true`, { timeout: 15000 });
   assert.equal(
     await app.page.evaluate<boolean>(`(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })()`),

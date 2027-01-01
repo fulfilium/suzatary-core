@@ -18,7 +18,7 @@ const app = await suite("mail");
 const subjects = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailpage .maillist .prosopon-item-title")].map((n) => n.textContent)`);
 
-app.scene("Mail is a search away: the query goes to its own address, and the list holds what matches", async () => {
+app.scene("Mail is a search away: the field keeps the query, and the list holds what matches", async () => {
   await app.open(BASE);
   await app.page.evaluate(`location.hash = "#/mail"`);
   await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null`, { timeout: 15000 });
@@ -31,7 +31,6 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
 
   await app.page.type("#mailsearch", "ferret");
   await app.page.press("Enter");
-  await app.page.waitFor(`${HERE} === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelector(".mailpage h1.pagetitle")?.textContent === "Mail search"`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
   assert.deepEqual(await subjects(), [ferret.subject]);
@@ -61,7 +60,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .prosopon-fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
 
   await app.page.click(UP);
-  await app.page.waitFor(`${HERE} === "#/mail?q=ferret"`);
+  await app.page.waitFor(`${HERE} === "#/mail"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
 });
 

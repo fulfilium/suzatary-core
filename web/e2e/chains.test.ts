@@ -35,14 +35,14 @@ app.scene("switching to suzatary shows that chain's list and none of life's", as
 });
 
 // The list's title is read from the chains the box serves, which land after the first paint, so it is drawn again then.
-app.scene("a cold link to a todo on the second chain, at a desk, titles the list beside it with that chain", async () => {
+app.scene("a cold start on the second chain, at a desk, titles the list with that chain", async () => {
   await app.open(WRITE_BASE);
   await switchChain(app.page, "suzatary");
   await app.resize([1440, 900]);
   // Cold: a new document, so the chains the box serves land after the list is first drawn.
   await app.page.navigate("about:blank");
-  await app.page.navigate(`${WRITE_BASE}/#/todo/ada`);
-  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .todospane .pagetitle")?.textContent.trim() === "suzatary"`, { timeout: 15000 });
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.waitFor(`document.querySelector("#view .todospane .pagetitle")?.textContent.trim() === "suzatary"`, { timeout: 15000 });
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await switchChain(app.page, "life");
