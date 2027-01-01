@@ -384,7 +384,8 @@ for (const page of READINGS) {
     await untilReplica(app.page);
     const at = await page.open();
     await updatesPicture(app.page, page.name, "1-at-rest");
-    assert.doesNotMatch(await app.page.evaluate<string>(WORDS), /^\d+ (new|updates?)/, "no updates line stands on a page at rest");
+    const standing = await app.page.evaluate<string>(WORDS);
+    assert.equal(/^\d+ (new|updates?)/.test(standing), false, `a page at rest stands no updates line, and this one says "${standing}"`);
     // A reader has touched the page: until then a page reports an empty window and holds nothing back.
     await touched();
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
