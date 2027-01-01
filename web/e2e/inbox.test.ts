@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { HERE, WAITING, fromHome, newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { HERE, SCROLLER, WAITING, fromHome, newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -494,7 +494,8 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const reply = `.inboxpage .proposal[data-conversation="${id}"] .act-replyto`;
   await app.page.waitFor(`document.querySelector('${reply}') !== null`, { timeout: 10000 });
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
-  const top = `(document.querySelector('${reply}')?.getBoundingClientRect().top ?? NaN)`;
+  // In its window, which a notice over the desk moves down whole.
+  const top = `((document.querySelector('${reply}')?.getBoundingClientRect().top ?? NaN) - Math.max(0, ${SCROLLER}.getBoundingClientRect().top))`;
   const read = await app.page.evaluate<number>(top);
   const asked = (words: string): string =>
     `[...document.querySelectorAll(".panelbody .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
@@ -510,7 +511,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm") !== null`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
-  await app.page.evaluate(`scrollTo(0, 0)`);
+  await app.page.evaluate(`${SCROLLER}.scrollTo(0, 0)`);
   // The window's change makes the page read its edges again, and that moves no row of it.
   for (const size of [[360, 780], PHONE] as const) await app.resize(size);
   await app.page.waitFor(
@@ -542,8 +543,8 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
 
   await app.resize([1440, 900]);
   // The page keeps the room of the notice that stood at its foot until it is scrolled out of it.
-  await app.page.evaluate(`scrollTo(0, 0)`);
-  await app.page.waitFor(`getComputedStyle(document.documentElement).getPropertyValue("--room") === "0px"`, { timeout: 5000 });
+  await app.page.evaluate(`${SCROLLER}.scrollTo(0, 0)`);
+  await app.page.waitFor(`getComputedStyle(${SCROLLER}).getPropertyValue("--room") === "0px"`, { timeout: 5000 });
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
   const wide = await app.page.evaluate<number>(top);
   await tapped(app.page, reply);

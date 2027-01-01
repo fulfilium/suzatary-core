@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInPlace, openInbox, row, rowActs, suite, tapped, unfolded } from "./harness";
+import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInPlace, openInbox, row, rowActs, suite, tapped, unfolded, TAKE_OUT } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail } = cast.world;
@@ -63,7 +63,7 @@ for (const [width, size] of [["phone", [412, 915]], ["wide", WIDE]] as const) {
     await tapped(app.page, `${rowActs(todos.urgent.id)} a[href="${urgent}"]`);
     await app.page.waitFor(`${HERE} === "${urgent}" && ${offered("Take out")}`);
     const desk = await app.page.evaluate<string>("location.hash");
-    await tapped(app.page, '#bar button[aria-label="Take out"]');
+    await tapped(app.page, TAKE_OUT);
     await app.page.waitFor(`${HERE} === "${urgent}" && !${offered("Take out")} && document.querySelector('${drawn}') !== null`);
     await picture("6-taken-out");
 

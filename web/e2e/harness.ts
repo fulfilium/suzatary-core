@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join, normalize } from "node:path";
 
 import type { Browser, Conditions, Journal, Page } from "./cdp";
-import { HERE, WAIT_MS, launch } from "./cdp";
+import { HERE, SCROLLER, WAIT_MS, launch } from "./cdp";
 import { BASELINE_MS } from "./budget";
 import { dealer } from "./slice";
 import type { Fulfillment } from "../src/wire/generated/wire";
@@ -697,9 +697,10 @@ export const NEWS = "#strip .prosopon-news";
 /** The line at the bottom: the way up from the page in focus, the secretary asked about it, and Home. */
 export const UP = '#bar button[aria-label^="Up to "]';
 export const ASK = '#bar button[aria-label="Ask the secretary"]';
+export const TAKE_OUT = '#bar button[aria-label="Take out"]';
 export const HOME = '#bar button[aria-label="Home"]';
 export const FIND = '#bar button[aria-label="Search"]';
-export { HERE };
+export { HERE, SCROLLER };
 /** How many items of the inbox wait, as Home says. */
 export const WAITING = '#bar .prosopon-home-head[href="#/inbox"] .prosopon-count';
 /** What closes the window that ends in the page named `name`. */
@@ -1171,7 +1172,7 @@ const IN_THE_WINDOW = `(() => {
     const [of, r] = [e.closest("[data-pile]").dataset.pile, e.getBoundingClientRect()];
     return [["button left:" + of, Math.round(r.left)], ["button width:" + of, Math.round(r.width)]];
   });
-  const strip = [...document.querySelectorAll("${NEWS}, ${UP}, ${ASK}")].flatMap((e, i) => {
+  const strip = [...document.querySelectorAll(${JSON.stringify([NEWS, UP, ASK].join(", "))})].flatMap((e, i) => {
     const r = e.getBoundingClientRect();
     return [["strip left:" + i, Math.round(r.left)], ["strip top:" + i, Math.round(r.top)], ["strip width:" + i, Math.round(r.width)]];
   });

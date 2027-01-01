@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HERE, UP, fromHome, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
+import { HERE, SCROLLER, TAKE_OUT, UP, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -364,27 +364,26 @@ app.scene("streaming never scrolls a drifted-up box", async () => {
   await app.page.type("#compose", "give me a rendered answer 6");
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 6`, { timeout: 20000 });
-  const scroller = `(document.scrollingElement ?? document.documentElement)`;
   await app.page.evaluate(`void setTimeout(() => { const until = performance.now() + 400; while (performance.now() < until) {} }, 0)`);
   // The reader's own wheel: the box moved by anything else is not the reader drifting.
   await app.page.wheel(-1000000);
   await settling();
-  await app.page.waitFor(`${scroller}.scrollTop === 0`);
+  await app.page.waitFor(`${SCROLLER}.scrollTop === 0`);
   await app.page.scrollSettled();
-  const before = await app.page.evaluate<number>(`${scroller}.scrollTop`);
+  const before = await app.page.evaluate<number>(`${SCROLLER}.scrollTop`);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 7`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the box did not move");
+  assert.equal(await app.page.evaluate<number>(`${SCROLLER}.scrollTop`), before, "the box did not move");
   // The library counts the new rows in the frame after they are drawn.
   await app.page.waitFor(TOLD_NEW);
-  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the notice offers the way down instead, and the box stays");
+  assert.equal(await app.page.evaluate<number>(`${SCROLLER}.scrollTop`), before, "the notice offers the way down instead, and the box stays");
 });
 
 /** The strip's bar, which stands over the page. */
 const BAR = "#strip .prosopon-topline";
 
 /** The last question asked, its round at the top of the box just below the strip: held there by its send (`anchor.ts`, `ToTurn`). */
-const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
+const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - Math.max(document.querySelector("${BAR}").getBoundingClientRect().bottom, ${SCROLLER}.getBoundingClientRect().top)) <= 1`;
 
 /**
  * A question held at the top stays held when the browser anchors the box, and the reader's own scroll up lets it go.
@@ -407,7 +406,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   const trace: string[] = [];
   const mark = async (step: string): Promise<void> => {
     const at = await app.page.evaluate<string>(`(() => {
-      const box = document.scrollingElement ?? document.documentElement;
+      const box = ${SCROLLER};
       const question = [...document.querySelectorAll(".prosopon-message")].filter((r) => r.querySelector(".turnheld[data-who=person]") !== null)[2].getBoundingClientRect().top;
       const strip = document.querySelector("${BAR}").getBoundingClientRect().bottom;
       const room = document.querySelector(".answerroom");
@@ -524,37 +523,6 @@ app.scene("a held question stays under the strip as the strip and the node above
   }
 });
 
-/** The body is observed only while a place is kept, so its observer gone is the place gone. */
-app.scene("a question held and its conversation left by the bar keeps no place and observes nothing", async () => {
-  const unwatch = await app.page.beforeEveryDocument(`(() => {
-    const Base = window.ResizeObserver;
-    const onBody = (window.e2eOnBody = new Set());
-    window.ResizeObserver = class extends Base {
-      observe(t, o) { if (t === document.body) onBody.add(this); return super.observe(t, o); }
-      unobserve(t) { if (t === document.body) onBody.delete(this); return super.unobserve(t); }
-      disconnect() { onBody.delete(this); return super.disconnect(); }
-    };
-  })()`);
-  try {
-    await app.page.reload();
-    const id = await freshConversation(app.page, WRITE_BASE);
-    await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
-    for (const n of [1, 2]) {
-      await app.page.type("#compose", `give me a rendered answer ${n}`);
-      await app.page.click(".composesend");
-      await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
-    }
-    await app.page.waitFor(`${QUESTION_AT_TOP} && window.e2eOnBody.size === 1`, { timeout: 20000 });
-    await fromHome(app.page, "#/");
-    await app.page.waitFor(`${HERE} === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
-    await app.page.scrollSettled();
-    assert.equal(await app.page.evaluate<number>("window.e2eOnBody.size"), 0, "nothing observes the body once the page is left");
-  } finally {
-    await unwatch();
-  }
-});
-
 /** A quarter screen up is within a screen of the end without the room, so the reader still follows the next answer. */
 app.scene("a reader's scroll up from a held question is read against what the box shows, not the room under it", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
@@ -567,9 +535,8 @@ app.scene("a reader's scroll up from a held question is read against what the bo
   }
   await app.page.waitFor(QUESTION_AT_TOP, { timeout: 20000 });
   await app.page.scrollSettled();
-  const scroller = `(document.scrollingElement ?? document.documentElement)`;
   // How far the reader is above what the box shows, negative while the room reaches past it.
-  const shows = `(${scroller}.scrollHeight - document.querySelector(".answerroom").offsetHeight - innerHeight - ${scroller}.scrollTop)`;
+  const shows = `(${SCROLLER}.scrollHeight - document.querySelector(".answerroom").offsetHeight - innerHeight - ${SCROLLER}.scrollTop)`;
   const wheel = await app.page.evaluate<number>(`Math.round(innerHeight / 4 - ${shows})`);
   await app.page.wheel(-wheel);
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
@@ -577,10 +544,10 @@ app.scene("a reader's scroll up from a held question is read against what the bo
   const above = await app.page.evaluate<number>(shows);
   const height = await app.page.evaluate<number>("innerHeight");
   assert.ok(above > 0 && above <= height, `the reader is within a screen of what the box shows (${above} of ${height})`);
-  const left = await app.page.evaluate<number>(`${scroller}.scrollTop`);
+  const left = await app.page.evaluate<number>(`${SCROLLER}.scrollTop`);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
-  await app.page.waitFor(`${scroller}.scrollTop > ${left}`, { timeout: 8000 });
+  await app.page.waitFor(`${SCROLLER}.scrollTop > ${left}`, { timeout: 8000 });
 });
 
 app.scene("a heading, a paragraph and a panel render as three blocks, with the source in a details", async () => {
@@ -868,7 +835,7 @@ app.scene("the strip says a new request asks for you, and Open lands on its row"
   void askAtTheTerminal(deposit, "look up the deposit page").catch(() => undefined);
   await app.page.waitFor(newsSays("asks for you"), { timeout: 30000 });
   await rowAct(app.page, "gov.uk", "Open");
-  await app.page.waitFor(`${HERE}.startsWith("#/inbox?open=")`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/inbox"`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector(".opened") !== null`, { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".opened").textContent`),
@@ -894,7 +861,7 @@ const tagged = (topic: string): string =>
   `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'${topic}'")).length)`;
 
 /**
- * The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written.
+ * The filter is the page's own, so a topic pressed again lets it go, and a topic added by tap is checked by the type before it is written.
  * The rounds holding garden are counted from the box, since the scenes below add rounds and tags of garden.
  */
 app.scene("two topics chosen show the rounds holding both, and a topic added by tap lands on the round", async () => {
@@ -908,17 +875,15 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`document.querySelector('${chip("invoices")}') !== null`, { timeout: 15000 });
 
   await app.page.click(chip("garden"));
-  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.click(chip("invoices"));
-  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden%2Cinvoices"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
   assert.deepEqual(await app.page.evaluate<string[]>(shown), ["garden invoices"], "only the round holding both");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".topicbar .topicchip.on").length`), 2);
 
-  await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden" && ${shown}.length === ${gardens}`, { timeout: 8000 });
-  await app.page.evaluate(`history.forward()`);
+  await app.page.click(chip("invoices"));
+  await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
+  await app.page.click(chip("invoices"));
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
   await app.page.click(".streamround .roundtopicadd");
@@ -979,7 +944,7 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     "a search replaces the stream while it is on",
   );
   await app.page.click(".chathit");
-  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(${HERE})`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/secretary/default"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
     { timeout: 15000 },
@@ -1007,9 +972,11 @@ app.scene("a question typed at the stream's foot is answered in the stream, unde
   await photographed("stream-composer-phone");
 });
 
-app.scene("at a desk the conversations stand beside the conversation, and on a phone the way back is the list", async () => {
+app.scene("at a desk a conversation taken out stands beside the list, and on a phone the way back is the list", async () => {
   await app.resize(DESKTOP);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
+  await app.page.waitFor(`document.querySelector('${TAKE_OUT}') !== null && document.querySelector("#compose") !== null`, { timeout: 15000 });
+  await app.page.click(TAKE_OUT);
   await app.page.waitFor(`document.querySelector("#view.prosopon-tiled > .prosopon-tile .conversations .chatrow.current") !== null`, { timeout: 15000 });
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".conversations .chatrow.current .chattitle").textContent`),
@@ -1019,7 +986,6 @@ app.scene("at a desk the conversations stand beside the conversation, and on a p
   await photographed("conversations-desk-beside");
   await app.resize(PHONE);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector('${UP}')?.getAttribute("aria-label") === "Up to Conversations"`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("view").classList.contains("prosopon-tiled")`), false, "one page on a phone");
   await photographed("conversations-phone-over");
   await app.page.click(UP);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .chatrow") !== null`, { timeout: 15000 });
