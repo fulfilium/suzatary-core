@@ -2023,6 +2023,24 @@ footer {
   display: contents;
 }
 
+/* What the last key left: the keys that can follow it, or why it did nothing. It floats over the foot of the window,
+   as a notice does, so the page does not move. */
+.keys-foot[data-foot] {
+  padding-inline: var(--gutter);
+  pointer-events: none;
+}
+
+.keys-foot .prosopon-keys-why,
+.keys-foot .prosopon-keys-after {
+  max-width: var(--m-reading);
+  margin: 0 auto var(--s-apart);
+  padding: var(--s-with) var(--s-apart);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  pointer-events: auto;
+}
+
 .palette {
   display: flex;
   flex-direction: column;

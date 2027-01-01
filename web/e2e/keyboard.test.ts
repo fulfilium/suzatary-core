@@ -89,6 +89,15 @@ app.scene("a field that takes Escape keeps the page as it is", async () => {
   await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
 });
 
+app.scene("a refused key says why where it is seen", async () => {
+  await app.open(BASE);
+  await app.page.waitFor(IN_PRICE_ORDER);
+  await app.page.press("x");
+  await app.page.waitFor(`document.querySelector(".prosopon-keys-why") !== null`);
+  const onTop = `(w => { const r = w.getBoundingClientRect(); return w.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })(document.querySelector(".prosopon-keys-why"))`;
+  assert.equal(await app.page.evaluate<boolean>(onTop), true, "the words are off the window or under something");
+});
+
 // Every field a page draws that takes text, on the pages that draw fields, as a writer sees them.
 // The page's fields, and those of a sheet stood above it in the window's layer.
 const FIELDS = `[...document.querySelectorAll("#view input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]), #view textarea:not([disabled]), #view [contenteditable=true], #layers input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]), #layers textarea:not([disabled])")].filter((e) => e.getClientRects().length > 0)`;

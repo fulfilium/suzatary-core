@@ -177,7 +177,7 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
             el(Tag::Div)
                 .set(Class, "keyed")
                 .child(P::view(&m.page).map(Msg::Page))
-                .child(keys.said())
+                .child(view! { Div "keys-foot" {Data("foot") => "notice"} [keys.said()] })
                 .child(m.palette.as_ref().map(|find| {
                     let (acts, _) = Self::acts(m);
                     frame(m.inset, find.view(&acts).map(Msg::Palette))
