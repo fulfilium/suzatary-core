@@ -1438,6 +1438,10 @@ body:has(#view.prosopon-tiled) {
     body:has(#view) {
       --home-stands: over;
       padding-inline-start: var(--gutter);
+
+      [data-foot] {
+        margin-inline-start: 0;
+      }
     }
   }
 }
