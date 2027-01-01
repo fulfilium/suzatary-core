@@ -103,6 +103,7 @@ fn every_style_name_a_sheet_reads_is_defined() {
         .split("*/")
         .filter_map(|part| part.split("/*").next())
         .collect();
+    let defined = format!("{rules}{}", components::stylesheet::components_css());
     let undefined: BTreeSet<&str> = rules
         .split("var(--")
         .skip(1)
@@ -110,7 +111,7 @@ fn every_style_name_a_sheet_reads_is_defined() {
             let (name, rest) = after.split_at(after.find([')', ','])?);
             rest.starts_with(')').then_some(name)
         })
-        .filter(|name| *name != OF_A_MARK && !rules.contains(&format!("--{name}:")))
+        .filter(|name| *name != OF_A_MARK && !defined.contains(&format!("--{name}:")))
         .collect();
     assert!(
         undefined.is_empty(),
