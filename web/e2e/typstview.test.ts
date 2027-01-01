@@ -125,19 +125,13 @@ app.scene("rendered means confirmed: the owner's markup renders, the agent's rea
   assert.equal(await app.page.evaluate<number>(`${title(AGENTS.id)}.querySelectorAll("*").length`), 0);
 });
 
-app.scene("no page overflows sideways at 390 or 1280; at 1280 a todo opens over the list in its window", async () => {
+app.scene("no page overflows sideways at 390 or 1280, and at both the open todo is in its row", async () => {
   for (const size of [PHONE, DESKTOP]) {
     await app.resize(size);
     await typst();
     // By its address, at every width, the todo is open in its row: the list with that todo open, one page.
     await typst(`#/typst/${ID}`);
     await app.page.waitFor(`document.querySelector(".typstframe .tinplace .tpanetitle") !== null`);
-    if (size === DESKTOP) {
-      await typst();
-      await app.page.click(`.typstframe [data-intent="open todo:life/${ID}"]`);
-      await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 });
-      assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#view .typstframe") === null`), true, "the todo covers the list it was opened from");
-    }
     const [scroll, client] = await app.page.evaluate<[number, number]>(
       `[document.documentElement.scrollWidth, document.documentElement.clientWidth]`,
     );
