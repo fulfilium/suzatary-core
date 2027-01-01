@@ -50,6 +50,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Shown>();
     d.visit::<suzatary_pages::desk::Asked>();
+    d.visit::<suzatary_pages::desk::Posted>();
     d.visit::<suzatary_pages::shell::Ask>();
     suzatary_pages::boundary(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();

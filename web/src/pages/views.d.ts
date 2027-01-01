@@ -121,19 +121,12 @@ export class TodosPage extends Page {}
 /** The list drawn by Typst (`app/pages/src/typstlist.rs`). */
 export class TypstPage extends Page {}
 
-/** The desk of the app's pages (`app/pages/src/door.rs`), which says what each text is the JSON of. */
+/** The desk of the app's pages (`app/pages/src/door.rs`). */
 export class Desk {
-  constructor(kept?: string);
+  constructor(kept: string | undefined, address: string);
   free(): void;
-  kept(): string;
-  arrives(address: string, before: string | undefined, front: string): string;
-  room(w: number, h: number, stands: string): void;
-  pressed(press: string): string;
-  followed(from: string, link: string): string;
-  touched(touch: string): string;
-  drawing(): string;
-  asked(page: string): string;
+  /** JSON of a `tileshost` `Question` in, of its answer out. */
+  ask(question: string): string;
+  /** JSON of a `DeskShown`. */
   shown(): string;
-  beside(): string;
-  knows(index: string): void;
 }

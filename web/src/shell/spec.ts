@@ -18,13 +18,15 @@ export namespace spec {
     readonly unloaded: () => Promise<HTMLElement>
   }
 
+  const at = (): string => address.written(window.location.hash) || "/"
+
   export const of = (module: () => Promise<desk.Glue>, around: Around): tiles.Spec<DeskLeaf, desk.T> => {
     let glue: desk.Glue | null = null
     // The pages on the screen or behind it: each looks again how it is read after every step, also one that moved nothing.
     const mounted = new Set<(d: desk.T) => void>()
     const begun = async (): Promise<desk.T> => {
       glue = await module()
-      const d = desk.start(glue, around.kept())
+      const d = desk.start(glue, around.kept(), at())
       const after = <A extends readonly unknown[], R>(step: (...a: A) => R) => (...a: A): R => {
         const stepped = step(...a)
         around.stepped(d)
@@ -84,8 +86,8 @@ export namespace spec {
         }
       },
       unloaded: around.unloaded,
-      name: leaf => leaf.label,
-      address: () => address.written(window.location.hash) || "/",
+      name: (_, page) => current?.name(page) ?? page,
+      address: at,
       url: to => `#${to}`,
       fragment: address.written,
       words: { names: "Where this is", close: name => `Close ${name}`, line: "Resize the windows" },

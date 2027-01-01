@@ -1,6 +1,8 @@
 use serde_json::from_value;
 use suzatary_pages::bar::{Bar, Flags, Hold, Msg};
+use suzatary_pages::desk::{Desk, Posted};
 use tiles::Address as _;
+use tileshost::{Beside, Desk as _};
 
 use super::desk::desks;
 use super::strip::facts;
@@ -18,7 +20,7 @@ fn msg() -> impl Strategy<Value = Msg> {
     }]});
     prop_oneof![
         2 => watched().prop_flat_map(|(w, v)| held(Hold::Rows(w), Just(v))).prop_map(host),
-        3 => held(Hold::Desk, desks().prop_map(|desk| printed(&desk.beside()))).prop_map(host),
+        3 => held(Hold::Desk, desks().prop_map(|desk| printed(&Beside::of(&desk)))).prop_map(host),
         2 => held(Hold::Shell, facts()).prop_map(host),
         2 => held(Hold::Fold, list_fold()).prop_map(host),
         1 => held(Hold::Talks, Just(talk)).prop_map(host),
@@ -36,20 +38,18 @@ proptest! {
     /// A page the bar knows by name is called so over its window and in Home, and every other by its own word.
     #[test]
     fn a_page_is_called_as_the_bar_knows_it(mut desk in desks(), name in words()) {
-        let drawn = |desk: &suzatary_pages::desk::Desk| -> Vec<(String, String)> {
-            let open = printed(&desk.drawing())["open"].as_array().cloned().unwrap_or_default();
-            open.iter()
-                .map(|n| (n["leaf"]["href"].to_string(), n["leaf"]["label"].to_string()))
-                .collect()
+        let drawn = |desk: &Desk| -> Vec<(String, String)> {
+            let open = desk.stage().drawing().open.into_iter();
+            open.map(|n| (desk.called(&n.page), n.page)).collect()
         };
         let before = drawn(&desk);
         let known = desk.stage().desktop().focused().print();
-        let href = printed(&format!("#{known}")).to_string();
-        let index = json!({ "names": { known: name }, "lists": {} });
-        desk.knows(from_value(index).expect("an index"));
+        let index = json!({ "names": { known.as_str(): name }, "lists": {} });
+        let index = from_value(index).expect("an index");
+        desk.posted(Posted::Knows { index });
         for (was, now) in before.into_iter().zip(drawn(&desk)) {
-            let label = if was.0 == href { json!(name).to_string() } else { was.1 };
-            prop_assert_eq!(now, (was.0, label));
+            let called = if was.1 == known { name.clone() } else { was.0 };
+            prop_assert_eq!(now, (called, was.1));
         }
     }
 }

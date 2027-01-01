@@ -71,15 +71,19 @@ floor.watch();
 // The desk, once it has read an address.
 let current: desk.T | null = null;
 const desks = tab.cell(registers.desk);
+const keep = (d: desk.T): void => {
+  const kept = d.kept();
+  if (kept !== null) desks.set(kept);
+};
 const host = tiles.install(byId("view"), byId("layers"), spec.of(() => views, {
   kept: () => desks.get(),
   stepped: (d) => {
     current = d;
-    desks.set(d.kept());
+    keep(d);
     arrive(d.shown());
   },
   moved: () => {
-    if (current !== null) desks.set(current.kept());
+    if (current !== null) keep(current);
     refocus();
     repaint(app.now());
   },
@@ -127,9 +131,9 @@ const pressedOn = (p: StripPress): void => {
     case "Desktop":
       return void host.press(p.press);
     case "Knows":
-      // After a step back under way, whose old address would open what it closed. Then the names over the windows are drawn
-      // again with what the pages are now called.
-      return void host.step(() => (current?.knows(p.index), null)).then(() => arrived(false));
+      current?.knows(p.index);
+      host.named();
+      return repaint(app.now());
     case "Search":
       return void strike("k", true);
     case "Chain":

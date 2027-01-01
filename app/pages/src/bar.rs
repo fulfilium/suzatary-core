@@ -13,7 +13,7 @@ use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, ConversationsPayload, RowWords};
 use tiles::Address;
-use tileshost::{Front, Press as Pressing};
+use tileshost::{Front, Homes, Press as Pressing};
 use ts_rs::TS;
 use viewtree::Stroke::Char;
 use viewtree::kit::Reading;
@@ -22,8 +22,8 @@ use viewtree::{Node, Program, Tag};
 
 use crate::actions::Actions;
 use crate::chats::named;
-use crate::desk::{Beside, Index};
-use crate::destination::{self, Destination};
+use crate::desk::Index;
+use crate::destination;
 use crate::facts::Facts;
 use crate::held::Folded;
 use crate::keyed::LETTERS;
@@ -37,6 +37,9 @@ use crate::subject;
 use crate::todoparts::headline;
 use crate::waiting::{CHAINS, Readings, Watched, open};
 use crate::zone::{day_ms, ms};
+
+/// The desktop as it stands. What the app itself offers depends on what this page reads, so the desk offers none of it.
+type Beside = tileshost::Beside<Never>;
 
 /// The secretary is asked about the page in focus where it is about one thing, else in their own conversation.
 const ASK: Verb = Verb::new("Ask the secretary", &[Char('a')]);
@@ -93,7 +96,11 @@ pub struct Model {
 
 impl Model {
     fn opened(&self) -> impl Iterator<Item = Page> + '_ {
-        let open = self.beside.iter().flat_map(|b| &b.open);
+        let homes = self.beside.iter().map(|beside| &beside.homes);
+        let open = homes.flat_map(|homes| match homes {
+            Homes::Alone => &[][..],
+            Homes::Among { open, .. } => open,
+        });
         open.map(|o| Route::parse(&o.page.href).page())
     }
 
@@ -243,21 +250,17 @@ impl Model {
         ];
         let others = others.into_iter().map(|place| (place, Panel::None));
         let all = listed.into_iter().chain(others);
-        all.map(|(Destination { page, label }, panel)| Application {
-            name: label.to_owned(),
-            href: Route::from(page).href(),
-            panel,
-        })
-        .collect()
+        all.map(|(place, panel)| place.application(panel)).collect()
     }
 
     /// What the app does with the page in focus, on every page.
-    fn own(&self, at: &Page) -> Offers<Msg> {
+    fn own(&self) -> Offers<Msg> {
         let search = offers![SEARCH => Can::now(Msg::Press(Press::Search))];
         // What a todo is about is not known before its chain is.
         let Some(facts) = &self.facts else {
             return search;
         };
+        let at = &Route::parse(&facts.place).page();
         if matches!(at, Page::Conversation { .. } | Page::Talk { .. }) {
             return search;
         }
@@ -377,22 +380,21 @@ impl Program for Bar {
     fn view(m: &Model) -> Node<Msg> {
         let desktop = |press| Msg::Press(Press::Desktop { press });
         // There is nothing to say of windows before they stand.
-        let Some(Beside { line, at, open }) = &m.beside else {
+        let Some(Beside { line, homes, .. }) = &m.beside else {
             return el(Tag::Div).node();
         };
-        let own = m.own(&Route::parse(at).page());
-        let over = match line.front {
-            Front::Windows => Fold::Shut,
-            Front::Home => Fold::Open,
+        let keys = m.keys.over(line.offers(m.own(), desktop), Msg::Keys);
+        let home = match homes {
+            Homes::Alone => None,
+            Homes::Among { open, front, .. } => {
+                let over = match front {
+                    Front::Windows => Fold::Shut,
+                    Front::Home => Fold::Open,
+                };
+                let press = desktop(Pressing::Home);
+                Some(home("Applications", &m.applications(), open, over, press))
+            }
         };
-        let keys = m.keys.over(line.offers(own, desktop), Msg::Keys);
-        let home = home(
-            "Applications",
-            &m.applications(),
-            open,
-            over,
-            desktop(Pressing::Home),
-        );
         let bar = el(Tag::Div).child(line.line(&keys)).child(home);
         keys.hears(bar).node()
     }

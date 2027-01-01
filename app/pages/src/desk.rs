@@ -3,14 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use components::{Listed, Opened};
-use prodrome_json::FromJson;
+use components::{Application, Panel};
+use prosopon::Never;
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Measures, Px, Saved, Size, application};
-use tileshost::{
-    Answer, Drawing, Dressed, Followed, Front, HomeStands, Press, Rules, Stage, Standing, Step,
-    Touch,
-};
+use tiles::{Address, Measures, Px, Saved, Size};
+use tileshost::{Dressed, Press, Rules, Stage, Step};
 use ts_rs::TS;
 
 use crate::destination;
@@ -51,26 +48,15 @@ pub struct Index {
     pub(crate) lists: BTreeMap<String, Vec<String>>,
 }
 
-impl Index {
-    fn name(&self, page: &Page) -> String {
-        let known = self.names.get(&page.print()).cloned();
-        known.unwrap_or_else(|| destination::word(page))
-    }
-
-    fn things(&self, list: &Page) -> Vec<Page> {
-        let things = self.lists.get(&list.print());
-        let things = things.into_iter().flatten();
-        things.filter_map(|print| Page::parse(print)).collect()
-    }
-}
-
-/// What the bar draws of the desktop.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson)]
-pub struct Beside {
-    pub(crate) line: Standing,
-    /// The page in focus.
-    pub(crate) at: String,
-    pub(crate) open: Vec<Opened>,
+/// What the desk is told. A link that only says how its page is read moves no window, so the desk hears each press and
+/// each address beside the stage.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "DeskPosted")]
+pub enum Posted {
+    Knows { index: Index },
+    Arrived { address: String },
+    Pressed { press: Press },
 }
 
 /// What the device keeps of a desk.
@@ -143,18 +129,15 @@ fn says_more(link: &Route) -> bool {
 #[ts(rename = "DeskLeaf")]
 pub struct Face {
     href: String,
-    label: String,
     route: Route,
     fold: Fold,
 }
 
 impl Face {
     fn of(route: Route) -> Face {
-        let page = route.page();
         Face {
             href: route.href(),
-            label: destination::word(&page),
-            fold: page.fold(),
+            fold: route.page().fold(),
             route,
         }
     }
@@ -184,57 +167,20 @@ pub struct Shown {
 }
 
 impl Desk {
-    /// The desktop the device kept, or the todos alone where it kept none this build reads.
     #[must_use]
-    pub fn new(kept: Option<&str>) -> Desk {
-        let kept = kept.and_then(|k| serde_json::from_str::<Kept>(k).ok());
-        let (desktop, asks) = kept.map(|k| (k.desktop, k.asks)).unzip();
-        let mut desk = Desk {
-            stage: Stage::restored(desktop, &Page::Todos, RULES),
-            asks: asks.unwrap_or_default(),
-            index: Index::default(),
-        };
-        desk.lets_go();
-        desk
-    }
-
-    /// What the device keeps, as `new` takes it.
-    ///
-    /// # Errors
-    /// Never: it is plain data.
-    pub fn kept(&self) -> serde_json::Result<String> {
-        serde_json::to_string(&Kept {
-            desktop: self.stage.saved(),
-            asks: self.asks.clone(),
-        })
-    }
-
-    #[must_use]
-    pub const fn stage(&self) -> &Stage<Page> {
-        &self.stage
-    }
-
-    /// `Stage::arrives`. An address that is a page's own is a link from elsewhere.
-    pub fn arrives(&mut self, address: &str, before: Option<&str>, front: Front) -> String {
-        let print = self.stage.arrives(address, before, front);
-        if !address.contains('~') {
-            self.asks.hears(None, Route::parse(address));
+    pub fn shown(&self) -> Shown {
+        let focused = self.stage.desktop().focused();
+        Shown {
+            here: Face::of(self.asks.asked(focused).route),
+            focused: focused.leaf().href,
         }
-        self.lets_go();
-        print
     }
 
-    pub fn room(&mut self, size: Size, home: HomeStands) {
-        self.stage.room(size, home);
-    }
-
-    /// `Stage::pressed`. A link that only says how its page is read moves nothing, and `asked` tells it.
-    pub fn pressed(&mut self, press: &Press) -> Option<Step> {
-        let step = self.stage.pressed(press);
+    fn pressed(&mut self, press: &Press) {
         match press {
             Press::Link { from, link } => {
-                self.asks
-                    .hears(Page::parse(from).as_ref(), Route::parse(link));
+                let from = Page::parse(from);
+                self.asks.hears(from.as_ref(), Route::parse(link));
             }
             Press::Open { page } => self.asks.hears(None, Route::parse(page)),
             Press::Go { .. }
@@ -244,85 +190,6 @@ impl Desk {
             | Press::Up
             | Press::Turn { .. }
             | Press::Fill { .. } => {}
-        }
-        self.lets_go();
-        step
-    }
-
-    /// `Stage::followed`, whose address also says how the page is read: a new tab has only the address.
-    #[must_use]
-    pub fn followed(&self, from: &str, link: &str) -> Followed {
-        match self.stage.followed(from, link) {
-            Followed::Leads {
-                press: press @ Press::Link { .. },
-                ..
-            } => Followed::Leads {
-                address: bare(&Route::parse(link).href()).to_owned(),
-                press,
-            },
-            other @ (Followed::Leads { .. } | Followed::Nowhere) => other,
-        }
-    }
-
-    pub fn touched(&mut self, touch: &Touch) -> Answer {
-        let answer = self.stage.touched(touch);
-        self.lets_go();
-        answer
-    }
-
-    #[must_use]
-    pub fn drawing(&self) -> Drawing<Face> {
-        let mut drawing = self.stage.drawing();
-        let windows = drawing.windows.iter_mut();
-        let drawn = windows.flat_map(|w| {
-            let names = w.names.iter_mut().map(|n| &mut n.leaf);
-            names.chain(w.pages.iter_mut().map(|p| &mut p.leaf))
-        });
-        let open = drawing.open.iter_mut().map(|n| &mut n.leaf);
-        let out = drawing.out.iter_mut().map(|o| &mut o.leaf);
-        for leaf in drawn.chain(open).chain(out) {
-            leaf.label = self.index.name(&leaf.route.page());
-        }
-        drawing
-    }
-
-    pub fn knows(&mut self, index: Index) {
-        self.index = index;
-    }
-
-    #[must_use]
-    pub fn beside(&self) -> Beside {
-        let desktop = self.stage.desktop();
-        let drawing = self.stage.drawing();
-        let pages = drawing.open.iter().map(|name| name.leaf.route.page());
-        let open = pages.map(|page| Opened {
-            under: application(&page).leaf().href,
-            page: Listed {
-                name: self.index.name(&page),
-                href: page.leaf().href,
-            },
-        });
-        Beside {
-            line: self
-                .stage
-                .standing(|list| self.index.things(list), |page| self.index.name(page)),
-            at: desktop.focused().print(),
-            open: open.collect(),
-        }
-    }
-
-    /// How the page at `address` is read.
-    #[must_use]
-    pub fn asked(&self, address: &str) -> Asked {
-        self.asks.asked(&Route::parse(address).page())
-    }
-
-    #[must_use]
-    pub fn shown(&self) -> Shown {
-        let focused = self.stage.desktop().focused();
-        Shown {
-            here: Face::of(self.asks.asked(focused).route),
-            focused: focused.leaf().href,
         }
     }
 
@@ -335,7 +202,76 @@ impl Desk {
     }
 }
 
-/// An address without its `#`, as the desktop reads it.
-fn bare(href: &str) -> &str {
-    href.strip_prefix('#').unwrap_or(href)
+impl tileshost::Desk for Desk {
+    type Page = Page;
+    /// How a page is read.
+    type Told = Asked;
+    type Act = Never;
+    type Posted = Posted;
+
+    /// The desktop the device kept, or the todos alone where it kept none this build reads.
+    fn open(kept: Option<&str>, _: &str) -> Desk {
+        let kept = kept.and_then(|k| serde_json::from_str::<Kept>(k).ok());
+        let (desktop, asks) = kept.map(|k| (k.desktop, k.asks)).unzip();
+        Desk {
+            stage: Stage::restored(desktop, &Page::Todos, RULES),
+            asks: asks.unwrap_or_default(),
+            index: Index::default(),
+        }
+    }
+
+    fn stage(&self) -> &Stage<Page> {
+        &self.stage
+    }
+
+    /// What the last step closed is forgotten before the next one can open it again.
+    fn stage_mut(&mut self) -> &mut Stage<Page> {
+        self.lets_go();
+        &mut self.stage
+    }
+
+    fn name(&self, page: &Page) -> String {
+        let known = self.index.names.get(&page.print()).cloned();
+        known.unwrap_or_else(|| destination::word(page))
+    }
+
+    fn told(&self, page: &Page) -> Asked {
+        if self.stage.desktop().around(page).is_empty() {
+            return Asks::default().asked(page);
+        }
+        self.asks.asked(page)
+    }
+
+    fn does(&mut self, act: Never) -> Option<Step> {
+        match act {}
+    }
+
+    fn posted(&mut self, posted: Posted) {
+        match posted {
+            Posted::Knows { index } => self.index = index,
+            // The address of a whole desktop says nothing of how a page is read.
+            Posted::Arrived { address } if address.contains('~') => {}
+            Posted::Arrived { address } => self.asks.hears(None, Route::parse(&address)),
+            Posted::Pressed { press } => self.pressed(&press),
+        }
+    }
+
+    fn kept(&self) -> Option<String> {
+        serde_json::to_string(&Kept {
+            desktop: self.stage.saved(),
+            asks: self.asks.clone(),
+        })
+        .ok()
+    }
+
+    fn things(&self, list: &Page) -> Vec<Page> {
+        let things = self.index.lists.get(&list.print());
+        let things = things.into_iter().flatten();
+        things.filter_map(|print| Page::parse(print)).collect()
+    }
+
+    fn applications(&self) -> Vec<Application> {
+        let all = destination::all().into_iter();
+        all.map(|place| place.application(Panel::None)).collect()
+    }
 }

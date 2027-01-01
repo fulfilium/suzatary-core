@@ -1,6 +1,6 @@
 //! The applications, in Home's order: the one list Home and `g` read.
 
-use components::{Can, Offers, Verb, offers};
+use components::{Application, Can, Offers, Panel, Verb, offers};
 use tiles::Page as _;
 
 use viewtree::Stroke::Char;
@@ -11,6 +11,16 @@ use crate::route::{Kind, Page, Route};
 pub(crate) struct Destination {
     pub(crate) page: Page,
     pub(crate) label: &'static str,
+}
+
+impl Destination {
+    pub(crate) fn application(self, panel: Panel) -> Application {
+        Application {
+            name: self.label.to_owned(),
+            href: Route::from(self.page).href(),
+            panel,
+        }
+    }
 }
 
 /// In Home's order. Briefing is today's briefing.

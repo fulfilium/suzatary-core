@@ -2,10 +2,10 @@
 //! are the library's.
 
 use proptest::prelude::*;
-use suzatary_pages::desk::{Asked, Desk};
+use suzatary_pages::desk::{Asked, Desk, Posted};
 use suzatary_pages::route::{Page, Route};
 use tiles::{Address, Desktop, Px, Size};
-use tileshost::{Front, HomeStands, Press};
+use tileshost::{Desk as _, Front, HomeStands, Press};
 
 use super::route::{hash, link};
 
@@ -76,15 +76,22 @@ fn press(desk: &Desk, does: &Does) -> Option<Press> {
     }
 }
 
+fn arrives(desk: &mut Desk, address: &str) {
+    desk.stage_mut().arrives(address, None, Front::Windows);
+    let address = address.to_owned();
+    desk.posted(Posted::Arrived { address });
+}
+
 fn step(desk: &mut Desk, does: &Does) {
     match (press(desk, does), does) {
         (Some(press), _) => {
-            desk.pressed(&press);
+            desk.stage_mut().pressed(&press);
+            desk.posted(Posted::Pressed { press });
         }
         (None, Does::Arrives(to)) => {
-            desk.arrives(to.trim_start_matches('#'), None, Front::Windows);
+            arrives(desk, to.trim_start_matches('#'));
         }
-        (None, Does::Room(size)) => desk.room(*size, HomeStands::Nowhere),
+        (None, Does::Room(size)) => desk.stage_mut().room(*size, HomeStands::Nowhere),
         (
             None,
             Does::Opens(_) | Does::Links(_) | Does::Turns(_) | Does::Closes | Does::TakesOut,
@@ -93,8 +100,8 @@ fn step(desk: &mut Desk, does: &Does) {
 }
 
 fn walked(walk: &[Does]) -> Desk {
-    let mut desk = Desk::new(None);
-    desk.room(
+    let mut desk = Desk::open(None, "/");
+    desk.stage_mut().room(
         Size {
             w: Px(1440),
             h: Px(900),
@@ -117,7 +124,7 @@ pub(super) fn desks() -> impl Strategy<Value = Desk> {
 
 /// A page the link says no more about is read as itself.
 fn plain(desk: &Desk, page: &Page) -> Asked {
-    let asked = desk.asked(&page.print());
+    let asked = desk.told(page);
     assert_eq!(asked.route.page(), *page);
     asked
 }
@@ -181,8 +188,8 @@ proptest! {
     #[test]
     fn a_kept_desk_opens_as_it_was(walk in walk()) {
         let desk = walked(&walk);
-        let kept = desk.kept().expect("a desk is JSON");
-        let again = Desk::new(Some(&kept));
+        let kept = desk.kept().expect("a desk is kept");
+        let again = Desk::open(Some(&kept), "/");
         prop_assert_eq!(desktop(&again), desktop(&desk));
         for page in desktop(&desk).windows().flat_map(|w| desktop(&desk).around(w)) {
             prop_assert_eq!(plain(&again, &page), plain(&desk, &page));
@@ -193,7 +200,7 @@ proptest! {
     #[test]
     fn an_old_address_opens_its_page(page in link(), tree in "[|-](!|2|)\\((:|%2F|2%2Ftodo%2Fa\\*|%2Fmail%2Fm|,|\\(|\\)){0,8}\\)?") {
         let mut desk = walked(&[]);
-        desk.arrives(&format!("{}~{tree}", address(&page)), None, Front::Windows);
+        arrives(&mut desk, &format!("{}~{tree}", address(&page)));
         prop_assert_eq!(focused(&desk), Route::parse(&page).page());
     }
 }
@@ -201,6 +208,6 @@ proptest! {
 /// A desk of before the windows is not read.
 #[test]
 fn a_desk_kept_before_the_windows_opens_the_todos() {
-    let desk = Desk::new(Some(r#"{"tiles":{"panes":[]},"address":"/inbox"}"#));
+    let desk = Desk::open(Some(r#"{"tiles":{"panes":[]},"address":"/inbox"}"#), "/");
     assert_eq!(focused(&desk), Page::Todos);
 }
