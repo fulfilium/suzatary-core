@@ -846,8 +846,8 @@ lines_shape=(
 # Prosopon pin, most of it in Prosopon's Still gate. The fixture gets its goals with the next pin.
 begin lines && start lines --stock lone "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
-# web/e2e/longlist.test.ts: a list whose whole fold is more than a tab keeps.
-begin long && start long --todos life=600,why=400
+# web/e2e/longlist.test.ts: a priced list whose whole fold is more than a tab keeps.
+begin long && start long --stock planned --todos life=600,why=400
 begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
 begin calm && start calm --stock calm
