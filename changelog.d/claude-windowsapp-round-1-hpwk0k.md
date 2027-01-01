@@ -5,6 +5,7 @@
 - Home replaces the tabs and the More sheet. It lists the applications with the first of their things, and the windows that are open.
 - The line at the bottom says what you can do with the page in front: ask the secretary about it, search, go up, turn to the next or the one before, take its window out.
 - A window is called by the name of what is in it: the todo's headline, the letter's subject, the conversation's title.
+- A letter a todo came from, what a card rests on and what you ask about are links that say, on a second line, what a press opens.
 - Which list you see, where the box holds several, and the theme are chosen in Settings.
 
 ### Removed

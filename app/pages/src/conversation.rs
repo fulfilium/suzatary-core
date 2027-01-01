@@ -1992,7 +1992,7 @@ fn turn(
         }).collect::<Vec<_>>()] }
     });
     let refs = (!references.is_empty()).then(|| {
-        view! { Div "turnrefs" [references.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }
+        view! { Div "turnrefs" [references.iter().map(|r| crate::named::mention(r, names)).collect::<Vec<_>>()] }
     });
     let replies = reply
         && !erasing

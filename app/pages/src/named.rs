@@ -1,10 +1,11 @@
+use components::Leads;
 use std::collections::BTreeMap;
 
 use suzatary_base::reference::Reference;
 use suzatary_todo::wire::todo::EntryState;
 use suzatary_topics::wire::topics::ProposalRow;
+use viewtree::Node;
 use viewtree::kit::Reading;
-use viewtree::{Node, view};
 
 use crate::held::Folded;
 use crate::places::linked;
@@ -309,26 +310,27 @@ pub(crate) fn run(r: &Reference, held: Names<'_>) -> crate::part::ReferenceRun {
     }
 }
 
-/// `r` as a link of `class` to its own place, reading as what it names. The words are text, never
+/// `r` on a line of its own: what it names, and the page a press opens. The words are text, never
 /// markup, and never decide where the link goes.
 #[must_use]
-pub(crate) fn link<M>(r: &Reference, class: &str, held: Names<'_>) -> Node<M> {
+pub(crate) fn mention<M: 'static>(r: &Reference, held: Names<'_>) -> Node<M> {
     let named = Named::of(r, held);
-    let (label, state) = named.parts();
-    let class = format!("{class} ref-{}", r.scheme());
-    let inner: Vec<Node<M>> = vec![
-        view! { Span "reflabel" [label] },
-        state.map_or_else(
-            || viewtree::node::text(""),
-            |s| view! { Span "refstate" [s] },
-        ),
-    ];
-    match linked(r) {
-        Some(href) => {
-            view! { A {viewtree::Attr::Class => class, viewtree::Attr::Href => href} [inner] }
-        }
-        None => view! { Span {viewtree::Attr::Class => class} [inner] },
-    }
+    let (words, state) = named.parts();
+    let behind = match r {
+        Reference::Todo(_) => "Todo",
+        Reference::Global(_) => "Todo of a store that is not held here",
+        Reference::Mail { .. } => "Message",
+        Reference::Thread { .. } => "Mail thread",
+        Reference::Briefing { .. } => "Briefing",
+        Reference::Proposal(_) => "The talk about this card",
+        Reference::Batch { .. } => "Inbox",
+        Reference::Target(_) => "Conversation",
+    };
+    components::mention(
+        words,
+        linked(r).map_or(Leads::Nowhere, Leads::To),
+        format!("{behind}{}", state.unwrap_or_default()),
+    )
 }
 
 #[cfg(test)]
@@ -352,14 +354,14 @@ mod tests {
     fn a_title_never_moves_the_link() {
         let r: Reference = "todo:life/x".parse().expect("a reference");
         let t = titles();
-        let drawn = format!("{:?}", link::<()>(&r, "reflink", Names::of(&t, None)));
+        let drawn = format!("{:?}", mention::<()>(&r, Names::of(&t, None)));
         assert!(drawn.contains("#/todo/x"), "{drawn}");
         assert!(drawn.contains("<b>todo:life/y</b>"), "{drawn}");
         assert!(!drawn.contains("#/todo/y"), "{drawn}");
         let words = drawn.find("<b>todo:life/y</b>").expect("the title");
         assert!(
             drawn[words..].contains(", done"),
-            "the standing is words after the title: {drawn}"
+            "the standing is under the title: {drawn}"
         );
     }
 
@@ -388,7 +390,7 @@ mod tests {
             }
         );
         assert_eq!(run(&ffffff, known.names(None)).words, "A message");
-        let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
+        let drawn = format!("{:?}", mention::<()>(&r, known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
     }
 

@@ -917,7 +917,7 @@ fn file_row(f: &CardFile) -> Node<Ev> {
 
 fn source(text: &str, names: Names<'_>) -> Node<Ev> {
     match text.parse::<Reference>() {
-        Ok(r) => crate::named::link(&r, "reflink proposalsource", names),
+        Ok(r) => crate::named::mention(&r, names),
         Err(_) => viewtree::node::text(text),
     }
 }

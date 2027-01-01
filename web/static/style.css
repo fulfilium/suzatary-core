@@ -414,8 +414,6 @@ footer {
    to its longest word. */
 h1,
 .pagetitle,
-.sourcelink,
-.sourcewho,
 .meta,
 .problem,
 .unranked,
@@ -1748,44 +1746,9 @@ footer {
   font-weight: 600;
 }
 
-.threadlink svg,
-.sourcelink svg {
+.threadlink svg {
   width: 16px;
   height: 16px;
-}
-
-/* The source block on a todo page: the message, as a link, above the facts. */
-.sourcelink {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  flex-wrap: wrap;
-  background: var(--raised);
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  padding: var(--s-with) var(--s-3);
-  margin: var(--s-1h) 0 var(--s-near);
-  min-height: var(--tap);
-  color: inherit;
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  .sourcelink:hover {
-    border-color: var(--act);
-  }
-}
-
-.sourcewho {
-  font-weight: 600;
-  color: var(--act);
-}
-
-.sourcesubject {
-  flex: 1 1 12rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .threadmsg .prosopon-fold {
@@ -2596,11 +2559,6 @@ h1[tabindex="-1"]:focus {
 .proposallabel {
   flex: 0 0 100%;
   color: var(--note);
-}
-
-/* A card names its sources in words, so they are set in the reading face, not a reference's monospace. */
-.proposalsources .proposalsource {
-  font: var(--t-read);
 }
 
 /* A card's fields, sources, body and diff, closed until asked for. */
