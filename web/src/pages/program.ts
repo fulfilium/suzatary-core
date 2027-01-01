@@ -199,6 +199,10 @@ export namespace program {
     toast,
   }
 
+  // After the event that led: the desk gives a clicked page the focus once its own handlers have run, and would take it
+  // back from the page just opened.
+  const leads = (at: host.At<In, Held>, href: string): void => void setTimeout(() => at.around.placed.go(address.written(href)))
+
   // The pages keep what is the person's through the app's own registers (`local`) and the core, so none sends these.
   const unasked = (e: Out, at: host.At<In, Held>): void =>
     void effects.notice(ports.toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
@@ -238,10 +242,10 @@ export namespace program {
       ),
     LetGo: e => void uploads.release(e.id).catch(() => {}),
     Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
-    Go: (e, at) => at.around.placed.go(address.written(e.href)),
+    Go: (e, at) => leads(at, e.href),
     Leave: e => address.leave(e.href),
-    Replace: (e, at) => at.around.placed.go(address.written(e.href)),
-    Back: (e, at) => at.around.placed.go(address.written(e.fallback)),
+    Replace: (e, at) => leads(at, e.href),
+    Back: (e, at) => leads(at, e.fallback),
     ...effects.performs<Held>(ports),
     // After the spread, so a refusal of the clipboard is said in this app's words, not the browser's exception.
     Copy: (e, at) =>
