@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.65] - 2027-01-01
+
+- Completes `wordsontheway`: A message on its way never says that its words are lost
+
+### Fixed
+- A new message no longer says for a moment that its words are lost while the page is still taking it in.
+
 ## [2.2.64] - 2027-01-01
 
 - Completes `offlinedateflake`: The check of the list without a connection passes every time
