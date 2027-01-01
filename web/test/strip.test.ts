@@ -31,7 +31,7 @@ const wasWhy = (live: Live, f: OnscreenFold): Why | null =>
   f.type !== "Shown"
     ? null
     : f.by.type === "Cached"
-      ? { type: "Old", since: f.by.fetchedAt }
+      ? f.by.asked === "Waiting" && live !== "off" ? null : { type: "Old", since: f.by.fetchedAt }
       : f.by.reader.type === "Local"
         ? live === "off" ? { type: "Offline" } : null
         : f.by.fresh === "Fresh" && live !== "off" ? null : { type: f.by.fresh === "Fresh" ? "Unheard" : "Old", since: f.by.reader.fetchedAt }
@@ -40,7 +40,7 @@ const wasSaid = (w: Why, zone: time.Zone): string =>
     ? "Offline: what you see is what this device holds, and a change made elsewhere may not be here yet."
     : w.type === "Unheard"
       ? `Stale since ${when(w.since, zone)} — no live updates, so a change since then would not have reached this page.`
-      : `Stale since ${when(w.since, zone)} — this is the last fold this browser saw.`
+      : `This list is from ${when(w.since, zone)}.`
 const wasBanner = (l: StreamLink, f: OnscreenFold, zone: time.Zone): StaleBanner => {
   const why = wasWhy(wasLive(l), f)
   return why === null ? HIDDEN : { type: "Shown", text: wasSaid(why, zone) }
@@ -68,7 +68,7 @@ const events = (r: Rng): readonly OnscreenEvent[] => {
   const local: OnscreenEvent = { type: "Local", entries: [], at: AT, next: null, heads: ["a1"], fresh: r.pick(["Fresh", "Stale"] as const), order: "Unknown", writes: { read: {}, waiting: [], refused: [] } }
   const cached: OnscreenEvent = { type: "Cached", fold: { at: AT, fetchedAt: instant(r), entries: [], pricing: { prices: [], works: {} } } }
   const boxed: OnscreenEvent = { type: "Box", chain: "life", payload: { at: AT, read: { life: ["a1"] }, entries: [], failed: [], next: null }, fetchedAt: instant(r), order: "Unknown" }
-  return r.pick<readonly OnscreenEvent[]>([[], [local], [cached], [boxed], [boxed, { type: "Stale" }]])
+  return r.pick<readonly OnscreenEvent[]>([[], [local], [cached], [cached, { type: "Stale" }], [boxed], [boxed, { type: "Stale" }]])
 }
 const stepped = (events: readonly OnscreenEvent[]): { readonly machine: InstanceType<Views["Onscreen"]>; readonly fold: OnscreenFold } => {
   const machine = new views.Onscreen()
