@@ -21,6 +21,7 @@ use viewtree::node::el;
 use viewtree::{Node, Program, Tag};
 
 use crate::actions::Actions;
+use crate::chats::latest;
 use crate::chats::named;
 use crate::desk::Index;
 use crate::destination;
@@ -213,10 +214,8 @@ impl Model {
             }
             Hold::Talks => {
                 if let Reading::Val { v } = read::<ConversationsPayload>(reading) {
-                    let mut talks = v.conversations;
-                    talks.retain(|row| matches!(row.kind, Kind::Topic));
-                    talks.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
-                    self.talks = Some(talks);
+                    let talks = latest(&v.conversations, Kind::Topic);
+                    self.talks = Some(talks.into_iter().cloned().collect());
                 }
             }
             Hold::Letters => {

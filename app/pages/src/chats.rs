@@ -381,6 +381,14 @@ fn told_of(standing: usize, unplaced: usize) -> Vec<String> {
     waiting.into_iter().chain(lost).collect()
 }
 
+/// Those of `kind`, the latest said in first: the payload itself is ordered by when each was opened.
+pub(crate) fn latest(all: &[ConversationRow], kind: Kind) -> Vec<&ConversationRow> {
+    let mut rows: Vec<_> = all.iter().filter(|r| r.kind == kind).collect();
+    // Instants and ids are ASCII, so their bytes order them.
+    rows.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
+    rows
+}
+
 pub(crate) fn view<M: Clone + 'static>(
     l: &List,
     current: Option<&str>,
@@ -410,9 +418,7 @@ pub(crate) fn view<M: Clone + 'static>(
         Filter::Topics => Kind::Topic,
         Filter::Reviews => Kind::Review,
     };
-    let mut listed: Vec<&ConversationRow> = all.iter().filter(|r| r.kind == want).collect();
-    // Instants and ids are ASCII, so their bytes order them.
-    listed.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
+    let listed = latest(&all, want);
     let reviews = all.iter().filter(|r| r.kind == Kind::Review).count();
     let filters = choice(
         "Which conversations",

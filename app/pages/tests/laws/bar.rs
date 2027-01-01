@@ -1,6 +1,8 @@
 use serde_json::from_value;
+use suzatary_conversations::secretary::store::{AnswerState, Kind};
 use suzatary_pages::bar::{Bar, Flags, Hold, Msg};
 use suzatary_pages::desk::{Desk, Posted};
+use suzatary_topics::wire::topics::{ConversationRow, ConversationsPayload, RowWords};
 use tiles::Address as _;
 use tileshost::{Beside, Desk as _};
 
@@ -13,17 +15,37 @@ fn host(input: suzatary_pages::bar::Input) -> Msg {
     Msg::Host(Box::new(input))
 }
 
+fn talks() -> impl Strategy<Value = Vec<ConversationRow>> {
+    let words = prop_oneof![
+        words().prop_map(|title| RowWords::Read {
+            title,
+            last: "hi".to_owned(),
+            standing: 1,
+            unplaced: Vec::new(),
+        }),
+        Just(RowWords::NotHere { lines: 2 }),
+        Just(RowWords::Unread {}),
+    ];
+    let row = (0..9u8, prop::sample::select(Kind::ALL.to_vec()), words);
+    let row = row.prop_map(|(n, kind, words)| ConversationRow {
+        id: format!("talk{n}"),
+        kind,
+        opened: String::new(),
+        turns: 2,
+        last_at: format!("2026-10-0{}T04:00:00", n + 1),
+        answer: AnswerState::Settled,
+        words,
+    });
+    prop::collection::vec(row, 0..4)
+}
+
 fn msg() -> impl Strategy<Value = Msg> {
-    let talk = json!({"conversations": [{
-        "id": "talk", "title": "", "kind": "topic", "opened": "", "turns": 2, "standing": 1,
-        "unplaced": [], "last": "hi", "last_at": "2026-10-05T04:00:00",
-    }]});
     prop_oneof![
         2 => watched().prop_flat_map(|(w, v)| held(Hold::Rows(w), Just(v))).prop_map(host),
         3 => held(Hold::Desk, desks().prop_map(|desk| printed(&Beside::of(&desk)))).prop_map(host),
         2 => held(Hold::Shell, facts()).prop_map(host),
         2 => held(Hold::Fold, list_fold()).prop_map(host),
-        1 => held(Hold::Talks, Just(talk)).prop_map(host),
+        1 => held(Hold::Talks, talks().prop_map(|rows| printed(&ConversationsPayload { conversations: rows }))).prop_map(host),
     ]
 }
 
