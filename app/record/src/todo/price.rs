@@ -15,6 +15,7 @@ use suzatary_base::zone::Moment;
 /// urgent. The serde form is a verb's argument.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "how", rename_all = "lowercase")]
+#[ts(rename = "Priority")]
 pub enum Price {
     /// A chore whose cycle restarts at every pass (`Tended`); before the first pass it is the
     /// price it replaces, or for a new todo the cycle from its creation.

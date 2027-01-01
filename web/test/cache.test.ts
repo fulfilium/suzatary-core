@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { Authored, Entry } from "../src/wire/generated/wire";
-import { MAX_CHARS, fits, keptAt, parseFold, printFold, slim } from "../src/app/cache";
+import { MAX_CHARS, UNPRICED as pricing, fits, keptAt, parseFold, printFold, slim } from "../src/app/cache";
 import cast from "./cast";
 
 const body = `reply to ${cast.world.counsel.name}`;
@@ -77,7 +77,7 @@ test("an unconfirmed todo keeps the reason it is to be confirmed by", () => {
 
 test("a fold keeps the open todos and those closed lately", () => {
   const closed = (todo: string, at: string) => entry({ todo, state: "completed", at });
-  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1, entries: [entry(), closed("lately", "2026-09-03T12:00:00"), closed("long", "2026-09-01T11:00:00")] });
+  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1, entries: [entry(), closed("lately", "2026-09-03T12:00:00"), closed("long", "2026-09-01T11:00:00")], pricing });
   assert.deepEqual(parseFold(printed)?.entries.map((e) => e.todo), ["harrowreply", "lately"]);
 });
 
@@ -86,7 +86,7 @@ test("slimming a todo with no Authored record is not a crash", () => {
 });
 
 test("a fold round-trips, slimmed", () => {
-  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1234, entries: [entry()] });
+  const printed = printFold({ at: "2026-09-04T11:00:00", fetchedAt: 1234, entries: [entry()], pricing });
   const back = parseFold(printed);
   assert.notEqual(back, null);
   assert.equal(back?.at, "2026-09-04T11:00:00");
@@ -96,8 +96,16 @@ test("a fold round-trips, slimmed", () => {
   assert.deepEqual(back?.entries[0]?.stream, []);
 });
 
+test("the copy holds the prices of the rows it keeps, and no others", () => {
+  const priced = (todo: string) => ({ todo, price: { type: "Open", price: 0.5 } as const, moves: [] });
+  const printed = printFold({ at: "t", fetchedAt: 0, entries: [entry()], pricing: { prices: [priced("harrowreply"), priced("gone")], works: { harrowreply: [], gone: [] } } });
+  const back = parseFold(printed)?.pricing;
+  assert.deepEqual(back?.prices.map((p) => p.todo), ["harrowreply"]);
+  assert.deepEqual(Object.keys(back?.works ?? {}), ["harrowreply"]);
+});
+
 test("the detail never reaches the stored string at all", () => {
-  const printed = printFold({ at: "t", fetchedAt: 0, entries: [entry()] });
+  const printed = printFold({ at: "t", fetchedAt: 0, entries: [entry()], pricing });
   assert.equal(printed.includes("several paragraphs of detail"), false);
   assert.equal(printed.includes("a screen and a half"), false);
   assert.equal(printed.includes("hash1"), false);
@@ -112,6 +120,8 @@ test("anything else in localStorage is nothing, not a broken page", () => {
 test("a cache whose entries are the wrong shape is refused whole", () => {
   // An older build's Entry is not this build's, and half a fold is worse than none.
   assert.equal(parseFold('{"at":"t","tip":"","fetchedAt":1,"entries":[{"todo":"a"}]}'), null);
+  // A copy kept without its prices.
+  assert.equal(parseFold('{"at":"t","fetchedAt":1,"entries":[]}'), null);
 });
 
 test("a fold too big for the box is not kept", () => {

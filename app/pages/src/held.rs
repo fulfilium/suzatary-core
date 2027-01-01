@@ -21,16 +21,11 @@ use crate::zone::Instant;
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
-    /// What the box last priced the open todos at under the chain's objectives; none for a chain
-    /// that declares none.
-    #[serde(skip)]
-    #[ts(skip)]
-    prices: Vec<Priced>,
-    /// What each open todo does for its goals, as the box last worked it out.
-    #[serde(skip)]
-    #[ts(skip)]
-    works: BTreeMap<String, Vec<Work>>,
-    /// Read from `entries` and `prices` on first use, so once for each fold the tab reads.
+    /// What the box had priced the chain at, as last heard: a kept copy's own, until the box sends
+    /// newer to the page.
+    #[serde(default)]
+    pub(crate) pricing: Pricing,
+    /// Read from `entries` and `pricing` on first use, so once for each fold the tab reads.
     #[serde(skip)]
     #[ts(skip)]
     needs: OnceCell<Needs>,
@@ -41,12 +36,11 @@ pub(crate) struct Folded {
 }
 
 impl Folded {
-    /// This fold with the todos at `prices`, each doing `works` for its goals.
+    /// This fold with its todos at `pricing`.
     #[must_use]
-    fn priced(self, prices: Vec<Priced>, works: BTreeMap<String, Vec<Work>>) -> Folded {
+    fn priced(self, pricing: Pricing) -> Folded {
         Folded {
-            prices,
-            works,
+            pricing,
             needs: OnceCell::new(),
             ..self
         }
@@ -56,7 +50,7 @@ impl Folded {
     #[must_use]
     pub(crate) fn needs(&self, chain: &str) -> &Needs {
         self.needs
-            .get_or_init(|| Needs::of(chain, &self.entries, self.groups(), &self.prices))
+            .get_or_init(|| Needs::of(chain, &self.entries, self.groups(), &self.pricing.prices))
     }
 
     /// The open groups of this fold, read once.
@@ -69,7 +63,7 @@ impl Folded {
     /// the box has not answered about.
     #[must_use]
     pub(crate) fn works(&self, todo: &str) -> &[Work] {
-        self.works.get(todo).map_or(&[], Vec::as_slice)
+        self.pricing.works.get(todo).map_or(&[], Vec::as_slice)
     }
 
     /// The row of `todo`.
@@ -79,23 +73,31 @@ impl Folded {
     }
 }
 
-/// The prices of a chain's open todos. A page applies them to each fold that arrives, and asks
+/// What the box priced a chain's open todos at, and what each does for its goals: as the box
+/// sends it, as the device keeps it beside the rows, and as a fold carries it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, FromJson, TS)]
+pub(crate) struct Pricing {
+    /// None for a chain that declares no objectives.
+    prices: Vec<Priced>,
+    /// A reading for each side of a conflict.
+    works: BTreeMap<String, Vec<Work>>,
+}
+
+/// The prices the box has sent this page. A page applies them to each fold that arrives, and asks
 /// again when its fold moves, once the box has sent any: a chain that declares no objectives sends
 /// an empty list, and is never asked again.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum Prices {
-    /// The box has not sent the prices yet, so a missing price means nothing.
+    /// The box has not sent the prices yet, so a fold keeps those it came with.
     #[default]
     Awaited,
-    Sent {
-        prices: Vec<Priced>,
-        works: BTreeMap<String, Vec<Work>>,
-    },
+    Sent(Pricing),
 }
 
 impl Prices {
-    pub(crate) fn heard(&mut self, sent: PricesPayload) {
-        *self = Prices::Sent {
+    /// Takes what the box sent, and answers it in the form a fold carries.
+    pub(crate) fn heard(&mut self, sent: PricesPayload) -> Pricing {
+        let pricing = Pricing {
             prices: sent.prices,
             works: sent
                 .works
@@ -103,25 +105,27 @@ impl Prices {
                 .map(|of| (of.todo, of.works))
                 .collect(),
         };
+        *self = Prices::Sent(pricing.clone());
+        pricing
     }
 
-    /// `fold` with its todos priced at these prices.
+    /// `fold` with its todos at the prices the box sent.
     #[must_use]
     pub(crate) fn on(&self, fold: Folded) -> Folded {
         match self {
             Prices::Awaited => fold,
-            Prices::Sent { prices, works } => fold.priced(prices.clone(), works.clone()),
+            Prices::Sent(pricing) => fold.priced(pricing.clone()),
         }
     }
 
     /// The effect that asks the box for the prices of `chain` again, where it has sent any.
     pub(crate) fn again<A>(&self, ask: A, chain: &str) -> Option<Effect<A>> {
         match self {
-            Prices::Sent { prices, .. } if !prices.is_empty() => Some(Effect::Again {
+            Prices::Sent(pricing) if !pricing.prices.is_empty() => Some(Effect::Again {
                 ask,
                 path: Question::Prices { chain }.path(),
             }),
-            Prices::Sent { .. } | Prices::Awaited => None,
+            Prices::Sent(_) | Prices::Awaited => None,
         }
     }
 }

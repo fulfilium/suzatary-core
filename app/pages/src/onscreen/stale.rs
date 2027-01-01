@@ -1,7 +1,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::{BannerAsk, By, Fold, Freshness, Now, Reader};
+use super::{Asked, BannerAsk, By, Fold, Freshness, Now, Reader};
 use crate::link::Live;
 use crate::zone::when_ms;
 
@@ -21,14 +21,14 @@ impl Fold {
         let Fold::Shown { by, .. } = self else {
             return Banner::Hidden;
         };
-        let last = |since| {
-            format!(
-                "Stale since {} — this is the last fold this browser saw.",
-                when_ms(&offsets, since)
-            )
-        };
+        let last = |since| format!("This list is from {}.", when_ms(&offsets, since));
         let text = match by {
-            By::Cached { fetched_at } => last(*fetched_at),
+            // The box's answer replaces this list in place, so nothing is said while it is on its
+            // way: a line that left again would move every row.
+            By::Cached { fetched_at, asked } => match (asked, link.live()) {
+                (Asked::Waiting, Live::Unknown | Live::On) => return Banner::Hidden,
+                (Asked::Waiting, Live::Off) | (Asked::Failed, _) => last(*fetched_at),
+            },
             By::Now(Now {
                 reader: Reader::Local { .. },
                 ..

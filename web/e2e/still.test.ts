@@ -340,6 +340,8 @@ const READINGS: readonly Reading[] = [
     open: async () => {
       const id = await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
       await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]").length > 0`, { timeout: 20000 });
+      // The remembered fact's words can be read after its turn; a page scrolled by then holds them back as an update.
+      await app.page.waitFor(`document.querySelector(".prosopon-talk .receipt .receipttext") !== null`, { timeout: 20000 });
       seeing = id;
       await askAtTheTerminal(id, "give me a rendered answer");
       await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnanswer").length === 2`, { timeout: 20000 });
