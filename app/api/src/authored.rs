@@ -101,7 +101,7 @@ pub fn add(
         .map(|e| e.header.todo.as_str().to_owned())
         .collect();
     let todo = match &new.id {
-        None => authoring::fresh_id(&authoring::slug(&fields.body)?, &taken)?,
+        None => authoring::fresh_id(&authoring::slug(&fields.body), &taken),
         Some(named) => {
             let named = todo_id(named)?.to_owned();
             if taken.contains(&named) {

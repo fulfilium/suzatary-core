@@ -154,7 +154,7 @@ pub(crate) mod tests {
         let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
             .expect("a day");
         for body in ["Pay the rent", "Pay the rent again", "Water the ferns"] {
-            let todo = authoring_slug(body);
+            let todo = suzatary_todo::authoring::slug(body);
             let record = mk_authored(
                 &todo,
                 day,
@@ -390,10 +390,6 @@ pub(crate) mod tests {
         let read = tab.fold(None, "[]").expect("the tab folds");
         let read: serde_json::Value = serde_json::from_str(&read).expect("JSON");
         read["specs"][todo].to_string().contains(r#""recur""#)
-    }
-
-    fn authoring_slug(body: &str) -> String {
-        suzatary_todo::authoring::slug(body).expect("a slug")
     }
 
     fn fields() -> impl Strategy<Value = serde_json::Value> {
