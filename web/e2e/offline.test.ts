@@ -272,8 +272,9 @@ app.scene("a Done and a new todo made before the first copy of the list lands ar
   await photographed("phone-light-offline-firstcopy-4-done");
 });
 
-// A todo's id is made of the ascii letters of its words, so words that hold none cannot be written as a todo. Typed before
-// there is a copy, they are kept, and the refusal comes when the copy lands, long after the sheet has shut.
+// A todo's words are Typst, where a lone `$` opens maths that never closes, so a line with one price in dollars cannot
+// be written. Typed before there is a copy, it is kept, and the refusal comes when the copy lands, long after the sheet
+// has shut.
 app.scene("a todo this device cannot write says why, shows the words typed, and goes when it is let go", async () => {
   await app.page.resumeRequests();
   await app.open(WRITE_BASE);
@@ -285,7 +286,7 @@ app.scene("a todo this device cannot write says why, shows the words typed, and 
   const release = await app.page.holdRequests(["/api/life/skeleton"]);
   await app.page.reload();
   await app.page.untilHeld();
-  const typed = "να αγοράσω γάλα, ψωμί και αυγά πριν κλείσει το μαγαζί, και να ρωτήσω πότε ανοίγει την Κυριακή";
+  const typed = "Pay Ada the $40 for the paint and the brushes before the shop shuts, and ask when it opens on Sunday";
   await saveTodo(app.page, typed);
   await app.page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
 
