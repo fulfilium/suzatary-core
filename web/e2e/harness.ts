@@ -329,14 +329,14 @@ export async function longDigestCard(page: Page, press: Press = tapped): Promise
 
 /**
  * A press on `selector` where a thumb meets it on a phone: the page is scrolled so the control's lower edge stands just
- * above the composer or the tab bar, and it is pressed there, once the page takes the press (`Page.clickNode`). `Page.click`
+ * above the composer or the line at the bottom, and it is pressed there, once the page takes the press (`Page.clickNode`). `Page.click`
  * centres the control first, which hides every question a tap leaves below the screen.
  */
 export async function tapAtTheFoot(page: Page, selector: string): Promise<void> {
   // A page just opened is still moving its scroll to the end.
   await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, ${stay.WINDOW_MS}))))`);
   await page.clickNode(`document.querySelector(${JSON.stringify(selector)})`, 5000, `(node) => {
-    const floor = (document.querySelector(".compose") ?? document.querySelector(".tabbar"))?.getBoundingClientRect().top ?? innerHeight;
+    const floor = (document.querySelector(".compose") ?? document.querySelector("#bar"))?.getBoundingClientRect().top ?? innerHeight;
     let scroller = node.parentElement;
     while (scroller !== null && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     (scroller ?? document.scrollingElement).scrollTop += node.getBoundingClientRect().bottom - (floor - 12);
@@ -694,12 +694,27 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
 /** The strip over every page: its middle, its two ends, and the rows of the panel its middle opens. */
 export const STRIP = "#strip .prosopon-topline-line";
 export const NEWS = "#strip .prosopon-news";
-/** The page before the one on the screen, in the row of the way above its pane. */
-export const BACK = "#view .prosopon-crumbs a:nth-last-of-type(2)";
-/** The strip's way to the secretary. */
-export const DOOR = "#strip .prosopon-topline-act a";
-/** What closes the secretary's pane, where it stands beside another. */
-export const CLOSE = "#view > .prosopon-tile:has(.panelbody) .tilehead a";
+/** The line at the bottom: the way up from the page in focus, the secretary asked about it, and Home. */
+export const UP = '#bar button[aria-label^="Up to "]';
+export const ASK = '#bar button[aria-label="Ask the secretary"]';
+export const HOME = '#bar button[aria-label="Home"]';
+export const FIND = '#bar button[aria-label="Search"]';
+/** How many items of the inbox wait, as Home says. */
+export const WAITING = '#bar .prosopon-home-head[href="#/inbox"] .prosopon-count';
+/** What closes the window that ends in the page named `name`. */
+export const closes = (name: string): string => `.prosopon-names button[aria-label="Close ${name}"]`;
+/** What a mention of a page is drawn as: a letter a todo came from, or what a talk is about. */
+export const MENTION = "a.prosopon-mention";
+
+/** The application at `href` opened from Home, which stands over the windows on a phone and beside them on a wide screen. */
+export async function fromHome(page: Page, href: string): Promise<void> {
+  const shown = `document.querySelector("#bar .prosopon-home-panels")?.getClientRects().length > 0`;
+  await page.waitFor(`document.querySelector("#bar .prosopon-home-panels a") !== null`);
+  if (!(await page.evaluate<boolean>(shown))) await page.click(HOME);
+  await page.waitFor(shown);
+  await page.click(`#bar .prosopon-home-panels a[href="${href}"]`);
+}
+
 /** What the strip says in full of the newest failure nobody has read. */
 export const SENTENCE = "#strip .prosopon-topline-says";
 export const ELSEWHERE = "#strip .elsewhere:not(.settled)";
@@ -936,18 +951,16 @@ export const chainKept = (chain: string): string => `indexedDB.databases().then(
   };
 }))`
 
-/** Switch the list through the More sheet, never `localStorage`, since the switch re-asking everything is what is
- * tested; the picker names a chain as `said` in `web/src/app/chain.ts` does. */
+/** Switch the list in Settings, never `localStorage`, since the switch re-asking everything is what is tested; the
+ * picker names a chain as `said` in `web/src/app/chain.ts` does. The scene is left on the list. */
 export async function switchChain(page: Page, name: string): Promise<void> {
   const said = name === "life" ? "My todos" : name;
-  await page.evaluate(
-    `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
-  );
-  await page.waitFor(`document.querySelector("#moresheet") !== null`);
-  await page.clickText("#moresheet .chainrow [role=option]", said);
-  await page.waitFor(`document.querySelector(".chainrow [aria-selected=true]")?.textContent === ${JSON.stringify(said)}`);
-  await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-  await page.waitFor(`document.querySelector("#moresheet") === null`);
+  await page.evaluate(`location.hash = "#/settings"`);
+  await page.waitFor(`document.querySelector('[aria-label="Which list"] [role=option]') !== null`);
+  await page.clickText('[aria-label="Which list"] [role=option]', said);
+  await page.waitFor(`document.querySelector('[aria-label="Which list"] [aria-selected=true]')?.textContent === ${JSON.stringify(said)}`);
+  await page.evaluate(`location.hash = "#/"`);
+  await page.waitFor(`document.querySelector("#view .todospane") !== null`);
 }
 
 /**
@@ -1157,7 +1170,7 @@ const IN_THE_WINDOW = `(() => {
     const [of, r] = [e.closest("[data-pile]").dataset.pile, e.getBoundingClientRect()];
     return [["button left:" + of, Math.round(r.left)], ["button width:" + of, Math.round(r.width)]];
   });
-  const strip = [...document.querySelectorAll("${BACK}, ${NEWS}, ${DOOR}")].flatMap((e, i) => {
+  const strip = [...document.querySelectorAll("${NEWS}, ${UP}, ${ASK}")].flatMap((e, i) => {
     const r = e.getBoundingClientRect();
     return [["strip left:" + i, Math.round(r.left)], ["strip top:" + i, Math.round(r.top)], ["strip width:" + i, Math.round(r.width)]];
   });
@@ -1166,7 +1179,7 @@ const IN_THE_WINDOW = `(() => {
 
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
- * top to the pixel (a pile button also its left and width, a control of the strip all three), except those in `gone`, which the
+ * top to the pixel (a pile button also its left and width, a control of the strip or the line at the bottom all three), except those in `gone`, which the
  * scene's own tap removed, and no layout shift lacks an input. The strip's middle may change its own words inside its box.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {

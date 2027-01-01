@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { NEWS_QUIET, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { NEWS_QUIET, fromHome, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -86,9 +86,8 @@ app.scene("a change refused while another page is read is said over that page, m
   try {
     await app.page.click(rowDone(todos.flat.id));
     await app.page.untilHeld();
-    await app.page.click('#tabbar [data-field="more"]');
-    await app.page.click('#moresheet .morelink[href="#/settings"]');
-    await app.page.waitFor(`document.querySelector(".settingspage") !== null && document.querySelector("#moresheet") === null`);
+    await fromHome(app.page, "#/settings");
+    await app.page.waitFor(`document.querySelector(".settingspage") !== null`);
     await scrolled();
     await stillAround(app.page, async () => {
       await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");

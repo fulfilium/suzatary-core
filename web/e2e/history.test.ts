@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BACK, BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, statePicture, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { UP, WAITING, BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -26,13 +26,13 @@ const listed = `document.querySelector("${ROWS}") !== null`;
 
 app.scene("back after going to a todo is the list as it was left, and forward is the todo again", async () => {
   await app.page.viewport(PHONE[0], 520);
-  // The Inbox badge lands on its own time, so the list is read only once it has; it counts the Inbox's cards and cardless lines.
+  // The count of the Inbox in Home lands on its own time, so the list is read only once it has; it counts the Inbox's cards and cardless lines.
   await app.page.navigate(`${BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`);
   const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length + [...document.querySelectorAll(".inboxpage .setupgroup")].reduce((n, g) => n + Number(g.getAttribute("data-setup")), 0)`);
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.
-  await app.page.waitFor(`${listed} && (document.querySelector('.tabbar a.tab[href^="#/inbox"] .tabbadge')?.textContent ?? "0") === "${waits}" && document.querySelector(".setupunfinished") !== null`);
+  await app.page.waitFor(`${listed} && document.querySelector('${WAITING}')?.textContent === "${waits}" && document.querySelector(".setupunfinished") !== null`);
   await openInPlace(app.page, todos.urgent.id);
   await reveal(app.page, todos.agents.id);
   await app.page.evaluate(`document.querySelector('${rowTitle(todos.agents.id)}').focus({ preventScroll: true })`);
@@ -97,56 +97,14 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
   }
 });
 
-app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where it was left", async () => {
-  await app.page.viewport(412, 520);
-  await openInbox(app.page, WRITE_BASE);
-  const link = `.inboxpage .proposal a[href="#/secretary/undo"]`;
-  await app.page.waitFor(`document.querySelector('${link}') !== null && document.querySelector(".tabbar .tabbadge") !== null`);
-  await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
-  await app.page.evaluate(SETTLED);
-  const bar = `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => [tab.textContent.trim(), tab.getAttribute("href"), tab.classList.contains("active")])`;
-  const before = await app.page.evaluate<unknown[][]>(bar);
-  const scroll = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
-  assert.ok(scroll > 0, "the Inbox is scrolled");
-  assert.deepEqual(before.filter(([, , lit]) => lit).map(([, href]) => href), ["#/inbox"]);
-  await statePicture(app.page, "tab", "1-inbox");
-
-  await app.page.click(link);
-  await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
-  assert.deepEqual(await app.page.evaluate(bar), before, "the bar is the Inbox's, its count too");
-  await statePicture(app.page, "tab", "2-opened");
-
-  const opened = await app.page.evaluate<string>(`location.hash`);
-  await app.page.click(".tabbar > .tab");
-  await app.page.waitFor(`${listed} && document.querySelector(".transcriptcontent") === null`);
-  await statePicture(app.page, "tab", "3-another-tab");
-  await app.page.click('.tabbar > .tab[href="#/inbox"]');
-  await app.page.waitFor(`location.hash === ${JSON.stringify(opened)} && document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
-  await statePicture(app.page, "tab", "4-its-tab-again");
-  await app.page.evaluate(`history.go(-3)`);
-  await app.page.waitFor(`location.hash === "#/inbox" && document.querySelector('${link}') !== null`);
-  await app.page.evaluate(SETTLED);
-  assert.deepEqual(await app.page.evaluate(bar), before);
-  assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
-  await statePicture(app.page, "tab", "5-back");
-
-  await app.page.viewport(1200, 800);
-  await app.page.click(link);
-  await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
-  await statePicture(app.page, "tab", "6-opened-at-1200");
-  await app.page.viewport(PHONE[0], PHONE[1]);
-});
-
 app.scene("a deep link is a route printed, and the way above it leads to the list, from which Back is the page again", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector("${BACK}") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector('${UP}') !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
-  const [back = 0, page = 0] = await app.page.evaluate<number[]>(`["${BACK}", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
-  assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
-  await app.page.click(BACK);
-  await app.page.waitFor(`location.hash.startsWith("#/~") && ${listed}`);
+  await app.page.click(UP);
+  await app.page.waitFor(`location.hash === "#/" && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length + 1, "the press is a step of the history");
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".prosopon-tile .todoview") !== null`);
@@ -156,7 +114,7 @@ app.scene("a hash typed by hand is a place in the log, and an address with a par
   await app.page.navigate(`${BASE}/#/about`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle") !== null`);
   await app.page.evaluate(`location.hash = "#/secretary?ref=todo:life/${todos.urgent.id}"`);
-  await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Secretary" && document.querySelector(".tabbar [aria-current='page']")?.textContent.includes("Secretary") === true`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Secretary" && location.hash === "#/secretary"`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/about"`);
 });

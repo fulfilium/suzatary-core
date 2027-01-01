@@ -116,9 +116,9 @@ app.scene("at 360 px the acts of the last row opened in place stand above the ta
   await openInPlace(app.page, last);
   await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
   await app.page.scrollSettled();
-  const [acts, tabbar] = await app.page.evaluate<[number, number]>(
-    `[document.querySelector('${rowActs(last)}').getBoundingClientRect().bottom, document.querySelector(".tabbar").getBoundingClientRect().top]`,
+  const [acts, bar] = await app.page.evaluate<[number, number]>(
+    `[document.querySelector('${rowActs(last)}').getBoundingClientRect().bottom, document.querySelector("#bar").getBoundingClientRect().top]`,
   );
-  assert.ok(acts <= tabbar, `the acts end at ${acts}, the tab bar starts at ${tabbar}`);
+  assert.ok(acts <= bar, `the acts end at ${acts}, the line at the bottom starts at ${bar}`);
   await app.page.viewport(...PHONE);
 });

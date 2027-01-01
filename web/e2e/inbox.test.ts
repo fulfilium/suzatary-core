@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { WAITING, fromHome, newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -32,7 +32,7 @@ const valueOf = (selector: string): Promise<string> =>
 
 /** The waiting count the tab bar's own badge reports, `""` for none waiting. */
 const badge = (): Promise<string> =>
-  app.page.evaluate<string | null>(`document.querySelector(".tabbar .tabbadge")?.textContent ?? null`).then(
+  app.page.evaluate<string | null>(`document.querySelector('${WAITING}')?.textContent ?? null`).then(
     (found) => found ?? "",
   );
 
@@ -176,7 +176,7 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
   // The card goes with the tap's own register; the badge is drawn when the box's answer lands, a later draw, so
   // the scene waits for the count to move rather than reading it at one instant.
   await app.page
-    .waitFor(`(document.querySelector(".tabbar .tabbadge")?.textContent ?? "") !== ${JSON.stringify(before)}`, { timeout: 15000 })
+    .waitFor(`(document.querySelector('${WAITING}')?.textContent ?? "") !== ${JSON.stringify(before)}`, { timeout: 15000 })
     .catch(() => undefined);
   const after = await badge();
   assert.notEqual(after, before, `tapping settled the decision the proposal made: ${before} -> ${after}`);
@@ -496,7 +496,6 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
   const top = `(document.querySelector('${reply}')?.getBoundingClientRect().top ?? NaN)`;
   const read = await app.page.evaluate<number>(top);
-  const tab = `document.querySelector(".tabbar [aria-current='page']")?.textContent ?? ""`;
   const asked = (words: string): string =>
     `[...document.querySelectorAll(".panelbody .turnheld[data-who=person] .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
   const ask = async (words: string): Promise<void> => {
@@ -509,7 +508,6 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
 
   await tapped(app.page, reply);
   await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm") !== null`, { timeout: 15000 });
-  assert.match(await app.page.evaluate<string>(tab), /Inbox/, "the tab is the one the card was read in");
   assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
   await app.page.evaluate(`scrollTo(0, 0)`);
@@ -537,7 +535,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.waitFor(`!document.getElementById("stale").hidden`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`Math.abs(${top} - ${String(read)}) < 4`, { timeout: 15000 });
-  assert.match(await app.page.evaluate<string>(tab), /Inbox/);
+  assert.equal(await app.page.evaluate<string>("location.hash"), "#/inbox");
   await app.page.network(null);
   await app.page.resumeRequests();
   await app.page.waitFor(`document.getElementById("stale").hidden`, { timeout: 30000 });
@@ -556,7 +554,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
 
   // Words half typed in the card's own talk stand there after another page was read.
   await app.page.type("#compose", "half a thought");
-  await app.page.evaluate(`[...document.querySelectorAll(".tabbar a")].find((a) => a.textContent.trim() === "Todos").click()`);
+  await fromHome(app.page, "#/");
   await app.page.waitFor(`document.querySelector("#view .panelcard") === null && document.querySelector("#view .todo-next") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`document.querySelector("#view .panelcard .proposal") !== null`, { timeout: 20000 });

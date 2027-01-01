@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
+import { HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1037,35 +1037,6 @@ const SHOTS: readonly Shot[] = [
       await page.type("#compose", "Which bills fall due\nthis week, and which\nof them are already\npaid from the joint\naccount?");
     },
     undo: undoFromToast,
-  },
-  {
-    name: "tile-chat-notice",
-    hash: "#/",
-    ready: `document.querySelector("${ROWS}") !== null`,
-    base: WRITE_BASE,
-    width: 1440,
-    height: 900,
-    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
-      await page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-done") !== null`);
-      // The strip shows its door only once the page has settled where the secretary stands.
-      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null || document.querySelector(${JSON.stringify(DOOR)}) !== null`);
-      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`))) await page.click(DOOR);
-      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`);
-      await page.click(".prosopon-tile .todoview .act-done");
-      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
-      await snap("tile-todo-notice");
-      await undoFromToast(page);
-      const copy = "#view > .prosopon-tile .panelbody .turnheld[data-who=model] .copyblock";
-      await page.type("#compose", "Is the lease renewed?");
-      await page.click("#view > .prosopon-tile .panelbody .composesend");
-      await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
-      await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
-      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(CLOSE);
-    },
   },
   {
     name: "new-conversation-keyboard",
@@ -2560,30 +2531,26 @@ const SHOTS: readonly Shot[] = [
     },
   },
   {
-    name: "more",
+    name: "home",
     hash: "#/",
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
-      await page.evaluate(
-        `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
-      );
-      await page.waitFor(`document.querySelector("#moresheet") !== null`);
+      await page.click(HOME);
+      await page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector("#moresheet") === null`);
+      await page.evaluate(`history.back()`);
+      await page.waitFor(`document.querySelector("#bar [data-over]") === null`);
     },
   },
-  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own row for the keys.
-  ...(["more-palette", "palette-keys"] as const).map((name) => ({
+  // The search of the line at the bottom opens the palette, for a device with no key for it, and then the palette's own row for the keys.
+  ...(["bar-palette", "palette-keys"] as const).map((name) => ({
     name,
     hash: "#/",
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
-      await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
-      await page.waitFor(`document.querySelector("#moresheet") !== null`);
-      await page.evaluate(`document.querySelector("#moresheet .moreopen")?.click()`);
-      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      await page.click(FIND);
+      await page.waitFor(`document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
       if (name === "palette-keys") {
         await page.evaluate(`[...document.querySelectorAll('[data-layer="find"] .palette *')].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keys")?.click()`);
         await page.waitFor(`document.querySelector('[data-layer="keys"] #keys-body') !== null`, { timeout: 8000 });

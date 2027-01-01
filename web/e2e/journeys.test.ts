@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { BACK, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
+import { UP, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -377,7 +377,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`);
   assert.equal((await written(id)).filter((kind) => kind === "Authored").length, authored + 2, "the chain holds the edit and the date");
   assert.equal(await boxTodo<string>(id, "b.entry.authored.body"), "File the permit, edited");
-  await answered(page, "Back", () => page.click(BACK));
+  await answered(page, "Back", () => page.click(UP));
   await reveal(page, id);
   await page.waitFor(`document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("edited") === true`);
   done("the date is set and the list drawn");

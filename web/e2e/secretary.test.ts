@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BACK, CLOSE, DOOR, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
+import { UP, fromHome, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -345,7 +345,7 @@ app.scene("the strip's middle and way back, and an answer's Copy, Reply and its 
   await app.page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnmore .copyanswer") !== null`, { timeout: 15000 });
   await tall(".turnheld[data-who=model] .turnmore .copyanswer");
-  for (const control of [NEWS, BACK]) {
+  for (const control of [NEWS, UP]) {
     await tall(control);
     await wide(control);
   }
@@ -546,9 +546,8 @@ app.scene("a question held and its conversation left by the bar keeps no place a
       await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
     }
     await app.page.waitFor(`${QUESTION_AT_TOP} && window.e2eOnBody.size === 1`, { timeout: 20000 });
-    await app.page.click(`.tabbar .tab[href="#/"]`);
-    // The conversation left stays in the address, after the tilde, so a reload restores it.
-    await app.page.waitFor(`location.hash.split("~")[0] === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
+    await fromHome(app.page, "#/");
+    await app.page.waitFor(`location.hash === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
     await app.page.scrollSettled();
     assert.equal(await app.page.evaluate<number>("window.e2eOnBody.size"), 0, "nothing observes the body once the page is left");
   } finally {
@@ -666,39 +665,6 @@ app.scene("the next question typed before a send settles stays in the box, and b
   );
 });
 
-app.scene("the secretary opens beside the todo list at a laptop's width and shows the whole conversation", async () => {
-  await app.resize(DESKTOP);
-  await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector("${DOOR}") !== null`, { timeout: 15000 });
-  await app.page.click(DOOR);
-  const at = "#view > .prosopon-tile .panelbody";
-  // The header is drawn from the source's first window, so this waits for text.
-  await app.page.waitFor(`(document.querySelector("${at} .frameheader")?.textContent ?? "") !== ""`, { timeout: 15000 });
-  const header = await app.page.evaluate<string>(`document.querySelector("${at} .frameheader").textContent`);
-  assert.equal(/About /.test(header), false, "nothing is selected, so the secretary is the whole conversation");
-  assert.match(header, /Whole conversation/);
-  await app.page.waitFor(`document.querySelector("${at} .prosopon-talk") !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<number>(`document.scrollingElement.scrollTop`), 0, "showing the secretary must not scroll the todo list");
-  await app.page.waitFor(`document.querySelector("${at} #compose") !== null`, { timeout: 15000 });
-  const composeRect = await app.page.evaluate<{ top: number; bottom: number }>(
-    `(() => { const r = document.querySelector("${at} #compose").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`,
-  );
-  assert.ok(composeRect.top >= 0 && composeRect.bottom <= DESKTOP[1], "the secretary's composer is inside the viewport");
-
-  // A bare Enter sends where there is a keyboard.
-  await sendsFrom(at, "said beside the list by Send", "button");
-  await sendsFrom(at, "said beside the list by Enter", "Enter");
-
-  // A phone's width holds one pane, the one last pressed.
-  await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector("#view .panelbody #compose") !== null && document.querySelector("#view ${ROWS}") === null`, { timeout: 8000 });
-  await app.resize(DESKTOP);
-  await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`, { timeout: 8000 });
-  // Closed again by its own control, for the scenes after this one.
-  await app.page.click(CLOSE);
-  await app.page.waitFor(`document.querySelector("${DOOR}") !== null && document.querySelector("#view .panelbody") === null`);
-});
-
 /** The conversation page is the document's scroll box, and a sent question is held at its top with a window's room beneath it. */
 app.scene("a writer sends from the conversation page at desktop and phone width, and the composer stays on screen", async () => {
   for (const size of [DESKTOP, PHONE]) {
@@ -706,8 +672,6 @@ app.scene("a writer sends from the conversation page at desktop and phone width,
     const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
     await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 8000 });
-    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "no second secretary beside its own page");
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector("${DOOR}") === null`), true, "and no door to one");
     await sendsFrom("#view", `said on the page by Send at ${size[0]}`, "button");
     // A bare Enter is a new line on a phone; the chord sends at every width.
     await sendsFrom("#view", `said on the page by Enter at ${size[0]}`, size === PHONE ? "Ctrl+Enter" : "Enter");
@@ -1054,10 +1018,10 @@ app.scene("at a desk the conversations stand beside the conversation, and on a p
   assert.equal(await app.page.evaluate<string>(`location.hash`), "#/secretary/default", "the address is the hash a person has");
   await photographed("conversations-desk-beside");
   await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector("${BACK}")?.textContent.includes("Conversations") === true`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector('${UP}')?.getAttribute("aria-label") === "Up to Conversations"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("view").classList.contains("prosopon-tiled")`), false, "one page on a phone");
   await photographed("conversations-phone-over");
-  await app.page.click(BACK);
+  await app.page.click(UP);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .chatrow") !== null`, { timeout: 15000 });
   await photographed("conversations-phone-list");
 });
@@ -1074,7 +1038,7 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
   );
   const round = await app.page.evaluate<string>("location.hash");
   await app.page.click(".receipt a");
-  await app.page.waitFor(`location.hash.split("~")[0] === "#/secretary/memory"`, { timeout: 15000 });
+  await app.page.waitFor(`location.hash === "#/secretary/memory"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".memorypage .prosopon-group")].find((g) => g.querySelector("h2").textContent.startsWith("Preferences"))?.querySelector(".prosopon-item-title").textContent === "${fact}"`,
     { timeout: 15000 },
