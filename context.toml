@@ -636,19 +636,19 @@ use = 50856
 name = "tiles"
 path = "crates/tiles"
 shape = "crate"
-use = 16497
+use = 14236
 
 [[library.external]]
 name = "tileshost"
 path = "crates/tileshost"
 shape = "crate"
-use = 2902
+use = 8822
 
 [[library.external]]
 name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
-use = 10226
+use = 10118
 
 [[library.external]]
 name = "prosopon-store"
@@ -660,7 +660,7 @@ use = 25720
 name = "components"
 path = "crates/components"
 shape = "crate"
-use = 48768
+use = 51720
 
 [[library.external]]
 name = "typeset"
