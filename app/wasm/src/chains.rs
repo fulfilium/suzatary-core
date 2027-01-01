@@ -89,6 +89,13 @@ impl Chains {
         self.0.retain(|(held, ..)| held.as_str() != name);
     }
 
+    /// Whether the chain `name` is held, as a reading or as its failure: one that waits for the
+    /// box's policy or for an object a reading reads is not.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.0.iter().any(|(held, _)| held.as_str() == name)
+    }
+
     /// The chains of `known` (`[name, …]`) that a reading of `chain` at `at` (ISO, or `null` for
     /// the latest instant its objects stamp) reads, `chain` among them, as far as the chains held
     /// here say (`suzatary_signatures::chain_set::reads`).

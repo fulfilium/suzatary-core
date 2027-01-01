@@ -250,9 +250,11 @@ export namespace questions {
     const session = new core.Session()
 
     const todosOf = chains.todos
-    // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
-    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
-    const lacks = (c: chainsync.Chain): boolean => c.sync.sync.landed() && literals.lacking(c.store) > 0
+    // A chain the set does not hold is not read, only said to be unheld: the sync mark says what it waits for.
+    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && set.holds(c.name) ? (policyOf(c.store)?.untrusted ?? null) : null)
+    // Whether a fetch could make the set hold `c`. What a held chain still lacks, no reading reads: the sync fetches it,
+    // and it is not asked for here, since asking walks the whole chain.
+    const lacks = (c: chainsync.Chain): boolean => !set.holds(c.name) && c.sync.sync.landed() && literals.lacking(c.store) > 0
     const setNow = (named: readonly chainsync.Chain[]): void => {
       const changed = movedIn(session, named.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of named) {
@@ -262,17 +264,19 @@ export namespace questions {
       }
     }
     // Reads the chain `name` at `at` and no chain that it does not read: what a chain names is said by its own rows, so the
-    // chains it reads are found as they are held, starting from `name` alone. Each round fetches those chains' objects,
-    // awaits `first`, and runs `read` in the turn that finds none missing, since another tab's object can enter between
-    // turns. A chain whose fetch fails reads as unheld. `unless` is asked before each fetch, and what it answers ends the
-    // wait with no fetch.
-    const readAll = async <S, A, B = never>(name: string, at: string | null, first: () => Promise<S>, read: (given: S) => Now<A>, unless: (named: readonly chainsync.Chain[]) => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
+    // chains it reads are found as they are held, starting from `name` alone. Each round holds them as the device has
+    // them, fetches the objects of those a reading still waits for, awaits `first`, and runs `read` in the turn that finds
+    // none waiting, since another tab's object can enter between turns. A chain whose fetch fails reads as unheld.
+    // `unless` is asked before each fetch, and what it answers ends the wait with no fetch.
+    const readAll = async <S, A, B = never>(name: string, at: string | null, first: () => Promise<S>, read: (given: S) => Now<A>, unless: (unheld: readonly chainsync.Chain[]) => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
       const names = new Set([name])
       for (;;) {
         const named = await Promise.all([...names].map(n => chains.ready(n)))
-        const instead = await unless(named)
+        setNow(named)
+        const unheld = named.filter(lacks)
+        const instead = await unless(unheld)
         if (instead !== null) return instead
-        const fetched = await Promise.all(named.map(c => chains.readable(c.name).then(() => true, () => false)))
+        const fetched = await Promise.all(unheld.map(c => chains.readable(c.name).then(() => true, () => false)))
         const given = await first()
         setNow(named)
         const more = readsOf(set, name, chains.held().map(c => c.name), at).filter(n => !names.has(n))
@@ -405,9 +409,9 @@ export namespace questions {
           return null
         case "List":
           return chains.ready(q.chain).then(c => {
-            // Unheld unless the device keeps the objects of every chain read, so that reading them downloads none.
-            const far = async (named: readonly chainsync.Chain[]): Promise<Listed | null> =>
-              (await Promise.all(named.filter(lacks).map(c => literals.onDevice(c.store)))).every(Boolean) ? null : { type: "Unheld" }
+            // Unheld unless the device keeps the objects of every chain a reading waits for, so that reading them downloads none.
+            const far = async (unheld: readonly chainsync.Chain[]): Promise<Listed | null> =>
+              (await Promise.all(unheld.map(c => literals.onDevice(c.store)))).every(Boolean) ? null : { type: "Unheld" }
             // Held acts are read after the fetches: an act may be taken or let go while those wait.
             return readAll(c.name, q.at, () => stores.decisions.undoable(c.name), held => listed(c, q.at, held), q.here === true ? far : undefined)
           })

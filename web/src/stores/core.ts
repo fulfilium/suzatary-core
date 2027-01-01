@@ -285,6 +285,7 @@ export interface InboxBefore {
 export interface Chains {
   hold_chain: (name: string, chain: ChainStore) => string;
   drop: (name: string) => void;
+  holds: (name: string) => boolean;
   /** The chains of `known` that a reading of `chain` at `at` reads, as far as the chains held here say. */
   reads: (chain: string, known: string, at: string | null | undefined) => string;
   /** The set at `at`, read once, to link every term of one reading. */
