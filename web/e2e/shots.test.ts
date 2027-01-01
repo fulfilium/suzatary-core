@@ -2040,7 +2040,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerblock.assource") !== null && document.querySelector(".answerheld .heldshow") !== null`, { timeout: 15000 });
       await page.waitFor(ROUND_ENDED, { timeout: 15000 });
     },
-    undo: (page: Page): Promise<void> => page.resumeRequests(),
+    // The page is left first: one that still ran would draw the block, and the device would hold it for the other theme.
+    undo: async (page: Page): Promise<void> => {
+      await nothingOpen(page);
+      await page.resumeRequests();
+    },
   },
   // The first file opened: its name, and the button that saves it.
   {
@@ -2215,7 +2219,7 @@ const SHOTS: readonly Shot[] = [
       await new Promise((done) => setTimeout(done, 3000));
       const here = await page.evaluate<string>(HERE);
       await page.evaluate(`location.hash = "#/inbox"`);
-      await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".prosopon-tile[data-focus] .inboxpage") !== null`, { timeout: 8000 });
       await page.evaluate(`location.hash = ${JSON.stringify(here)}`);
       await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
     },
@@ -2927,8 +2931,7 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   await app.resize(size);
   await app.page.colorScheme(theme);
   let taken = 0;
-  // The shot before. A page goes on running as an act left it: the shot's own undo puts it back, and where there is none
-  // the next shot opens in a new document.
+  // The shot before. What it opened goes on running in its windows, so after an act the next shot opens in a new document.
   let last: Shot | undefined;
   for (const shot of SHOTS) {
     // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
@@ -2940,7 +2943,7 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (resized && label !== "phone") continue;
     if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
     if (shot.base === WRITE_BASE) await app.trust();
-    if (last?.act !== undefined && last.undo === undefined) await nothingOpen(app.page);
+    if (last?.act !== undefined) await nothingOpen(app.page);
     last = shot;
     await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
     if (!(await routed(app.page, shot.ready))) {

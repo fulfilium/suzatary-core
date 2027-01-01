@@ -549,6 +549,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const wide = await app.page.evaluate<number>(top);
   await tapped(app.page, reply);
   await app.page.waitFor(`document.querySelectorAll(".panelbody .turnheld[data-who=model]").length > 2`, { timeout: 30000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".prosopon-tile[data-focus] .panelcard") !== null`), true, "the talk keeps the focus beside the card it was opened from");
   const beside = await app.page.evaluate<number>(top);
   assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
