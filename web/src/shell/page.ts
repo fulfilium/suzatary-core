@@ -24,8 +24,6 @@ export namespace page {
     el("div", { id: "layers" }),
     // The More sheet, which is a sheet of the stack and so stands outside the tab bar (`shell/nav.ts`).
     el("div", { id: "morelayer" }),
-    // The palette and the shortcuts, over the whole page (`shell/sheet.ts`).
-    el("div", { id: "sheet" }),
   ]
 
   // This build's stylesheets, beside its `app.js`; settled once each has loaded or failed, so the body is drawn styled.

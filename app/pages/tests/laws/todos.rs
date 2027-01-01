@@ -2,7 +2,7 @@ use crate::common::*;
 use suzatary_pages::todo::EditMsg;
 use suzatary_pages::todoparts::{self as parts, Acting};
 
-type In = Input<todos::Hold, todos::Ask, todos::Listen>;
+type In = Input<todos::Hold, todos::Ask>;
 
 fn host(input: In) -> todos::Msg {
     todos::Msg::Host(Box::new(input))
@@ -82,7 +82,7 @@ fn refused() -> Answer {
 }
 
 fn list_host() -> impl Strategy<Value = todos::Msg> {
-    use todos::{Ask, Hold, Kept, Listen};
+    use todos::{Ask, Hold, Kept};
     let answered = |ask: Ask, answer: Answer| host(Input::Answered { ask, answer });
     let route = (prop::sample::select(vec!["", "a", "b"]), prop::sample::select(vec!["", "Shared words"]))
         .prop_map(|(selected, shared)| json!({"page": "todos", "conversation": null, "selected": selected, "shared": shared}));
@@ -96,15 +96,6 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         )),
         Just((Kept::Sheet, json!(true))),
         Just((Kept::Group, json!("work"))),
-    ];
-    let keys = prop_oneof![
-        (-2i32..3).prop_map(|by| json!({"type": "Move", "by": by})),
-        Just(json!({"type": "Open"})),
-        Just(json!({"type": "Close"})),
-        Just(json!({"type": "Act", "name": "done"})),
-        Just(json!({"type": "Search"})),
-        Just(json!({"type": "Add"})),
-        Just(json!({"type": "Escape"})),
     ];
     let act = Ask::Act(parts::Asked::Act {
         todo: "a".to_owned(),
@@ -120,10 +111,10 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         Ask::Act(parts::Asked::LetGo),
     ];
     prop_oneof![
-        held::<Hold, Ask, Listen>(Hold::Fold, list_fold()).prop_map(host),
-        held::<Hold, Ask, Listen>(Hold::Prices, list_prices()).prop_map(host),
-        held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
-        held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Fold, list_fold()).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Prices, list_prices()).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Unsent, list_unsent()).prop_map(host),
+        held::<Hold, Ask, prosopon::Never>(Hold::Route, route).prop_map(host),
         kept.prop_map(|(k, v)| heard(Hold::Kept(k), &v)),
         Just(answered(
             Ask::Added,
@@ -134,13 +125,6 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
             prop::sample::select(vec![taken(), refused()])
         )
             .prop_map(move |(ask, answer)| answered(ask, answer)),
-        keys.prop_map(|k| host(Input::Heard {
-            whose: viewtree::Whose::Person,
-            at: None,
-            id: String::new(),
-            ask: Listen::Keys,
-            frame: k.to_string()
-        })),
         any::<bool>().prop_map(|w| host(Input::Context(context(w)))),
     ]
 }
@@ -159,6 +143,14 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
         )
             .prop_map(|(place, todo)| Msg::Tap(Spot::new(place, todo))),
         Just(Msg::Find),
+        prop::sample::select(vec!["next|a", "past|b", ""])
+            .prop_map(|key| Msg::Cursor(key.to_owned())),
+        prop::sample::select(vec!["next", "past"])
+            .prop_map(|place| Msg::Open(Spot::new(place, "a"))),
+        Just(Msg::Close),
+        Just(Msg::Raise),
+        Just(Msg::Look),
+        Just(Msg::Escape),
         words().prop_map(Msg::Words),
         Just(Msg::Act("a".to_owned(), Verb::Done)),
         Just(Msg::Undo("a".to_owned(), Verb::Done)),
@@ -215,46 +207,6 @@ proptest! {
         let opens = if beside { suzatary_pages::runtime::Opens::Beside } else { suzatary_pages::runtime::Opens::Over };
         page_laws::<todos::Todos>(|| flags(Context { opens, ..context(writes) }), &msgs);
     }
-}
-
-/// The page answers Escape only while it has something to close, so its keys are one source whose
-/// value moves with the cursor, and a move that leaves them as they were restarts nothing.
-#[test]
-fn the_keys_are_a_source_that_moves_with_the_cursor() {
-    let (mut page, first) = Runtime::<todos::Todos>::start(todos::Flags {
-        context: context(true),
-        chain: "life".to_owned(),
-        served: Vec::new(),
-        now: 1_788_000_000_000,
-    });
-    let keys = Slot::Streamed(todos::Listen::Keys);
-    let has_escape = |page: &Runtime<todos::Todos>| {
-        let source = page.active().get(&keys).expect("the keys are a source");
-        printed(source)["keys"]
-            .as_array()
-            .is_some_and(|keys| keys.iter().any(|k| k == "Escape"))
-    };
-    assert!(!has_escape(&page), "nothing to close");
-    assert!(first.subs.iter().any(|s| matches!(s, viewtree::SubPatch::Start { slot, source: Sub::Keys { .. } } if *slot == keys)));
-    let tapped = page.send(todos::Msg::Tap(todos::Spot::new("next", "a")));
-    assert!(has_escape(&page), "a todo is open, so Escape closes it");
-    assert_eq!(tapped.subs.len(), 1, "only the keys moved");
-    let again = page.send(todos::Msg::Fold(
-        "waiting".to_owned(),
-        components::Fold::Open,
-    ));
-    assert_eq!(again.subs, Vec::new(), "keys the same restart nothing");
-    for left in ["the row closes", "the cursor leaves"] {
-        assert!(has_escape(&page), "{left}");
-        page.send(host(Input::Heard {
-            whose: viewtree::Whose::Person,
-            at: None,
-            id: String::new(),
-            ask: todos::Listen::Keys,
-            frame: json!({"type": "Escape"}).to_string(),
-        }));
-    }
-    assert!(!has_escape(&page), "nothing to close again");
 }
 
 /// One action of a generated store: what `todos open` orders it by, its last day, and the action

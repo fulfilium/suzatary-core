@@ -1,5 +1,5 @@
 /**
- * `app/pages/tests/laws/keys.rs` pins what a key means; this file checks the meaning is wired in a browser: `j` reaches the
+ * Each page's offers say what a key means (`app/pages/src/todos/keys.rs`, `app/pages/src/keys.rs`); this file checks the meaning is wired in a browser: `j` reaches the
  * list's cursor, `/` lands the caret in the search field, and Ctrl-K opens the palette. The cursor is asserted through
  * `document.activeElement`, because focus is what the app made the cursor (`app/pages/src/todos.rs`), so a test that
  * read a private variable would pass while the ring was elsewhere.
@@ -68,14 +68,34 @@ app.scene("slash puts the caret in the search field, and the field then owns the
     assert.equal(await app.page.evaluate<string>(`document.querySelector("[data-field=search]").value`), key, `${key} typed into the field, focus on ${await seen()}`);
     assert.equal(await app.page.evaluate<string>(`window.location.hash`), before, `${key} in the field moved the page`);
     await app.page.press("Escape");
-    // Cleared, because the search is part of the remembered filter and the scenes below share this profile.
-    await app.page.evaluate(`(() => {
-      const field = document.querySelector("[data-field=search]");
-      field.value = "";
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`);
+    // Escape shut the search and dropped its words, so the scenes below, which share this profile, see the whole list.
+    await app.page.waitFor(`document.querySelector("[data-field=search]") === null`);
     await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
   }
+});
+
+// The source field's completion menu takes Escape, so the sheet that holds the field hears only the next one.
+app.scene("a field that takes Escape keeps the page as it is", async () => {
+  await app.open(WRITE_BASE);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.querySelector(".prosopon-sourcefield-text") !== null`);
+  await app.page.type(".prosopon-sourcefield-text", "#ci");
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-menu:not([hidden]) .prosopon-sourcefield-item") !== null`, { timeout: 30000 });
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-menu:not([hidden])") === null`);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("${ADD_SHEET}") !== null`), true, "the Escape that shut the menu shut the sheet too");
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
+});
+
+app.scene("a refused key says why where it is seen", async () => {
+  await app.open(BASE);
+  await app.page.waitFor(IN_PRICE_ORDER);
+  await app.page.press("x");
+  await app.page.waitFor(`document.querySelector(".prosopon-keys-why") !== null`);
+  const onTop = `(w => { const r = w.getBoundingClientRect(); return w.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })(document.querySelector(".prosopon-keys-why"))`;
+  assert.equal(await app.page.evaluate<boolean>(onTop), true, "the words are off the window or under something");
 });
 
 // Every field a page draws that takes text, on the pages that draw fields, as a writer sees them.
@@ -146,13 +166,13 @@ app.scene("Ctrl-K opens the palette and typing filters it", async () => {
   );
 });
 
-// A row of the palette that stands for a key hands that key to the page beneath, which the sheet's own keys had held.
+// A row of the palette does on the page beneath what its key does there.
 app.scene("the palette's Search row gives the list below it the slash key", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
   await app.page.waitFor(`document.querySelector('[data-layer="find"] .palette') !== null`);
   await app.page.type(".palettefield", "search todos");
-  await app.page.waitFor(`[...document.querySelectorAll(".palrow .pallabel")].some((l) => l.textContent === "Search this list")`);
+  await app.page.waitFor(`[...document.querySelectorAll(".palrow .pallabel")].some((l) => l.textContent === "Search todos")`);
   await app.page.press("Enter");
   await focusReaches("Enter on the Search row", `a?.dataset.field === "search"`);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('[data-layer="find"]').length`), 0, "the row lets the palette go");

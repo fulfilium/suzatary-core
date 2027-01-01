@@ -1,9 +1,11 @@
 //! The places the bar offers, in its order: the one list the bar, the sheet, the crumbs and `g` read.
 
+use components::{Can, Offers, Verb, offers};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use tiles::Page;
+use viewtree::Stroke::Char;
 
 use crate::route::{Kind, Route};
 use crate::settings::Section;
@@ -16,8 +18,6 @@ pub(crate) struct Destination {
     pub(crate) route: Route,
     pub(crate) label: &'static str,
     pub(crate) part: Part,
-    /// The key that goes there after `g`, if one does.
-    pub(crate) key: Option<char>,
 }
 
 /// Where the More sheet offers a destination the bar has no room for: with the places, or in the
@@ -32,25 +32,14 @@ pub(crate) enum Part {
 /// In the bar's order. Briefing is today's briefing.
 #[must_use]
 pub(crate) fn all() -> [Destination; 8] {
-    let at = |route, label, part, key| Destination {
-        route,
-        label,
-        part,
-        key,
-    };
+    let at = |route, label, part| Destination { route, label, part };
     [
-        at(Route::Todos, "Todos", Part::Places, Some('t')),
-        at(
-            Route::Inbox { open: None },
-            "Inbox",
-            Part::Places,
-            Some('i'),
-        ),
+        at(Route::Todos, "Todos", Part::Places),
+        at(Route::Inbox { open: None }, "Inbox", Part::Places),
         at(
             Route::Secretary { topics: Vec::new() },
             "Secretary",
             Part::Places,
-            Some('s'),
         ),
         at(
             Route::Briefing {
@@ -58,7 +47,6 @@ pub(crate) fn all() -> [Destination; 8] {
             },
             "Briefing",
             Part::Places,
-            Some('b'),
         ),
         at(
             Route::Mail {
@@ -67,7 +55,6 @@ pub(crate) fn all() -> [Destination; 8] {
             },
             "Mail",
             Part::Places,
-            Some('m'),
         ),
         at(
             Route::Calendar {
@@ -75,15 +62,27 @@ pub(crate) fn all() -> [Destination; 8] {
             },
             "Calendar",
             Part::Places,
-            None,
         ),
-        at(
-            Route::Settings { at: Section::Top },
-            "Settings",
-            Part::App,
-            None,
-        ),
-        at(Route::About, "About", Part::App, None),
+        at(Route::Settings { at: Section::Top }, "Settings", Part::App),
+        at(Route::About, "About", Part::App),
+    ]
+}
+
+const TODOS: Verb = Verb::new("Todos", &[Char('t')]);
+const INBOX: Verb = Verb::new("Inbox", &[Char('i')]);
+const SECRETARY: Verb = Verb::new("Secretary", &[Char('s')]);
+const BRIEFING: Verb = Verb::new("Briefing", &[Char('b')]);
+const MAIL: Verb = Verb::new("Mail", &[Char('m')]);
+
+/// The places that have a key after `g`, in the bar's order, each going there as `go` says.
+pub(crate) fn go_to<M: Clone + 'static>(go: impl Fn(Route) -> M) -> Offers<M> {
+    let [todos, inbox, secretary, briefing, mail, ..] = all();
+    offers![
+        TODOS => Can::now(go(todos.route)),
+        INBOX => Can::now(go(inbox.route)),
+        SECRETARY => Can::now(go(secretary.route)),
+        BRIEFING => Can::now(go(briefing.route)),
+        MAIL => Can::now(go(mail.route)),
     ]
 }
 
@@ -186,7 +185,10 @@ pub(crate) fn of(route: &Route) -> Destination {
 mod tests {
     // The one list of places: every destination is a route that parses back to itself.
 
-    use super::{Part, all};
+    use components::{Keyboard, Pressed};
+    use viewtree::Moment;
+
+    use super::{Part, all, go_to};
     use crate::route::Route;
 
     #[test]
@@ -200,5 +202,37 @@ mod tests {
         };
         let parts: Vec<u8> = all().iter().map(|d| rank(&d.part)).collect();
         assert!(parts.is_sorted(), "the places first, then the app's");
+    }
+
+    /// Every key after `g` is a place of the bar, under its words and going to its route.
+    #[test]
+    fn each_key_after_g_names_a_place_of_the_bar_and_goes_there() {
+        #[derive(Clone)]
+        enum Msg {
+            Keys(Pressed<Msg>),
+            Go(Route),
+        }
+        let mut keyboard = Keyboard::default();
+        let mut reached = Vec::new();
+        keyboard
+            .clone()
+            .over(go_to(Msg::Go), Msg::Keys)
+            .rows()
+            .into_iter()
+            .for_each(|row| {
+                let Some(Msg::Keys(pressed)) = row.can.ok().map(|does| does.call(Moment(0))) else {
+                    panic!("{} cannot go", row.words);
+                };
+                let Some(Msg::Go(route)) = keyboard.heard(pressed) else {
+                    panic!("{} goes nowhere", row.words);
+                };
+                reached.push((row.words, route));
+            });
+        let places: Vec<(String, Route)> = all()
+            .into_iter()
+            .take(reached.len())
+            .map(|d| (d.label.to_owned(), d.route))
+            .collect();
+        assert_eq!(reached, places);
     }
 }

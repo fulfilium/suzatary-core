@@ -1,25 +1,23 @@
 // The command palette: the rows typed words find at once, and the mail asked for once typing rests.
 
-use std::collections::BTreeSet;
-
 use suzatary_api::wire::MailSearchPayload;
 use suzatary_topics::wire::topics::{ConversationsPayload, RowWords};
 use viewtree::Attr::{
-    AriaLabel, AriaSelected, Autocomplete, Class, Data, Placeholder, Role, Spellcheck, Type, Value,
+    AriaDisabled, AriaLabel, AriaSelected, Autocomplete, Class, Data, Placeholder, Role,
+    Spellcheck, Type, Value,
 };
 use viewtree::kit::Reading;
 use viewtree::node::{Key, el};
-use viewtree::{Node, Tag, view};
+use viewtree::{Node, Stroke, Tag, view};
 
 use crate::chats::DEBOUNCE_MS;
 use crate::chrome::told;
 use crate::destination;
-use crate::keys;
 use crate::named::Known;
 use crate::places::{GLANCE, Question};
 use crate::rank::{Folded, Needle, rank};
 use crate::route::Route;
-use crate::runtime::{Effect, KeyKind, Keyed};
+use crate::runtime::Effect;
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -42,17 +40,31 @@ viewtree::kinded!(Ask: Opened, Rested, Mail);
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Then {
     Go(Route),
-    /// The page beneath is given this key.
-    Press(Keyed),
-    /// The shortcuts sheet in place of the palette.
-    Keys,
+    /// The act of the page beneath that has these words.
+    Do(String),
+}
+
+/// Whether a row can be taken.
+#[derive(Debug, Clone, PartialEq)]
+enum Does {
+    Takes(Then),
+    /// It cannot, in words.
+    Not(String),
+}
+
+/// What stands at the end of a row.
+#[derive(Debug, Clone, PartialEq)]
+enum Hint {
+    Words(String),
+    /// Each way to press it.
+    Keys(Vec<Vec<Stroke>>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {
     label: String,
-    hint: String,
-    then: Then,
+    hint: Hint,
+    does: Does,
     /// What the typed words are matched against.
     search: Folded,
 }
@@ -61,10 +73,28 @@ impl Row {
     fn new(label: &str, hint: &str, search: &str, then: Then) -> Row {
         Row {
             label: label.to_owned(),
-            hint: hint.to_owned(),
-            then,
+            hint: Hint::Words(hint.to_owned()),
+            does: Does::Takes(then),
             search: Folded::of(search),
         }
+    }
+
+    /// An act of the page beneath, pressed by `keys`, or why it cannot be done now.
+    pub(crate) fn act(words: &str, keys: Vec<Vec<Stroke>>, can: Result<(), String>) -> Row {
+        let (hint, does) = match can {
+            Ok(()) => (Hint::Keys(keys), Does::Takes(Then::Do(words.to_owned()))),
+            Err(why) => (Hint::Words(why.clone()), Does::Not(why)),
+        };
+        Row {
+            label: words.to_owned(),
+            hint,
+            does,
+            search: Folded::of(words),
+        }
+    }
+
+    fn can(&self) -> bool {
+        matches!(self.does, Does::Takes(_))
     }
 }
 
@@ -103,8 +133,7 @@ pub(crate) struct Find {
     typed: String,
     /// The chosen row, counted over every row shown.
     at: usize,
-    /// The places and the commands.
-    fixed: Vec<Row>,
+    places: Vec<Row>,
     known: Known,
     todos: Vec<Row>,
     talks: Talks,
@@ -125,6 +154,8 @@ pub(crate) enum Ev {
 /// The rows shown, in the order the chosen one moves over them.
 struct Shown<'a> {
     local: Vec<&'a Row>,
+    /// Acts that cannot be done now, which the chosen row passes over.
+    refused: Vec<&'a Row>,
     mail: Group<'a>,
     talks: Group<'a>,
 }
@@ -146,6 +177,7 @@ impl<'a> Group<'a> {
 }
 
 impl<'a> Shown<'a> {
+    /// The rows that can be taken.
     fn all(&self) -> Vec<&'a Row> {
         let mut all = self.local.clone();
         all.extend_from_slice(self.mail.rows());
@@ -160,45 +192,17 @@ fn asks_box(typed: &str) -> bool {
 }
 
 impl Find {
-    /// `keys` is what the page beneath answers: the commands that press one are offered.
     #[must_use]
-    pub(crate) fn open(keys: &BTreeSet<KeyKind>) -> Find {
-        let mut fixed: Vec<Row> = destination::all()
+    pub(crate) fn open() -> Find {
+        let places = destination::all()
             .into_iter()
             .map(|d| Row::new(d.label, "go", &format!("go {}", d.label), Then::Go(d.route)))
             .collect();
-        fixed.push(Row::new(
-            "Ask the secretary",
-            "ask",
-            "ask the secretary anywhere question",
-            Then::Go(keys::ask()),
-        ));
-        let presses = [
-            (KeyKind::Add, Keyed::Add, "New todo", "add", "new todo add"),
-            (
-                KeyKind::Search,
-                Keyed::Search,
-                "Search this list",
-                "search",
-                "search todos filter",
-            ),
-        ];
-        for (answers, key, label, hint, search) in presses {
-            if keys.contains(&answers) {
-                fixed.push(Row::new(label, hint, search, Then::Press(key)));
-            }
-        }
-        fixed.push(Row::new(
-            "Keyboard shortcuts",
-            "help",
-            "keyboard shortcuts help",
-            Then::Keys,
-        ));
         Find {
             stage: Stage::Opening,
             typed: String::new(),
             at: 0,
-            fixed,
+            places,
             known: Known::default(),
             todos: Vec::new(),
             talks: Talks::Loading,
@@ -231,7 +235,6 @@ impl Find {
                 )
             })
             .collect();
-        self.keep_at();
     }
 
     pub(crate) fn talks(&mut self, rows: Reading<ConversationsPayload>) {
@@ -262,7 +265,6 @@ impl Find {
                     .collect(),
             ),
         };
-        self.keep_at();
     }
 
     /// New words: the first row is chosen, and mail is asked for once the typing has rested.
@@ -334,47 +336,66 @@ impl Find {
             }
             Err(_) => Mail::Failed,
         };
-        self.keep_at();
     }
 
-    pub(crate) fn move_by(&mut self, by: i8) {
-        let n = self.shown().all().len();
+    /// The chosen row among `n`, which readings that move may have left past the end.
+    fn chosen_of(&self, n: usize) -> usize {
+        self.at.min(n.saturating_sub(1))
+    }
+
+    pub(crate) fn move_by(&mut self, acts: &[Row], by: i8) {
+        let n = self.shown(acts).all().len();
         if n > 0 {
-            self.at = (self.at + n).saturating_add_signed(isize::from(by)) % n;
+            self.at = (self.chosen_of(n) + n).saturating_add_signed(isize::from(by)) % n;
         }
     }
 
     /// What choosing the row at `at` does.
     #[must_use]
-    pub(crate) fn choose(&self, at: usize) -> Option<Then> {
-        self.shown().all().get(at).map(|r| r.then.clone())
+    pub(crate) fn choose(&self, acts: &[Row], at: usize) -> Option<Then> {
+        match &self.shown(acts).all().get(at)?.does {
+            Does::Takes(then) => Some(then.clone()),
+            Does::Not(_) => None,
+        }
     }
 
     /// What Enter chooses.
     #[must_use]
-    pub(crate) fn chosen(&self) -> Option<Then> {
-        self.choose(self.at)
+    pub(crate) fn chosen(&self, acts: &[Row]) -> Option<Then> {
+        let n = self.shown(acts).all().len();
+        self.choose(acts, self.chosen_of(n))
     }
 
-    fn keep_at(&mut self) {
-        let n = self.shown().all().len();
-        self.at = self.at.min(n.saturating_sub(1));
-    }
-
-    fn shown(&self) -> Shown<'_> {
+    fn shown<'a>(&'a self, acts: &'a [Row]) -> Shown<'a> {
         let needle = Needle::of(&self.typed);
-        let texts = self.fixed.iter().chain(&self.todos);
-        let local = rank(&needle, texts.map(|r| &r.search), MOST)
+        let (open, shut): (Vec<&Row>, Vec<&Row>) = acts.iter().partition(|r| r.can());
+        let texts: Vec<&Row> = self
+            .places
+            .iter()
+            .chain(open.iter().copied())
+            .chain(&self.todos)
+            .collect();
+        // Nothing typed: every place and every act, then todos while there is room.
+        let (most, refused) = if self.typed.trim().is_empty() {
+            (MOST.max(self.places.len() + open.len()), Vec::new())
+        } else {
+            let found = rank(&needle, shut.iter().map(|r| &r.search), shut.len());
+            (
+                MOST,
+                found
+                    .into_iter()
+                    .filter_map(|i| shut.get(i).copied())
+                    .collect(),
+            )
+        };
+        let local = rank(&needle, texts.iter().map(|r| &r.search), most)
             .into_iter()
-            .filter_map(|i| {
-                self.fixed
-                    .get(i)
-                    .or_else(|| self.todos.get(i - self.fixed.len()))
-            })
+            .filter_map(|i| texts.get(i).copied())
             .collect();
         if !asks_box(&self.typed) {
             return Shown {
                 local,
+                refused,
                 mail: Group::Nothing,
                 talks: Group::Nothing,
             };
@@ -399,21 +420,29 @@ impl Find {
                 }
             }
         };
-        Shown { local, mail, talks }
+        Shown {
+            local,
+            refused,
+            mail,
+            talks,
+        }
     }
 
-    pub(crate) fn view(&self) -> Node<Ev> {
-        let shown = self.shown();
+    pub(crate) fn view(&self, acts: &[Row]) -> Node<Ev> {
+        let shown = self.shown(acts);
+        let chosen = self.chosen_of(shown.all().len());
         let mut at = 0;
         let mut row = |r: &Row| {
-            let on = at == self.at;
+            let on = at == chosen;
             at += 1;
             view! { Button {Type => "button", Class => if on { "palrow on" } else { "palrow" }, Role => "option", AriaSelected => if on { "true" } else { "false" }} @click(Ev::Chose(at - 1)) [
-                view! { Span "pallabel" [r.label.as_str()] },
-                view! { Span "palhint" [r.hint.as_str()] },
+                drawn(r),
             ] }
         };
         let mut rows: Vec<Node<Ev>> = shown.local.iter().map(|r| row(r)).collect();
+        rows.extend(shown.refused.iter().map(|r| {
+            view! { Div "palrow shut" {Role => "option", AriaDisabled => "true"} [drawn(r)] }
+        }));
         for (label, group) in [("Mail", &shown.mail), ("Conversations", &shown.talks)] {
             match group {
                 Group::Nothing => {}
@@ -448,6 +477,18 @@ impl Find {
             told("", "↑ ↓ to move, Enter to go, Escape to close."),
         ] }
     }
+}
+
+/// A row's words and what stands after them.
+fn drawn(r: &Row) -> Vec<Node<Ev>> {
+    let hint = match &r.hint {
+        Hint::Words(words) => vec![viewtree::node::text(words.as_str())],
+        Hint::Keys(keys) => keys.iter().flatten().map(|&key| key.keycap()).collect(),
+    };
+    vec![
+        view! { Span "pallabel" [r.label.as_str()] },
+        view! { Span "palhint" [hint] },
+    ]
 }
 
 /// The field's own keys; every other key is the field's.

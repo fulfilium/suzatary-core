@@ -2009,37 +2009,6 @@ footer {
   }
 }
 
-/* --- the shortcuts sheet, and the palette (app/pages/src/sheet.rs): a sheet of the app's one stack ---- */
-
-.shortcutlist {
-  display: grid;
-  grid-template-columns: fit-content(9rem) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--s-with) var(--s-3);
-  margin: 0 0 var(--s-3);
-}
-
-.shortcutlist dt {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-near);
-}
-
-.shortcutlist dd {
-  margin: 0;
-  color: var(--note);
-}
-
-#sheet .shortcutlist code {
-  font: var(--t-code);
-  background: var(--mark);
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  padding: var(--s-0h) var(--s-1h);
-  white-space: nowrap;
-}
-
 /* The keyboard cursor is the focus ring, made unmissable on a card. */
 .card:has(> .cardopen:focus-visible) {
   outline: 2px solid var(--act);
@@ -2048,6 +2017,30 @@ footer {
 }
 
 /* --- the command palette -------------------------------------------------- */
+
+/* A page and its keys (app/pages/src/keyed.rs). It has a box of its own: the walk for the rows in view
+   (web/src/prosopon/still.ts) passes over an element with none, and then a reading moves rows under the finger. */
+.keyed {
+  display: block;
+}
+
+/* What the last key left: the keys that can follow it, or why it did nothing. It floats over the foot of the window,
+   as a notice does, so the page does not move. */
+.keys-foot[data-foot] {
+  padding-inline: var(--gutter);
+  pointer-events: none;
+}
+
+.keys-foot .prosopon-keys-why,
+.keys-foot .prosopon-keys-after {
+  max-width: var(--m-reading);
+  margin: 0 auto var(--s-apart);
+  padding: var(--s-with) var(--s-apart);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  pointer-events: auto;
+}
 
 .palette {
   display: flex;
@@ -2063,7 +2056,8 @@ footer {
   display: flex;
   flex-direction: column;
   gap: var(--s-near);
-  max-height: 46vh;
+  /* The height ends halfway down a row, so a list that goes on shows that it does. */
+  max-height: calc(round(down, 46vh - var(--tap) / 2, var(--tap) + var(--s-near)) + var(--tap) / 2);
   overflow-y: auto;
 }
 
@@ -2087,6 +2081,13 @@ footer {
 
 .palrow.on {
   background: var(--chosen);
+}
+
+/* What cannot be done now stays readable, with why, and is not pressed. */
+.palrow.shut {
+  cursor: default;
+  color: var(--note);
+  flex-wrap: wrap;
 }
 
 .pallabel {
