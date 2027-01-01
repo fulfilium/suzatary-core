@@ -348,6 +348,10 @@ const READINGS: readonly Reading[] = [
       await app.resize([PHONE[0], 300]);
       await app.page.wheel(1000000);
       await app.page.scrollSettled();
+      // The question came from the terminal, and no frame the page read need have held it: left unseen, it counts as new.
+      await app.page.evaluate(`[...document.querySelectorAll(".prosopon-talk .prosopon-message")].find((m) => m.textContent.includes("give me a rendered answer")).scrollIntoView({ block: "center" })`);
+      await app.page.scrollSettled();
+      await app.page.waitFor(`!/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 8000 });
       await app.page.wheel(-1000000);
       await app.page.scrollSettled();
       await new Promise((later) => setTimeout(later, 600));
@@ -380,6 +384,7 @@ for (const page of READINGS) {
     await untilReplica(app.page);
     const at = await page.open();
     await updatesPicture(app.page, page.name, "1-at-rest");
+    assert.doesNotMatch(await app.page.evaluate<string>(WORDS), /^\d+ (new|updates?)/, "no updates line stands on a page at rest");
     // A reader has touched the page: until then a page reports an empty window and holds nothing back.
     await touched();
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
