@@ -11,7 +11,7 @@ use ts_rs::TS;
 use viewtree::{Node, Program, view};
 
 use crate::actions::ordered;
-use crate::chrome::{self, Chrome, Masthead, Shape, Width};
+use crate::chrome::{self, Chrome, Masthead, Width};
 use crate::held::{Folded, Unsents};
 use crate::pile::Taps;
 use crate::places::Place;
@@ -365,7 +365,6 @@ impl Program for Typst {
             masthead: Masthead::Page,
             legend: None,
             now: Vec::new(),
-            shape: Shape::Rows,
         };
         let status = match &m.fold {
             Some(_) => chrome::Status::Quiet,

@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { SCROLLER, newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
+import { SCROLLER, newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES, wheelShown } from "./harness"
 
 const app = await suite("lines")
 
@@ -303,7 +303,7 @@ app.scene("the list draws and the badge is counted with no request for the lines
   await app.page.evaluate(`void (location.hash = "#/secretary/default")`)
   await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 })
   await app.page.waitFor(`${REPLICA_ROWS}.then((rows) => rows.length > 0)`, { timeout: 20000 })
-  await app.page.waitFor(`document.querySelector(".chats .placeholder") === null`, { timeout: 15000 })
+  await app.page.waitFor(`document.querySelector(".chats .prosopon-awaiting") === null`, { timeout: 15000 })
   await app.page.waitFor(`${rowsOf("suzatary", "content")}.then((rows) => rows.length > 0)`, { timeout: 15000 })
   await app.page.cold(false)
 })
@@ -365,12 +365,12 @@ app.scene("a conversation this device does not hold says so with no box, and sho
   await app.page.failRequests(["/api/", "/events"])
   try {
     await app.page.navigate(`${WRITE_BASE}/?away=1#/secretary/${id}`)
-    // The placeholder fades in after a delay: pictured once it is drawn.
-    await app.page.waitFor(`[...document.querySelectorAll(".transcriptcontent .placeholder")].some((p) => getComputedStyle(p).opacity === "1")`, { timeout: 15000 })
+    // The wheel shows after a delay: pictured once it does.
+    await app.page.waitFor(wheelShown(".transcriptcontent"), { timeout: 15000 })
     await pictureAway("1-on-its-way")
     await app.page.waitFor(`${NOTHERE}?.hidden === false`, { timeout: 30000 })
     assert.equal(await app.page.evaluate<string>(`${NOTHERE}.textContent`), "This conversation is not on this device. It comes when the box is back.")
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".transcriptcontent .placeholder") === null`), true, "nothing is drawn as on its way")
+    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".transcriptcontent .prosopon-awaiting") === null`), true, "nothing is drawn as on its way")
     await pictureAway("2-offline")
     await app.page.evaluate(`void (window.stayed = true)`)
   } finally {

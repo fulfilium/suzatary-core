@@ -260,7 +260,7 @@ app.scene("at 960 by 900, a conversation opened from the inbox stands beside it 
   const [bar, compose, tile] = await app.page.evaluate<[number, number, number]>(`(() => { const c = document.querySelector(".prosopon-tile .conversation > .pagebody > .compose"); return [document.querySelector("#bar").getBoundingClientRect().top, c.getBoundingClientRect().bottom, c.closest(".prosopon-tile").getBoundingClientRect().bottom]; })()`);
   assert.ok(Math.abs(compose - bar) <= 1, `the composer ends at ${compose}, on the bar (from ${bar})`);
   // The conversation draws no list of conversations of its own: that list is a page, opened as a tile.
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".prosopon-tile .conversation .chatrow") === null`), true, "no column squeezes the conversation");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".prosopon-tile .conversation .chatsections") === null`), true, "no column squeezes the conversation");
   assert.ok(compose <= tile + 0.5, `the composer ends at ${compose}, inside its tile (to ${tile})`);
   await app.page.screenshot(join(OUT, "compose-960.png"));
   await app.resize(PHONE);

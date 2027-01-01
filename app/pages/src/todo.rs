@@ -33,8 +33,7 @@ use viewtree::{Node, Program, view};
 
 use crate::card::NO_SUBJECT;
 use crate::chrome::{
-    self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark, para,
-    placeholder, state, told, value,
+    self, Chrome, Masthead, Pressing, Status, Width, chip, link, mark, para, state, told, value,
 };
 
 use crate::editing::{self, Editable, Editing, Stored};
@@ -1025,7 +1024,6 @@ impl Model {
             masthead: Masthead::Page,
             legend: None,
             now: Vec::new(),
-            shape: Shape::Lines,
         };
         let (head, body) = match entry {
             Some(e) => (self.head(e), self.body(e)),
@@ -1149,7 +1147,7 @@ impl Model {
         let build = self.payload().filter(|p| p.builder.is_some() && is_open(e)).map(|_| {
             let idle = || view! { Button "act act-build" {Type => "button"} @click(Msg::Build) ["Build it"] };
             match self.asks.about(&self.build()).or(self.filing) {
-                Pending::Waiting => view! { Span "buildwaiting" [inline_wait(), "Building…"] },
+                Pending::Waiting => view! { Span "buildwaiting" ["Building…"] },
                 Pending::Refused { e } => view! { Span "buildwaiting" [para("problem", e), idle()] },
                 Pending::Quiet => idle(),
             }
@@ -1323,7 +1321,7 @@ impl Model {
                 ] },
             ] },
             Pressing::Running => {
-                view! { Button "sincedismiss" {Type => "button", Disabled => true} [inline_wait(), "Resetting this copy…"] }
+                view! { Button "sincedismiss" {Type => "button", Disabled => true} ["Resetting this copy…"] }
             }
         }
     }
@@ -1459,7 +1457,7 @@ impl Model {
         }
         let inside = match &self.thirty {
             Thirty::Unasked => return None,
-            Thirty::Asked(_) => placeholder(Shape::Lines),
+            Thirty::Asked(_) => components::waiting(chrome::LOADING),
             Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
             Thirty::Answered { said: Ok(days), .. } => match &days.own {
                 Sampled::Nothing => return None,

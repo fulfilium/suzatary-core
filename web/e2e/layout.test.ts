@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, converse, longDigestCard, PHONE, PROPOSED_BASE, required, suite, tapped, topicRounds, WRITE_BASE, ROWS } from "./harness";
+import { BASE, converse, longDigestCard, longRow, LONG_ROW, PHONE, PROPOSED_BASE, required, suite, tapped, SHORT_ROW, topicRounds, WIDE, WRITE_BASE, ROWS } from "./harness";
 import type { Page } from "./cdp";
 import layoutlaws from "./layoutlaws";
 
@@ -21,6 +21,8 @@ interface ListPage {
 
 const asIs = async (): Promise<void> => {};
 
+const CONVERSATIONS: ListPage = { name: "Conversations", base: WRITE_BASE, hash: "#/conversations", rows: ".chatsections .prosopon-pile > li", title: ".prosopon-item-title", world: (page) => longRow(page) };
+
 const PAGES: readonly ListPage[] = [
   { name: "Todos", base: BASE, hash: "#/", rows: ROWS, title: ".rowtitle", world: asIs },
   { name: "Todos of a store that prices", base: required("E2E_BASE_PLANNED"), hash: "#/", rows: ROWS, title: ".rowtitle", world: asIs },
@@ -28,7 +30,7 @@ const PAGES: readonly ListPage[] = [
   { name: "Inbox of a writer", base: WRITE_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
   { name: "Secretary", base: PROPOSED_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: asIs },
   { name: "Secretary with topics", base: WRITE_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: topicRounds },
-  { name: "Conversations", base: WRITE_BASE, hash: "#/conversations", rows: ".chatrow", title: ".chattitle", world: asIs },
+  CONVERSATIONS,
   {
     name: "Memory",
     base: WRITE_BASE,
@@ -87,5 +89,25 @@ app.scene("every list page keeps its titles whole, its text inside its rows and 
     if (rows.length === 0) broken.push(`${p.name}: no row is drawn as ${p.rows}`);
     broken.push(...layoutlaws.broken(rows).map((b) => `${p.name}, ${b.row}: law ${b.law}: ${b.said}`));
   }
+  assert.deepEqual(broken, []);
+});
+
+app.scene("a conversation's row stays as tall as any other, whatever its words, and no list is wider than its window", async () => {
+  await longRow(app.page);
+  const broken: string[] = [];
+  for (const size of [PHONE, WIDE]) {
+    await app.resize(size);
+    await app.page.navigate(`${WRITE_BASE}/#/conversations`);
+    const rows = await settled(app.page, CONVERSATIONS);
+    broken.push(...layoutlaws.broken(rows).map((b) => `${size[0]} px, ${b.row}: law ${b.law}: ${b.said}`));
+    const [long, short, over] = await app.page.evaluate<[number, number, number]>(`(() => {
+      const rows = [...document.querySelectorAll(".chatsections .prosopon-pile > li")];
+      const tall = (title) => rows.find((r) => r.querySelector(".prosopon-item-title").textContent === title).getBoundingClientRect().height;
+      return [tall(${JSON.stringify(LONG_ROW)}), tall(${JSON.stringify(SHORT_ROW)}), document.documentElement.scrollWidth - document.documentElement.clientWidth];
+    })()`);
+    if (Math.abs(long - short) > 1) broken.push(`${size[0]} px: the long row is ${long} tall and the short one ${short}`);
+    if (over > 0) broken.push(`${size[0]} px: the page is ${over} px wider than its window`);
+  }
+  await app.resize(PHONE);
   assert.deepEqual(broken, []);
 });

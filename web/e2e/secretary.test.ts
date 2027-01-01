@@ -935,15 +935,15 @@ app.scene("search finds what was said and a hit opens its conversation", async (
   );
   await app.page.waitFor(`document.querySelector("#chatsearch") !== null`, { timeout: 15000 });
   await app.page.type("#chatsearch", "zephyr");
-  await app.page.waitFor(`document.querySelector(".chathit") !== null`, { timeout: 15000 });
-  const excerpt = await app.page.evaluate<string>(`document.querySelector(".chathit .chatlast").textContent`);
+  await app.page.waitFor(`document.querySelector(".chathits .prosopon-item") !== null`, { timeout: 15000 });
+  const excerpt = await app.page.evaluate<string>(`document.querySelector(".chathits .prosopon-fact").textContent`);
   assert.equal(excerpt, "You: when is the zephyr filing due");
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll(".streamround").length`),
     0,
     "a search replaces the stream while it is on",
   );
-  await app.page.click(".chathit");
+  await app.page.click(".chathits a");
   await app.page.waitFor(`${HERE} === "#/secretary/default"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
@@ -977,9 +977,9 @@ app.scene("at a desk a conversation taken out stands beside the list, and on a p
   await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
   await app.page.waitFor(`document.querySelector('${TAKE_OUT}') !== null && document.querySelector("#compose") !== null`, { timeout: 15000 });
   await app.page.click(TAKE_OUT);
-  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled > .prosopon-tile .conversations .chatrow.current") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled > .prosopon-tile .conversations a[aria-current=true]") !== null`, { timeout: 15000 });
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".conversations .chatrow.current .chattitle").textContent`),
+    await app.page.evaluate<string>(`document.querySelector(".conversations a[aria-current=true]").textContent`),
     "Secretary",
   );
   assert.equal(await app.page.evaluate<string>(HERE), "#/secretary/default", "the address is the hash a person has");
@@ -988,7 +988,7 @@ app.scene("at a desk a conversation taken out stands beside the list, and on a p
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector('${UP}')?.getAttribute("aria-label") === "Up to Conversations"`, { timeout: 15000 });
   await photographed("conversations-phone-over");
   await app.page.click(UP);
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .chatrow") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .prosopon-item") !== null`, { timeout: 15000 });
   await photographed("conversations-phone-list");
 });
 

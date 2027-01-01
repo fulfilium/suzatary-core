@@ -8,7 +8,7 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::chats::{self, Search, Searching};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, told};
+use crate::chrome::{self, Chrome, Masthead, Status, told};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Listening, Local};
 use crate::strip::Route;
@@ -156,7 +156,6 @@ impl Program for Conversations {
                 ),
                 chats::head(&m.search, &m.context.reach, Msg::Searched),
             ],
-            shape: Shape::Rows,
         };
         let status = if m.search.waits() {
             Status::Waiting

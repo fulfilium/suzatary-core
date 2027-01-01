@@ -118,8 +118,12 @@ export namespace layoutlaws {
         bottom: r.bottom - by(given[2] ?? top, r.height),
       };
     };
-    const narrow = (c: Clip, from: number, to: number, by: "Edge" | "Ellipsis"): Clip =>
-      c.type === "Open" ? { type: "Clipped", from, to, by } : { type: "Clipped", from: Math.max(c.from, from), to: Math.min(c.to, to), by: to - from < c.to - c.from ? by : c.by };
+    // The clip that ends a line first says how it is cut; where two end together, an ellipsis is drawn there.
+    const narrow = (c: Clip, from: number, to: number, by: "Edge" | "Ellipsis"): Clip => {
+      if (c.type === "Open") return { type: "Clipped", from, to, by };
+      const ends = Math.abs(to - c.to) <= 1 ? (by === "Ellipsis" ? by : c.by) : to < c.to ? by : c.by;
+      return { type: "Clipped", from: Math.max(c.from, from), to: Math.min(c.to, to), by: ends };
+    };
     // The clips between a text and its row, the row's own included.
     const clips = (from: Element, row: Element): { readonly x: Clip; readonly y: Clip } => {
       let x: Clip = { type: "Open" };

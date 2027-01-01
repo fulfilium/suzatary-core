@@ -34,7 +34,7 @@ pub use self::late::{Closing, LateMsg};
 pub use self::rows::Spot;
 use self::rows::{Shown, Within};
 use crate::actions::Actions;
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark, para};
+use crate::chrome::{self, Chrome, Masthead, Width, empty, mark, para};
 use crate::editing::{self, EditMsg, Editable, Editing, Stored};
 use crate::form::{self, Markup, Refusal};
 use crate::forms::Forms;
@@ -1405,7 +1405,6 @@ impl Model {
             masthead: Masthead::Page,
             legend: None,
             now: Vec::new(),
-            shape: Shape::Rows,
         };
         // The notices stand in one node ahead of the list, so one answering late never moves the
         // list, which would be drawn anew with its focused cursor.
