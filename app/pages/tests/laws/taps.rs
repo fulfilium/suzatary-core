@@ -201,7 +201,7 @@ impl Place {
             return false;
         };
         let field = drawn_with(drawn, "data-field", &format!("secret/s/{card}"));
-        field == 1 && drawn_with(drawn, "aria-label", "Waiting") == 0
+        field == 1 && drawn_with(drawn, "data-waiting", "true") == 0
     }
 
     /// The taps whose time to undo is over and that the box did not see.
