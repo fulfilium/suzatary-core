@@ -4241,6 +4241,20 @@ h1[tabindex="-1"]:focus {
    `#/secretary` is the list; at 62rem and up the same list stands as a column
    beside a conversation. Below that the column is not drawn at all: a phone
    reads one thing at a time, and Back returns to the list. */
+/* A conversation's facts are one line, its last words cut at the end of it: words that land late move no row below.
+   The library's `Item` cuts no fact itself. */
+.chatsections .prosopon-facts {
+  display: flex;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.chatsections .prosopon-fact:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chatsmemory {
   margin: 0 0 var(--s-3);
 }

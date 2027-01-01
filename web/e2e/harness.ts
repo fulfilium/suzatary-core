@@ -1199,7 +1199,6 @@ const deleted = (...databases: readonly string[]): string =>
 /** The browser lets go of every object of the replica: true once they are gone, false where another page still holds the database. */
 export const FORGET_COPY = deleted("suzatary");
 
-/** The browser lets go of all it holds. A page of the app loads itself again when its part of the Inbox goes, so this is for a page that is none of the app's. */
 /** Whether a wait under `scope` is past its 300 ms and shows the library's wheel. */
 export const wheelShown = (scope: string): string => `(() => {
   const wait = document.querySelector(${JSON.stringify(`${scope} .prosopon-awaiting`)});
@@ -1209,6 +1208,7 @@ export const wheelShown = (scope: string): string => `(() => {
 /** A row of the conversations whose words this device does not hold yet, or null. */
 export const UNHELD_ROW = `([...document.querySelectorAll(".chatsections .prosopon-item-title")].find((t) => t.textContent === "Not on this device yet")?.closest(".prosopon-item") ?? null)`;
 
+/** The browser lets go of all it holds. A page of the app loads itself again when its part of the Inbox goes, so this is for a page that is none of the app's. */
 export const FORGET_DEVICE = deleted("suzatary", "kept inbox");
 
 /** What the page's own fold says of a todo. */

@@ -1,4 +1,4 @@
-//! The chrome every page of reads stands in: the head in every standing, a placeholder while an
+//! The chrome every page of reads stands in: the head in every standing, a wait while an
 //! answer is missing, the box's words and a retry when it will not come, and a line above what
 //! the tab last read.
 
