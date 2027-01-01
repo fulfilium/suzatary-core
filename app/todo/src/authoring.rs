@@ -48,8 +48,8 @@ static ID: LazyLock<Regex> =
 
 pub(crate) const ID_CHARS: usize = 24;
 
-/// An id from its action line: its ASCII letters and digits after leading digits, which a person
-/// can reproduce, or a digest where under three are left, as in Greek or Arabic.
+/// An id from its action line: its ASCII letters and digits after leading digits, or a digest where
+/// under three are left, as in Greek or Arabic.
 #[must_use]
 pub fn slug(body: &str) -> String {
     let joined: String = body
