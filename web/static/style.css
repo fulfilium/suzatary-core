@@ -1421,14 +1421,18 @@ dl.facts dd {
   border-top: 1px solid var(--rule);
 }
 
-/* The windows and the row under them fill the screen. */
+/* The windows and the row under them fill the screen, and the row stands where it stands under one page. */
 body:has(#view.prosopon-tiled) {
   padding-bottom: 0;
 }
 
+#view.prosopon-tiled ~ #bar {
+  margin-inline: calc(-1 * var(--gutter));
+}
+
 @media (orientation: landscape) {
-  /* The windows keep the gutter beside Home that they have at the other edge. */
-  body:has(#view.prosopon-tiled) {
+  /* A page keeps the gutter beside Home that it has at the other edge. */
+  body:has(#view) {
     padding-inline-start: calc(var(--home-width) + var(--gutter));
   }
 }
