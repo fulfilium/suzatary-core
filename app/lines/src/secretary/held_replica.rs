@@ -1034,10 +1034,9 @@ impl HeldReplica {
     }
 
     /// The piece the box answered, `answer` heard at `fetched_at` with the keys `keys`, kept
-    /// beside the landed row; it brings no line to the outlines before it lands. Its keys open
-    /// from now, since its lines' words can be asked for from now. The answer's own `keys` are
-    /// not read: `keys` is what the piece holds. Heads the answer leaves unsaid are those of what
-    /// is held now.
+    /// beside the landed row; it brings no line to the outlines. Its keys open from now, as its
+    /// lines' words are asked for from now. The answer's own `keys` are not read: `keys` is what
+    /// the piece holds. Heads the answer leaves unsaid are those of what is held now.
     ///
     /// # Errors
     /// Nothing is kept on a refusal.
@@ -1130,11 +1129,7 @@ impl HeldReplica {
     /// words each key of which no row holds. A line a slot of which still opens is kept whole.
     #[must_use]
     pub fn bare(&self) -> BTreeSet<Hash> {
-        let holding = self.kept.rows.holding();
-        let ring = holding
-            .keys()
-            .clone()
-            .union(&self.unlanded_keys(holding.keys()));
+        let ring = self.ring();
         let pending: BTreeSet<Hash> = self.pending().iter().map(|n| *n.name()).collect();
         self.lines
             .bare(|key| ring.holds(key))
@@ -1299,17 +1294,26 @@ impl HeldReplica {
         }
     }
 
-    /// The keys that `held` lacks of every line in a pull's pieces and of every own line, less
-    /// each a line held kills (an erasure, a reseal), as a landed key is let go. An own line's
-    /// keys open its words after the box took it too, since the rows may never hold the key.
-    fn unlanded_keys(&self, held: &KeyRing) -> KeyRing {
-        let keys = self
-            .kept
-            .rows
-            .holding()
-            .keys()
-            .clone()
-            .union(&self.own_ring());
+    /// Every key that opens a line's words: the landed row's and the pieces', since a line's
+    /// words are asked for before its piece lands, and [`Self::own_keys`].
+    fn ring(&self) -> KeyRing {
+        let landed = self.kept.rows.landed().keys().clone();
+        let rows = landed.union(self.kept.rows.holding().keys());
+        let own = self.own_keys(&rows);
+        rows.union(&own)
+    }
+
+    /// The print fold told [`Self::ring`]. The names whose keys came or went.
+    fn rekey(&mut self) -> BTreeSet<KeyName> {
+        let ring = self.ring();
+        self.lines.rekey(ring)
+    }
+
+    /// The keys of every own line that `held` lacks, less each a line held kills (an erasure, a
+    /// reseal), as a landed key is let go. An own line's keys open its words after the box took it
+    /// too, since the rows may never hold the key.
+    fn own_keys(&self, held: &KeyRing) -> KeyRing {
+        let keys = self.own_ring();
         let already: BTreeSet<KeyName> = keys
             .iter()
             .map(|(name, _)| name.clone())
@@ -1396,24 +1400,16 @@ impl HeldReplica {
         } else {
             self.outlines.hold(came, &went)
         };
-        let anew = (landed.generation(), landed.replica().epoch()) != was;
-        // After the outline holds what landed, so an erasure that came retires an unlanded key.
+        let same = (landed.generation(), landed.replica().epoch()) == was;
+        // After the outline holds what landed, so an erasure that came retires an own line's key.
         let rekeyed = self.rekey();
         touched.extend(self.outlines.naming(&rekeyed));
-        let moved = if anew {
-            Moved::All
-        } else {
+        let moved = if same {
             Moved::These(touched)
+        } else {
+            Moved::All
         };
         (taken, moved)
-    }
-
-    /// The print fold told every key held: the landed row's and [`Self::unlanded_keys`]. The
-    /// names whose keys came or went.
-    fn rekey(&mut self) -> BTreeSet<KeyName> {
-        let landed = self.kept.rows.landed().keys();
-        let ring = landed.clone().union(&self.unlanded_keys(landed));
-        self.lines.rekey(ring)
     }
 }
 
