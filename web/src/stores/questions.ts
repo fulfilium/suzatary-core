@@ -81,8 +81,8 @@ export namespace questions {
 
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
-  // all of it and nothing it holds is this tab's alone.
-  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
+  // all of it and nothing it holds is this tab's alone. `named` is every chain the fold read or waited for.
+  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly named: readonly string[]; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
 
   type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
@@ -268,7 +268,7 @@ export namespace questions {
     // them, fetches the objects of those a reading still waits for, awaits `first`, and runs `read` in the turn that finds
     // none waiting, since another tab's object can enter between turns. A chain whose fetch fails reads as unheld.
     // `unless` is asked before each fetch, and what it answers ends the wait with no fetch.
-    const readAll = async <S, A, B = never>(name: string, at: string | null, first: () => Promise<S>, read: (given: S) => Now<A>, unless: (unheld: readonly chainsync.Chain[]) => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
+    const readAll = async <S, A, B = never>(name: string, at: string | null, first: () => Promise<S>, read: (given: S, names: ReadonlySet<string>) => Now<A>, unless: (unheld: readonly chainsync.Chain[]) => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
       const names = new Set([name])
       for (;;) {
         const named = await Promise.all([...names].map(n => chains.ready(n)))
@@ -280,7 +280,7 @@ export namespace questions {
         const given = await first()
         setNow(named)
         const more = readsOf(set, name, chains.held().map(c => c.name), at).filter(n => !names.has(n))
-        if (more.length === 0 && (fetched.includes(false) || !named.some(lacks))) return read(given)
+        if (more.length === 0 && (fetched.includes(false) || !named.some(lacks))) return read(given, names)
         for (const n of more) names.add(n)
       }
     }
@@ -380,10 +380,10 @@ export namespace questions {
       return { ...unsentIn(c.store), held }
     }
     // The unsent writes are read in the fold's own turn: every one the fold shows and the box has not taken is listed.
-    const listed = (c: chainsync.Chain, at: string | null, held: UnsentRead["held"]): Listed => {
+    const listed = (c: chainsync.Chain, named: ReadonlySet<string>, at: string | null, held: UnsentRead["held"]): Listed => {
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
-      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: { ...unsentIn(c.store), held } }
+      return { type: "Read", named: [...named], fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: { ...unsentIn(c.store), held } }
     }
 
     const outstanding = (): Outstanding => {
@@ -413,7 +413,7 @@ export namespace questions {
             const far = async (unheld: readonly chainsync.Chain[]): Promise<Listed | null> =>
               (await Promise.all(unheld.map(c => literals.onDevice(c.store)))).every(Boolean) ? null : { type: "Unheld" }
             // Held acts are read after the fetches: an act may be taken or let go while those wait.
-            return readAll(c.name, q.at, () => stores.decisions.undoable(c.name), held => listed(c, q.at, held), q.here === true ? far : undefined)
+            return readAll(c.name, q.at, () => stores.decisions.undoable(c.name), (held, named) => listed(c, named, q.at, held), q.here === true ? far : undefined)
           })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)

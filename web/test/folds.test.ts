@@ -50,6 +50,24 @@ test("law: one fetch per chain per heads, however many visits and in whatever or
   })
 })
 
+test("a fold that names one chain is kept while only a chain it does not name has moved", async () => {
+  let known: folds.Known = new Map([["life", ["a"]], ["project", ["b"]]])
+  const asked: string[] = []
+  const own = (chain: string): Promise<FoldPayload> => {
+    asked.push(chain)
+    const fold = payload(null, new Map([["life", known.get("life") ?? null]]))
+    return Promise.resolve({ ...fold, read: folds.withUnnamed(fold.read, ["life"], known) })
+  }
+  const c = folds.cache(() => known, () => NOTHING_TOLD, key, until, own, () => 0)
+  await c.of("life")
+  await c.of("life")
+  assert.equal(asked.length, 1)
+  known = new Map([["life", ["c"]], ["project", ["b"]]])
+  await c.of("life")
+  assert.equal(asked.length, 2)
+  assert.deepEqual(folds.withUnnamed({}, ["life"], known), { project: ["b"] })
+})
+
 test("visits while a fetch is on its way share it, heard heads or not", async () => {
   for (const heard of [["a"], null]) {
     const known: folds.Known = new Map([["life", heard]])

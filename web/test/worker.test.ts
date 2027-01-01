@@ -108,7 +108,15 @@ test("a chain's list is read while a chain it does not name is not yet loaded", 
     await r.ask({ type: "Exchange", chain: "life" }, "Page")
     await asked
     try {
-      assert.equal((await r.ask({ type: "List", chain: "life", at: null, here: true }, "Page")).type, "Read")
+      const alone = await r.ask({ type: "List", chain: "life", at: "2030-01-01T00:00:00", here: true }, "Page")
+      assert.ok(alone.type === "Read")
+      assert.deepEqual(alone.named, ["life"])
+      gates.clear()
+      open()
+      await r.ask({ type: "Exchange", chain: "roadmap" }, "Page")
+      const beside = await r.ask({ type: "List", chain: "life", at: "2030-01-01T00:00:00", here: true }, "Page")
+      assert.ok(beside.type === "Read")
+      assert.deepEqual(beside.fold.entries, alone.fold.entries)
     } finally {
       gates.clear()
       open()
