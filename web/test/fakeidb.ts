@@ -29,7 +29,7 @@ export type Fake = {
   lose: () => boolean
   // The keys whose writes are refused while it answers true.
   failing: (key: string) => boolean
-  // What a readonly transaction on the database `name` waits for; later writes do not wait for it.
+  // What a readonly transaction on the database `name` also waits for before it begins.
   slow: (name: string) => Promise<void> | null
   // What the store `store` of the database `name` holds, as committed.
   readonly rows: (name: string, store: string) => ReadonlyMap<string, unknown>
@@ -79,8 +79,8 @@ export const fakeIndexedDB = (): Fake => {
       let release = (): void => {}
       const mine = { names, writes, done: new Promise<void>(ended => (release = ended)) }
       const slow = writes ? null : fake.slow(name)
-      if (slow === null) d.open.push(mine)
-      else blockers.push(slow)
+      if (slow !== null) blockers.push(slow)
+      d.open.push(mine)
       const end = (): void => {
         d.open = d.open.filter(t => t !== mine)
         release()

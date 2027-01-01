@@ -210,6 +210,9 @@ test("a list whose held acts are being read when another tab's object enters rea
   const [one, other] = [await tab(), await tab()]
   await one.ask({ type: "Exchange", chain: "life" })
   await other.ask({ type: "Exchange", chain: "life" })
+  // The box takes the other tab's object before `one` hears of it.
+  await act(other, 9700)
+  await other.ask({ type: "Exchange", chain: "life" })
   let answer = (): void => {}
   const slow = new Promise<void>(go => (answer = go))
   const reading = new Promise<void>(go => {
@@ -222,8 +225,6 @@ test("a list whose held acts are being read when another tab's object enters rea
   })
   const listed = read(one)
   await reading
-  await act(other, 9700)
-  await other.ask({ type: "Exchange", chain: "life" })
   let serve = (): void => {}
   contentGate = new Promise(go => (serve = go))
   const asking = new Promise<void>(go => (atContent = go))
