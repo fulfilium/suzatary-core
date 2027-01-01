@@ -4244,16 +4244,13 @@ h1[tabindex="-1"]:focus {
 /* A conversation's facts are one line, its last words cut at the end of it: words that land late move no row below.
    The library's `Item` cuts no fact itself. */
 .chatsections .prosopon-facts {
-  align-items: baseline;
-  display: flex;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.chatsections .prosopon-fact:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.chatsections :is(.prosopon-fact, .prosopon-facts > .prosopon-when) {
+  display: inline;
 }
 
 .chatsmemory {
