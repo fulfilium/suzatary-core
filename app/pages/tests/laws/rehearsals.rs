@@ -1,5 +1,6 @@
 use crate::common::*;
 use prosopon::UNREAD;
+use suzatary_pages::keyed::Offering;
 use suzatary_pages::shared::Sharing;
 use viewtree::host::{Host, Hosted};
 
@@ -38,26 +39,27 @@ fn unread<P: Hosted>() -> Vec<String> {
 
 /// Each page's rehearsal (`app/pages/tests/rehearsal/`) is flags and inputs its page takes and
 /// readings it reads, so the worker that runs it reaches the code a real reading runs, and a wire
-/// change that would refuse one fails here.
+/// change that would refuse one fails here. The page replayed is the one that ships, wrapper and all: the
+/// files name asks by handle, and the wrapper's own watch takes one.
 #[test]
 fn every_rehearsal_is_read_as_its_page_would() {
     assert_eq!(
-        unread::<secretary::Secretary>(),
+        unread::<Offering<secretary::Secretary>>(),
         Vec::<String>::new(),
         "the stream's"
     );
     assert_eq!(
-        unread::<todos::Todos>(),
+        unread::<Offering<todos::Todos>>(),
         Vec::<String>::new(),
         "the todo list's"
     );
     assert_eq!(
-        unread::<Sharing<conversation::Conversation>>(),
+        unread::<Offering<Sharing<conversation::Conversation>>>(),
         Vec::<String>::new(),
         "a conversation's"
     );
     assert_eq!(
-        unread::<Sharing<inbox::Inbox>>(),
+        unread::<Offering<Sharing<inbox::Inbox>>>(),
         Vec::<String>::new(),
         "the Inbox's"
     );
@@ -67,7 +69,7 @@ fn every_rehearsal_is_read_as_its_page_would() {
         "the strip's"
     );
     assert_eq!(
-        unread::<Sharing<settings::Settings>>(),
+        unread::<Offering<Sharing<settings::Settings>>>(),
         Vec::<String>::new(),
         "Settings'"
     );
