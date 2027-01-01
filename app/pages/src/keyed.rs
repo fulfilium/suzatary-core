@@ -318,7 +318,7 @@ fn go<M, E>(m: &mut Model<M>, route: &Route) -> Vec<Either<E, runtime::Effect<pa
 
 /// What the host told the wrapper.
 fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect<palette::Ask>>> {
-    let effects = match input {
+    match input {
         Input::Held { ask, reading, .. } => {
             match (ask, &mut m.palette) {
                 (Hold::Letters, _) => {
@@ -349,7 +349,7 @@ fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect
                     find.read();
                     Vec::new()
                 }
-                palette::Ask::Rested(q) => find.rested(q),
+                palette::Ask::Rested(q) => find.rested(q).into_iter().map(Either::Own).collect(),
                 palette::Ask::Mail(q) => {
                     find.found(&q, answer);
                     Vec::new()
@@ -358,8 +358,7 @@ fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect
             None => Vec::new(),
         },
         Input::Context(_) | Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
-    };
-    effects.into_iter().map(Either::Own).collect()
+    }
 }
 
 /// The palette in a `components::Sheet` of the app's stack, named `Find` there.
