@@ -348,6 +348,13 @@ const READINGS: readonly Reading[] = [
       await app.resize([PHONE[0], 300]);
       await app.page.wheel(1000000);
       await app.page.scrollSettled();
+      // The question and its answer came from the terminal, and one left unseen counts as new. The wheel can settle short
+      // of the end, and the line and the compose box cover the foot of this window, so each is scrolled into view itself.
+      for (const back of [1, 2]) {
+        await app.page.evaluate(`[...document.querySelectorAll(".prosopon-talk .prosopon-message")].at(-${back}).scrollIntoView({ block: "center" })`);
+        await app.page.scrollSettled();
+      }
+      await app.page.waitFor(`!/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 8000 });
       await app.page.wheel(-1000000);
       await app.page.scrollSettled();
       await new Promise((later) => setTimeout(later, 600));
@@ -380,6 +387,8 @@ for (const page of READINGS) {
     await untilReplica(app.page);
     const at = await page.open();
     await updatesPicture(app.page, page.name, "1-at-rest");
+    const standing = await app.page.evaluate<string>(WORDS);
+    assert.equal(/^\d+ (new|updates?)/.test(standing), false, `a page at rest stands no updates line, and this one says "${standing}"`);
     // A reader has touched the page: until then a page reports an empty window and holds nothing back.
     await touched();
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
