@@ -138,9 +138,10 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   assert.ok(lines.length > 0, "the local fold drew no lines");
   // And holding the functions, the tab prices every goal the box priced.
   await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
-  // The device's own fold is kept under the date the box was last heard, not under now.
-  const [fetchedAt, origin] = await app.page.evaluate<readonly [number, number]>(`[JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt, performance.timeOrigin]`);
-  assert.ok(fetchedAt < origin, `an offline page that started at ${origin} dated its list ${fetchedAt}`);
+  // The device's own fold is kept under the date the box was last heard, not under now. The page left can write until
+  // it is replaced, after `timeOrigin`; this page's code is modules, which run after `domInteractive`.
+  const [fetchedAt, ran] = await app.page.evaluate<readonly [number, number]>(`[JSON.parse(localStorage.getItem("suzatary.fold.life")).fetchedAt, performance.timeOrigin + performance.getEntriesByType("navigation")[0].domInteractive]`);
+  assert.ok(fetchedAt < ran, `an offline page whose code ran after ${ran} dated its list ${fetchedAt}`);
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {
