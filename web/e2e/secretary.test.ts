@@ -1076,20 +1076,20 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
   await app.page.click(".receipt a");
   await app.page.waitFor(`location.hash.split("~")[0] === "#/secretary/memory"`, { timeout: 15000 });
   await app.page.waitFor(
-    `document.querySelector('.memorygroup[data-kind="preference"] .memoryfacttext')?.textContent === "${fact}"`,
+    `[...document.querySelectorAll(".memorypage .prosopon-group")].find((g) => g.querySelector("h2").textContent.startsWith("Preferences"))?.querySelector(".prosopon-item-title").textContent === "${fact}"`,
     { timeout: 15000 },
   );
   assert.match(
-    await app.page.evaluate<string>(`document.querySelector(".memoryfact .memorysaid").getAttribute("href")`),
+    await app.page.evaluate<string>(`document.querySelector(".memoryfacts a").getAttribute("href")`),
     /^#\/secretary\/[0-9a-f-]+\?at=\d+$/,
     "the fact links to the round that said it",
   );
   // The ask is sealed in the tab and the page says so until the box's answer is read: a watcher sees every draw of it.
   await app.page.evaluate(
-    `window.__forgetting = false; new MutationObserver(() => { if (document.querySelector(".memorydoing")?.textContent.includes("Forgetting")) window.__forgetting = true }).observe(document.body, { childList: true, subtree: true, characterData: true })`,
+    `window.__forgetting = false; new MutationObserver(() => { if (document.querySelector(".memoryfacts")?.textContent.includes("Forgetting")) window.__forgetting = true }).observe(document.body, { childList: true, subtree: true, characterData: true })`,
   );
-  await app.page.click(".memoryfact .act.forget");
-  await app.page.waitFor(`document.querySelector(".memoryfact") === null`, { timeout: 30000 });
+  await app.page.click(".memoryfacts .prosopon-item-press");
+  await app.page.waitFor(`document.querySelector(".memoryfacts li") === null`, { timeout: 30000 });
   assert.equal(await app.page.evaluate<boolean>(`window.__forgetting`), true, "the fact said it was being forgotten until the box answered");
   assert.equal(
     await app.page.evaluate<boolean>(

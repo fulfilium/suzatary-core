@@ -1,15 +1,16 @@
 //! `#/secretary/memory`: every fact the secretary keeps, each with Forget, and the summaries of
 //! the owner's words a conversation is told, each with Wrong.
 
+use components::{Empty, Go, Sentence, link, section};
 use prosopon::ToastKind;
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
 use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
-use viewtree::Attr::{Class, Data, Type};
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link, para};
+use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted};
+use crate::listed::{asking, listed};
 use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
@@ -233,86 +234,72 @@ impl Program for Memory {
     }
 }
 
-const KINDS: [(Kind, &str, &str); 4] = [
-    (Kind::Owner, "owner", "About you"),
-    (Kind::Person, "person", "People"),
-    (Kind::Preference, "preference", "Preferences"),
-    (Kind::Standing, "standing", "Standing instructions"),
+const KINDS: [(Kind, &str); 4] = [
+    (Kind::Owner, "About you"),
+    (Kind::Person, "People"),
+    (Kind::Preference, "Preferences"),
+    (Kind::Standing, "Standing instructions"),
 ];
+
+const SUMMARIES: &str = "Summaries of what you said";
 
 fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Msg>> {
     let mut out: Vec<Node<Msg>> = KINDS
         .iter()
-        .filter_map(|&(k, name, label)| {
-            let facts: Vec<Node<Msg>> = p
+        .filter_map(|&(k, label)| {
+            let facts: Vec<(String, Node<Msg>)> = p
                 .facts
                 .iter()
                 .filter(|f| f.kind == k)
-                .map(|f| fact(m, f))
+                .map(|f| (f.id.0.to_string(), fact(m, f)))
                 .collect();
             (!facts.is_empty()).then(|| {
-                group(
-                    Some(name),
-                    "memorygroup",
-                    label,
-                    counted(facts.len(), "fact", "facts"),
-                    facts,
-                )
+                let heading = format!("{label} · {}", counted(facts.len(), "fact", "facts"));
+                section(heading, listed("memoryfacts", facts, ""))
             })
         })
         .collect();
     if out.is_empty() {
-        out.push(empty("Nothing remembered yet."));
+        out.push(listed("memoryfacts", Vec::new(), "Nothing remembered yet."));
     }
-    let summaries = "Summaries of what you said";
     match r {
         Reading::Val { v: r } if r.summaries.is_empty() => {}
         Reading::Val { v: r } => {
-            let rows: Vec<Node<Msg>> = r.summaries.iter().map(|s| summary(m, s)).collect();
-            let count = counted(rows.len(), "summary", "summaries");
-            out.push(group(
-                None,
-                "memorygroup recordgroup",
-                summaries,
-                count,
-                rows,
+            let summaries: Vec<(String, Node<Msg>)> = r
+                .summaries
+                .iter()
+                .map(|s| (s.node.clone(), summary(m, s)))
+                .collect();
+            let count = counted(summaries.len(), "summary", "summaries");
+            out.push(section(
+                format!("{SUMMARIES} · {count}"),
+                listed("memoryfacts", summaries, ""),
             ));
         }
-        Reading::Loading => out.push(record_note(summaries, "Reading the summaries…", None)),
-        Reading::Error { e } => out.push(record_note(
-            summaries,
-            &format!("The summaries did not read: {e}. "),
-            Some(chrome::retry(Msg::Retry)),
+        Reading::Loading => out.push(section(
+            SUMMARIES,
+            listed("memoryfacts", Vec::new(), "Reading the summaries…"),
+        )),
+        Reading::Error { e } => out.push(section(
+            SUMMARIES,
+            listed(
+                "memoryfacts",
+                Vec::new(),
+                Empty::Press(
+                    format!("The summaries did not read: {e}."),
+                    "Retry".into(),
+                    Go::Act(Msg::Retry),
+                ),
+            ),
         )),
     }
     out.push(callout("Forgetting erases", view! { P ["A forgotten fact leaves the memory's file, not only this list. A conversation that quoted it keeps its words. A summary marked Wrong is deleted and written again from your lines."] }));
     out
 }
 
-/// The record's section while it has no rows to show: why, in words.
-fn record_note(label: &str, note: &str, retry: Option<Node<Msg>>) -> Node<Msg> {
-    view! { Section "recordpending" [
-        view! { Div "memoryhead" [view! { Span "grouplabel" [label] }] },
-        view! { P "recordnote" [note, retry] },
-    ] }
-}
-
-fn group(
-    kind: Option<&str>,
-    class: &str,
-    label: &str,
-    count: String,
-    rows: Vec<Node<Msg>>,
-) -> Node<Msg> {
-    view! { Section {Class => class, Data("kind") => kind} [
-        view! { Div "memoryhead" [view! { Span "grouplabel" [label] }, view! { Span "groupcount" [count] }] },
-        view! { Ul "memoryfacts" [rows] },
-    ] }
-}
-
-/// The conversation windowed at the turn, or the talk about the card a tap answered; in its own
-/// words unless `words` says otherwise.
-fn said(class: &str, s: &SaidOn, words: Option<String>) -> Node<Msg> {
+/// The conversation windowed at the turn, or the talk about the card a tap answered; in `words`
+/// where given, else in a phrase that names no id.
+fn said(s: &SaidOn, words: Option<String>) -> Sentence {
     let card;
     let (place, own) = match s {
         SaidOn::Turn {
@@ -324,85 +311,61 @@ fn said(class: &str, s: &SaidOn, words: Option<String>) -> Node<Msg> {
                 focus: false,
                 at: Some(*turn),
             },
-            format!("said in {c}, turn {turn}"),
+            "said in a conversation",
         ),
         SaidOn::Tapped {
             conversation: c,
             proposal: p,
         } => {
             card = format!("proposal:{c}/{p}");
-            (Place::Ask(&card), format!("tapped in {c}, card {p}"))
+            (Place::Ask(&card), "tapped on a card")
         }
     };
-    link(class, place, words.unwrap_or(own))
+    link(words.unwrap_or_else(|| own.to_owned()), place.href())
 }
 
-/// The round that said it, or the facts it replaced and where each was said.
-fn provenance(s: &FactSaid) -> Node<Msg> {
+/// The round that said it, or how many facts it replaced and where each was said.
+fn provenance(s: &FactSaid) -> Vec<Sentence> {
     match s {
-        FactSaid::Said { on } => said("memorysaid", on, None),
+        FactSaid::Said { on } => vec![said(on, None)],
         FactSaid::Merged {
             from,
             origins,
             round,
         } => {
-            let from: Vec<String> = from.iter().map(|id| format!("fact {id}")).collect();
-            let merged = said(
-                "memorymerged",
-                round,
-                Some(format!("merged from {}", from.join(", "))),
-            );
-            let origins: Vec<Node<Msg>> = origins
-                .iter()
-                .map(|o| said("memorysaid", o, None))
-                .collect();
-            view! { Span "memoryprovenance" [merged, origins] }
+            let facts = counted(from.len(), "fact", "facts");
+            let merged = said(round, Some(format!("merged from {facts}")));
+            std::iter::once(merged)
+                .chain(origins.iter().map(|o| said(o, None)))
+                .collect()
         }
     }
 }
 
-/// Offered only to a login that writes; see `Heard::control` for what it says while the box answers.
-fn act(m: &Model, class: &str, label: &str, a: Act) -> Option<Node<Msg>> {
-    let idle =
-        |a: Act| view! { Button {Type => "button", Class => class} @click(Msg::Run(a)) [label] };
-    if m.context.gate != Gate::Writes {
-        return None;
-    }
+/// A row whose button asks `a`, offered only to a login that writes.
+fn row(m: &Model, title: &str, facts: Vec<Sentence>, label: &str, a: Act) -> Node<Msg> {
     let asked = a.asked();
+    let writes = m.context.gate == Gate::Writes;
+    let standing = writes.then(|| m.asks.standing(&asked)).flatten();
     let doing = a.doing();
-    m.asks.control(&asked, "memorydoing", doing, || idle(a))
-}
-
-fn row(
-    class: &str,
-    data: (&'static str, String),
-    text: &str,
-    foot: Vec<Option<Node<Msg>>>,
-) -> Node<Msg> {
-    view! { Li {Class => class, Data(data.0) => data.1} [para("memoryfacttext", text), view! { Div "memoryfactfoot" [foot] }] }
+    asking(title, facts, standing, label, doing, Msg::Run(a))
 }
 
 fn fact(m: &Model, f: &FactRow) -> Node<Msg> {
-    let forget = act(m, "act forget", "Forget", Act::Forget(f.id));
-    row(
-        "memoryfact",
-        ("fact", f.id.to_string()),
-        &f.fact,
-        vec![Some(provenance(&f.said)), forget],
-    )
+    row(m, &f.fact, provenance(&f.said), "Forget", Act::Forget(f.id))
 }
 
 fn summary(m: &Model, s: &RecordSummary) -> Node<Msg> {
-    let wrong = act(m, "act retract", "Wrong", Act::Retract(s.node.clone()));
     let lines = format!(
         "of {} {}",
         s.lines,
         suzatary_base::spelling::plural(s.lines, "line", "lines")
     );
     row(
-        "memoryfact recordsummary",
-        ("node", s.node.clone()),
+        m,
         &s.text,
-        vec![Some(view! { Span "memorysaid" [lines] }), wrong],
+        vec![lines.into()],
+        "Wrong",
+        Act::Retract(s.node.clone()),
     )
 }
