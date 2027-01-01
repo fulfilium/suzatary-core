@@ -368,7 +368,6 @@ fn frame<M: Clone + 'static>(inset: Inset, body: Node<Msg<M>>) -> Node<Msg<M>> {
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Shut, || body))] }
 }
 
-/// What the host prints for a program: the page asked, or the wrapper.
 pub trait Routed<O>: Sized {
     fn handle(&self) -> Option<Handle>;
     fn own(self) -> Option<O>;

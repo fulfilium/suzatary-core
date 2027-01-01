@@ -14,7 +14,6 @@ const ASK: Verb = Verb::new("Ask the secretary", &[Char('a')]);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Composer {
     Away,
-    /// On screen already.
     Here,
 }
 
