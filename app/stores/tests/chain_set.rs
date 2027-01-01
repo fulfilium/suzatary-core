@@ -1,4 +1,5 @@
 use std::collections::BTreeMap as Specs;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Envelope, Hash, mk_sealed, seal_hash};
 use prodrome_data::literal::Datetime;
@@ -622,5 +623,118 @@ proptest::proptest! {
             exact: true,
         };
         proptest::prop_assert_eq!(answer, by_stretch);
+    }
+}
+
+/// What a todo of [`a_chain_reads_the_same_without_the_chains_it_does_not_name`] refers to: a
+/// flat value of its own, a chain by its name, by the genesis it begins with, or one nobody has.
+#[derive(Debug, Clone, Copy)]
+enum Names {
+    Nothing,
+    ByName(usize),
+    ByGenesis(usize),
+    NoName,
+    NoGenesis,
+}
+
+const CHAINS: [&str; 3] = ["life", "other", "third"];
+
+fn names() -> impl proptest::strategy::Strategy<Value = Names> {
+    use proptest::strategy::Strategy as _;
+    proptest::prop_oneof![
+        4 => proptest::strategy::Just(Names::Nothing),
+        2 => (0..CHAINS.len()).prop_map(Names::ByName),
+        1 => (0..CHAINS.len()).prop_map(Names::ByGenesis),
+        1 => proptest::strategy::Just(Names::NoName),
+        1 => proptest::strategy::Just(Names::NoGenesis),
+    ]
+}
+
+/// The three chains, each todo's term naming what its choice says. A genesis is known only once its
+/// chain is made, so a reference by genesis to a chain made later names that chain by its name.
+fn naming(todos: &[Vec<(Names, u32, u8)>]) -> Vec<Readings> {
+    let mut geneses: BTreeMap<usize, Hash> = BTreeMap::new();
+    let mut made = BTreeMap::new();
+    for (chain, choices) in todos.iter().enumerate().rev() {
+        let events = choices
+            .iter()
+            .enumerate()
+            .map(|(i, (named, hour, target))| {
+                let target = format!("t{target}");
+                let reference = |store: String| mk_ref_in(store, target.clone()).expect("a ref");
+                let term = match *named {
+                    Names::Nothing => mk_flat(0.25 * f64::from(*hour % 4)).expect("a flat"),
+                    Names::ByName(c) => reference(CHAINS[c].to_owned()),
+                    Names::ByGenesis(c) => reference(
+                        geneses
+                            .get(&c)
+                            .map_or_else(|| CHAINS[c].to_owned(), |g| g.to_hex()),
+                    ),
+                    Names::NoName => reference("elsewhere".to_owned()),
+                    Names::NoGenesis => reference("0".repeat(64)),
+                };
+                spec(&format!("t{i}"), term, *hour)
+            })
+            .collect();
+        let dag = Dag::from_iter(begun(events));
+        geneses.extend(dag.geneses().into_iter().next().map(|g| (chain, g)));
+        let sides = dag.nodes().map(ChainEvent::sides).expect("sides");
+        made.insert(
+            chain,
+            Readings::of(std::sync::Arc::new(Content {
+                name: name(CHAINS[chain]),
+                untrusted: Untrusted::none(),
+                dag,
+                sides,
+            })),
+        );
+    }
+    made.into_values().collect()
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// Holding only the chains a reading reads, found one round at a time as a tab finds them,
+    /// gives the rows and the levels the set of every chain gives.
+    #[test]
+    fn a_chain_reads_the_same_without_the_chains_it_does_not_name(
+        todos in proptest::collection::vec(
+            proptest::collection::vec((names(), 1u32..12, 0u8..4), 0..4),
+            CHAINS.len(),
+        ),
+        asked in 0u32..14,
+    ) {
+        let chains = naming(&todos);
+        let known: BTreeSet<ChainName> = CHAINS.iter().map(|c| name(c)).collect();
+        let when = at(asked);
+        let all: Vec<&Readings> = chains.iter().collect();
+        let full = ChainSet::read(all.iter().copied(), when);
+        for chain in &known {
+            let mut held: Vec<&Readings> = Vec::new();
+            let read = loop {
+                let read = reads(chain, Some(when), &known, &held);
+                let next: Vec<&Readings> = all
+                    .iter()
+                    .copied()
+                    .filter(|r| read.contains(r.held().name))
+                    .collect();
+                if next.len() == held.len() {
+                    break ChainSet::read(held.iter().copied(), when);
+                }
+                held = next;
+            };
+            let rows = full.entries(chain).expect("rows");
+            let few = read.entries(chain).expect("rows");
+            proptest::prop_assert_eq!(format!("{few:?}"), format!("{rows:?}"));
+            proptest::prop_assert_eq!(
+                format!("{:?}", read.levels(chain, &few).expect("levels")),
+                format!("{:?}", full.levels(chain, &rows).expect("levels"))
+            );
+            // A chain not read can only bring the next change forward, and moves no row when it does.
+            let sooner = full.next(chain, &rows, Observation::PERCENT).expect("held").at;
+            let later = read.next(chain, &few, Observation::PERCENT).expect("held").at;
+            proptest::prop_assert!(later.is_none_or(|later| sooner.is_some_and(|sooner| sooner <= later)));
+        }
     }
 }
