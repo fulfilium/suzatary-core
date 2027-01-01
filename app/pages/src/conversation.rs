@@ -181,7 +181,7 @@ impl Dressable for Grouped {
 /// `Local::Window`.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
-pub enum Windowed {
+pub(crate) enum Windowed {
     Read {
         #[ts(as = "Dressed<Grouped>")]
         payload: Worn<Grouped>,

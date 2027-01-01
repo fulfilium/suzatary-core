@@ -369,7 +369,7 @@ fn frame<M: Clone + 'static>(inset: Inset, body: Node<Msg<M>>) -> Node<Msg<M>> {
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Shut, || body))] }
 }
 
-pub trait Routed<O>: Sized {
+pub(crate) trait Routed<O>: Sized {
     fn handle(&self) -> Option<Handle>;
     fn own(self) -> Option<O>;
 }

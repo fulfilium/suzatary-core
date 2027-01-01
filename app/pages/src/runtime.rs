@@ -606,7 +606,7 @@ pub(crate) enum When {
 
 /// A proposal as its card saw it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
-pub struct AskedCard {
+pub(crate) struct AskedCard {
     #[serde(flatten)]
     pub(crate) key: crate::card::Key,
     /// The filed proposal, which a sealed tap names.
