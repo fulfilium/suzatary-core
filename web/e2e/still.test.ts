@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { NEWS_QUIET, fromHome, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { HERE, NEWS_QUIET, fromHome, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -569,6 +569,6 @@ app.scene("the updates control: the person's own line to the Secretary is drawn 
   await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]").length > ${answers}`, { timeout: 20000 });
   await updatesPicture(app.page, "own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
-  assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
+  assert.ok((await app.page.evaluate<string>(HERE)).includes(id), "the reader is on the conversation");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });

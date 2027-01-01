@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { UP, fromHome, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
+import { HERE, UP, fromHome, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -29,7 +29,7 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
   await app.page.waitFor(`document.querySelector(".proposal .act-dismiss") !== null`, {
     timeout: 20000,
   });
-  const conversation = await app.page.evaluate<string>(`location.hash`);
+  const conversation = await app.page.evaluate<string>(HERE);
   const key = await app.page.evaluate<string>(`document.querySelector(".proposal").dataset.key`);
   const row = (k: string): string => `document.querySelector('.inboxpage .proposal[data-key="${k}"]') !== null`;
 
@@ -291,7 +291,7 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
   const lost = "The reply whose answer is lost";
   await converse(app.page, WRITE_BASE, "propose the reply whose answer is lost");
   await app.page.waitFor(`document.querySelector(".proposal-standing .act-send") !== null`, { timeout: 20000 });
-  const conversation = (await app.page.evaluate<string>("location.hash")).replace("#/secretary/", "").split("?")[0] ?? "";
+  const conversation = (await app.page.evaluate<string>(HERE)).replace("#/secretary/", "").split("?")[0] ?? "";
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
   // The post of the tap reaches the box and its receipt does not come back: the tab posts it again, which the box
   // answers as held, and the card is drawn from what the box holds, never from the tap.
@@ -547,7 +547,7 @@ app.scene("a question held and its conversation left by the bar keeps no place a
     }
     await app.page.waitFor(`${QUESTION_AT_TOP} && window.e2eOnBody.size === 1`, { timeout: 20000 });
     await fromHome(app.page, "#/");
-    await app.page.waitFor(`location.hash === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
+    await app.page.waitFor(`${HERE} === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
     await app.page.scrollSettled();
     assert.equal(await app.page.evaluate<number>("window.e2eOnBody.size"), 0, "nothing observes the body once the page is left");
   } finally {
@@ -868,7 +868,7 @@ app.scene("the strip says a new request asks for you, and Open lands on its row"
   void askAtTheTerminal(deposit, "look up the deposit page").catch(() => undefined);
   await app.page.waitFor(newsSays("asks for you"), { timeout: 30000 });
   await rowAct(app.page, "gov.uk", "Open");
-  await app.page.waitFor(`location.hash.startsWith("#/inbox?open=")`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE}.startsWith("#/inbox?open=")`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector(".opened") !== null`, { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".opened").textContent`),
@@ -908,16 +908,16 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`document.querySelector('${chip("invoices")}') !== null`, { timeout: 15000 });
 
   await app.page.click(chip("garden"));
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden"`, { timeout: 8000 });
+  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.click(chip("invoices"));
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden%2Cinvoices"`, { timeout: 8000 });
+  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden%2Cinvoices"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
   assert.deepEqual(await app.page.evaluate<string[]>(shown), ["garden invoices"], "only the round holding both");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".topicbar .topicchip.on").length`), 2);
 
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden" && ${shown}.length === ${gardens}`, { timeout: 8000 });
+  await app.page.waitFor(`${HERE} === "#/secretary?topics=garden" && ${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.evaluate(`history.forward()`);
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
@@ -979,7 +979,7 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     "a search replaces the stream while it is on",
   );
   await app.page.click(".chathit");
-  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(location.hash)`, { timeout: 15000 });
+  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(${HERE})`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
     { timeout: 15000 },
@@ -1015,7 +1015,7 @@ app.scene("at a desk the conversations stand beside the conversation, and on a p
     await app.page.evaluate<string>(`document.querySelector(".conversations .chatrow.current .chattitle").textContent`),
     "Secretary",
   );
-  assert.equal(await app.page.evaluate<string>(`location.hash`), "#/secretary/default", "the address is the hash a person has");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/secretary/default", "the address is the hash a person has");
   await photographed("conversations-desk-beside");
   await app.resize(PHONE);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector('${UP}')?.getAttribute("aria-label") === "Up to Conversations"`, { timeout: 15000 });
@@ -1036,9 +1036,9 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
     true,
     "the receipt is never folded into the trace",
   );
-  const round = await app.page.evaluate<string>("location.hash");
+  const round = await app.page.evaluate<string>(HERE);
   await app.page.click(".receipt a");
-  await app.page.waitFor(`location.hash === "#/secretary/memory"`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/secretary/memory"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".memorypage .prosopon-group")].find((g) => g.querySelector("h2").textContent.startsWith("Preferences"))?.querySelector(".prosopon-item-title").textContent === "${fact}"`,
     { timeout: 15000 },

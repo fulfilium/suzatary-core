@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, PROPOSED_BASE, suite, unfolded } from "./harness";
+import { HERE, PHONE, PROPOSED_BASE, suite, unfolded } from "./harness";
 
 const app = await suite("lensrestore", PHONE, "Reads");
 
@@ -45,7 +45,7 @@ app.scene("the Inbox opens at the offset and with the card's details it was left
 
   // Another page, then back by the address: the page is drawn anew, from the shelf.
   await app.page.evaluate(`location.hash = "#/about"`);
-  await app.page.waitFor(`location.hash === "#/about" && document.querySelector("#view .pagetitle") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/about" && document.querySelector("#view .pagetitle") !== null`, { timeout: 20000 });
   await app.page.evaluate(`location.hash = "#/inbox"`);
   await app.page.waitFor(DRAWN, { timeout: 20000 });
   await app.page.waitFor(`${STANDING}.open === true && ${STANDING}.y === ${to}`, { timeout: 8000 });

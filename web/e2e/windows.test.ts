@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInbox, suite, tapped } from "./harness";
+import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInbox, suite, tapped, unfolded } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail } = cast.world;
@@ -17,21 +17,23 @@ const app = await suite("windows");
 const agents = `#/todo/${todos.agents.id}`;
 const drawn = "#view .todoview .todobody";
 
-for (const [width, size] of [["phone", PHONE], ["wide", WIDE]] as const) {
+for (const [width, size] of [["phone", [412, 915]], ["wide", WIDE]] as const) {
   app.scene(`from a card to its todo, its letter, a question about it, and back to the todo by Home (${width})`, async () => {
-    const here = (): Promise<string> => app.page.evaluate<string>("location.hash");
+    const here = (): Promise<string> => app.page.evaluate<string>(HERE);
     const picture = (step: string): Promise<void> => app.page.screenshot(join(PICTURES, `journey-${width}-${step}.png`));
     await app.resize(size);
     await app.open(WRITE_BASE);
     await fromHome(app.page, "#/inbox");
     await openInbox(app.page, WRITE_BASE);
-    const cited = `.inboxpage .proposalsources ${MENTION}[href="${agents}"]`;
+    const card = '.inboxpage .proposal[data-conversation="lease"]';
+    const cited = `${card} .proposalsources ${MENTION}[href="${agents}"]`;
+    await unfolded(app.page, `${card} .proposaldetails .prosopon-fold`);
     await app.page.waitFor(`document.querySelector('${cited}') !== null`);
     await app.page.evaluate(`document.querySelector('${cited}').scrollIntoView({ block: "center" })`);
     await picture("1-inbox");
 
     await tapped(app.page, cited);
-    await app.page.waitFor(`location.hash === "${agents}" && document.querySelector('${drawn}') !== null`, { timeout: 15000 });
+    await app.page.waitFor(`${HERE} === "${agents}" && document.querySelector('${drawn}') !== null`, { timeout: 15000 });
     await picture("2-todo");
 
     await tapped(app.page, `#view .todoview ${MENTION}[href^="#/mail/"]`);
@@ -47,25 +49,25 @@ for (const [width, size] of [["phone", PHONE], ["wide", WIDE]] as const) {
     await picture("4-talk");
 
     await fromHome(app.page, agents);
-    await app.page.waitFor(`location.hash === "${agents}" && document.querySelector('${drawn}') !== null`);
+    await app.page.waitFor(`${HERE} === "${agents}" && document.querySelector('${drawn}') !== null`);
     assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${drawn}').length`), 1, "the todo stands once");
     await picture("5-todo-by-home");
 
     await tapped(app.page, '#bar button[aria-label="Take out"]');
-    await app.page.waitFor(`location.hash !== "${agents}" && document.querySelector('${drawn}') === null`);
+    await app.page.waitFor(`${HERE} !== "${agents}" && document.querySelector('${drawn}') === null`);
     await picture("6-taken-out");
 
     await app.page.evaluate("history.back()");
-    await app.page.waitFor(`location.hash === "${agents}" && document.querySelector('${drawn}') !== null`);
+    await app.page.waitFor(`${HERE} === "${agents}" && document.querySelector('${drawn}') !== null`);
     await app.page.evaluate("history.back()");
     await app.page.waitFor(`document.querySelector("#view .panelbody #compose") !== null`);
     await app.page.evaluate("history.back()");
-    await app.page.waitFor(`location.hash === ${JSON.stringify(letter)} && document.querySelector("#view .mailmessage") !== null`);
+    await app.page.waitFor(`${HERE} === ${JSON.stringify(letter)} && document.querySelector("#view .mailmessage") !== null`);
   });
 }
 
 app.scene("an address kept from before the windows opens the page it names before its tilde", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${BASE}/${agents}~|!(/)`);
-  await app.page.waitFor(`document.querySelector('${drawn}') !== null && location.hash === "${agents}"`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${drawn}') !== null && ${HERE} === "${agents}"`, { timeout: 15000 });
 });

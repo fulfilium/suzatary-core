@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { atTheBox, atTheTerminal, BASE, holdBoxSecrets, PHONE, notInTheClear, suite, WRITE_BASE, PICTURES } from "./harness";
+import { HERE, atTheBox, atTheTerminal, BASE, holdBoxSecrets, PHONE, notInTheClear, suite, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("overview");
 
@@ -204,7 +204,7 @@ app.scene("Settings offers each account the box can connect, and a tap begins it
     "it is on the first screen at phone width",
   );
   await app.page.click(bridge);
-  await app.page.waitFor(`location.hash.startsWith("#/secretary/") && !location.hash.startsWith("#/secretary/setup")`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE}.startsWith("#/secretary/") && !${HERE}.startsWith("#/secretary/setup")`, { timeout: 15000 });
   const opening = "Connect a Proton Mail account. First, run one command at a terminal on the box";
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector("#compose") !== null`), "the reply it asks for is typed here");

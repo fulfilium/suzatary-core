@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, HOME, PHONE, fromHome, shownTodos, suite, switchChain, ADD_SHEET, ROWS } from "./harness";
+import { HERE, BASE, DESKTOP, FIND, HOME, PHONE, fromHome, shownTodos, suite, switchChain, ADD_SHEET, ROWS } from "./harness";
 
 const app = await suite("destinations");
 
@@ -32,7 +32,7 @@ app.scene("the chain picker opens the OTHER chain's list, not the same list unde
   assert.ok(life.length > 0, "the first chain has todos");
 
   await switchChain(app.page, "suzatary");
-  assert.equal(await app.page.evaluate<string>(`window.location.hash`), "#/", "a pick moves the chain, not the page");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/", "a pick moves the chain, not the page");
   // The note, not a count of zero cards: a list that has not drawn yet also has none.
   await app.page.waitFor(`document.querySelector(".todospane .empty:not([hidden])") !== null`);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`), 0);
@@ -92,7 +92,8 @@ app.scene("an address nothing is routed at says so, names the address, and leads
 app.scene("a shared link opens the list with the sheet prefilled, once", async () => {
   // The share hashes are hash changes, not navigations: consuming one rewrites the URL `navigate` waits for.
   await app.open(BASE);
-  await app.page.navigate(`${BASE}/#/add`);
+  await app.page.evaluate(`window.location.hash = "#/add"`);
+  await app.page.waitFor(`${HERE} === "#/" && document.querySelector("#view .pagetitle") !== null`);
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector("#view .pagetitle").textContent`),
     "Todos",
@@ -113,7 +114,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
     "the two shared fields, composed by draft.sharedBody and nothing else",
   );
   assert.equal(
-    await app.page.evaluate<string>(`window.location.hash`),
+    await app.page.evaluate<string>(HERE),
     "#/",
     "the share is consumed: the hash goes back to the list's",
   );
@@ -160,21 +161,21 @@ app.scene("the theme override wins over the machine, in both directions", async 
   await app.page.colorScheme(null);
 });
 
-app.scene("on a 360 px phone at 200 percent text the line at the bottom stays inside the screen and Home still names every application", async () => {
+app.scene("on a 360 px phone at 200 percent text the page is no wider than the screen, the line reaches its last verb, and Home names every application", async () => {
   await app.page.textSize(32);
   await app.resize([360, 740]);
   await app.open(BASE);
-  await app.page.waitFor(`document.querySelector('${HOME}') !== null && document.querySelector("#bar .prosopon-home-head") !== null`);
-  const controls = `[...document.querySelectorAll("#bar button, #bar .prosopon-home-head")].filter((b) => b.getClientRects().length > 0).map((b) => { const r = b.getBoundingClientRect(); return { said: b.getAttribute("aria-label") ?? b.textContent, left: r.left, right: r.right }; })`;
-  const inside = async (): Promise<number> => {
-    const all = await app.page.evaluate<{ said: string; left: number; right: number }[]>(controls);
-    for (const b of all) assert.ok(b.left >= 0 && b.right <= 360, `${b.said} is inside the 360 px screen (${b.left} to ${b.right})`);
-    return all.length;
-  };
-  assert.ok((await inside()) > 0, "the line holds its controls");
+  await app.page.waitFor(`document.querySelector('${FIND}') !== null && document.querySelector("#bar .prosopon-home-head") !== null`);
+  const inside = (selector: string): Promise<number> =>
+    app.page.evaluate<number>(`(() => {
+      const shown = [...document.querySelectorAll(${JSON.stringify(selector)})].filter((b) => b.getClientRects().length > 0).map((b) => b.getBoundingClientRect());
+      return document.documentElement.scrollWidth <= 360 && shown.every((r) => r.left >= 0 && r.right <= 360) ? shown.length : -1;
+    })()`);
+  await app.page.evaluate(`document.querySelector('${FIND}').scrollIntoView({ inline: "end" })`);
+  assert.equal(await inside(FIND), 1, "the line scrolls to its last verb, and the page does not");
   await app.page.click(HOME);
   await app.page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
-  assert.ok((await inside()) >= places.length, "Home names every application");
+  assert.ok((await inside("#bar .prosopon-home-head")) >= places.length, "Home names every application");
   await app.page.textSize(16);
   await app.resize(PHONE);
 });

@@ -337,6 +337,9 @@ const thingsIn = (letter: string): string[] =>
     }),
   );
 
+/** The page in focus, as the address names it: after a `~` the address holds the windows that are open. */
+export const HERE = `location.hash.split("~")[0]`;
+
 export class Page {
   /** What to do with an intercepted request; null when nothing is. */
   private answer: Verdict | null = null;
@@ -471,7 +474,7 @@ export class Page {
       const problem = result["errorText"];
       if (typeof problem === "string") throw new Error(`navigate ${target}: ${problem}`);
     }
-    await this.waitFor(`location.href === ${JSON.stringify(target)} && document.readyState === "complete" && ${Page.STARTED}`, {
+    await this.waitFor(`location.href.split("~")[0] === ${JSON.stringify(target.split("~")[0])} && document.readyState === "complete" && ${Page.STARTED}`, {
       timeout: 20000,
     });
   }

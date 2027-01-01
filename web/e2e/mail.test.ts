@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { UP, BASE, PHONE, suite, PICTURES } from "./harness";
+import { HERE, UP, BASE, PHONE, suite, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { mail } = cast.world;
@@ -31,7 +31,7 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
 
   await app.page.type("#mailsearch", "ferret");
   await app.page.press("Enter");
-  await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
+  await app.page.waitFor(`${HERE} === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelector(".mailpage h1.pagetitle")?.textContent === "Mail search"`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
   assert.deepEqual(await subjects(), [ferret.subject]);
@@ -49,7 +49,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   await app.page.evaluate(`location.hash = "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
   await app.page.click(".mailpage .maillist .prosopon-item-open");
-  await app.page.waitFor(`location.hash.startsWith("#/mail/")`);
+  await app.page.waitFor(`${HERE}.startsWith("#/mail/")`);
   await app.page.waitFor(`document.querySelector(".mailmessage .mailbody") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage h1.pagetitle").textContent`), ferret.subject);
   assert.ok(
@@ -61,7 +61,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .prosopon-fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
 
   await app.page.click(UP);
-  await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
+  await app.page.waitFor(`${HERE} === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
 });
 
@@ -84,5 +84,5 @@ app.scene("a message draws the todos it is the source of, each opening its todo,
   assert.equal(await app.page.evaluate<number>(`${card}.querySelectorAll("button").length`), 0, "a viewer is offered no act");
   await app.page.click(`.mailmessage .cards article.card[data-todo="${agents.id}"] a.cardopen`);
   // The address names the todo, and what it was opened over after it.
-  await app.page.waitFor(`location.hash.startsWith("#/todo/${agents.id}") && document.querySelector(".todoview") !== null`);
+  await app.page.waitFor(`${HERE}.startsWith("#/todo/${agents.id}") && document.querySelector(".todoview") !== null`);
 });

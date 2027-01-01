@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { WAITING, fromHome, newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { HERE, WAITING, fromHome, newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -535,7 +535,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.waitFor(`!document.getElementById("stale").hidden`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`Math.abs(${top} - ${String(read)}) < 4`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<string>("location.hash"), "#/inbox");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/inbox");
   await app.page.network(null);
   await app.page.resumeRequests();
   await app.page.waitFor(`document.getElementById("stale").hidden`, { timeout: 30000 });

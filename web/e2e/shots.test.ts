@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
+import { HERE, HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1512,7 +1512,7 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
-      await page.waitFor(`window.location.hash === "#/todo/${id}"`);
+      await page.waitFor(`${HERE} === "#/todo/${id}"`);
       await page.waitFor(`document.querySelector(".deferbox .prosopon-fold") !== null`, { timeout: 4000 });
       await page.click(".deferbox .prosopon-fold");
       await page.waitFor(`document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
@@ -2213,7 +2213,7 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "take your time");
       await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
       await new Promise((done) => setTimeout(done, 3000));
-      const here = await page.evaluate<string>("location.hash");
+      const here = await page.evaluate<string>(HERE);
       await page.evaluate(`location.hash = "#/inbox"`);
       await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
       await page.evaluate(`location.hash = ${JSON.stringify(here)}`);

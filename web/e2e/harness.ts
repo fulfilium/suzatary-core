@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join, normalize } from "node:path";
 
 import type { Browser, Conditions, Journal, Page } from "./cdp";
-import { WAIT_MS, launch } from "./cdp";
+import { HERE, WAIT_MS, launch } from "./cdp";
 import { BASELINE_MS } from "./budget";
 import { dealer } from "./slice";
 import type { Fulfillment } from "../src/wire/generated/wire";
@@ -699,6 +699,7 @@ export const UP = '#bar button[aria-label^="Up to "]';
 export const ASK = '#bar button[aria-label="Ask the secretary"]';
 export const HOME = '#bar button[aria-label="Home"]';
 export const FIND = '#bar button[aria-label="Search"]';
+export { HERE };
 /** How many items of the inbox wait, as Home says. */
 export const WAITING = '#bar .prosopon-home-head[href="#/inbox"] .prosopon-count';
 /** What closes the window that ends in the page named `name`. */
@@ -894,7 +895,7 @@ export async function doneFromList(page: Page, todo: string, press: Press = tapp
 export async function openTodo(page: Page, todo: string): Promise<void> {
   await openInPlace(page, todo);
   await page.click(`${rowActs(todo)} a[href="#/todo/${todo}"]`);
-  await page.waitFor(`window.location.hash === "#/todo/${todo}"`);
+  await page.waitFor(`${HERE} === "#/todo/${todo}"`);
 }
 
 /** The Inbox of `base`, reloaded, once it draws its cards or says it holds none. */

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, NEWS, ROWS, STRIP, WIDE, fromHome, suite } from "./harness";
+import { HERE, BASE, DESKTOP, NEWS, ROWS, STRIP, WIDE, fromHome, suite } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -46,10 +46,10 @@ app.scene("at 1440 px a reload keeps what Home has open, and Back returns to the
   const kept = `document.querySelector('#bar a[data-open][href="#/todo/${todos.flat.id}"]') !== null`;
   await app.page.waitFor(`${todo} && ${kept}`);
   await fromHome(app.page, "#/inbox");
-  await app.page.waitFor(`location.hash === "#/inbox"`);
+  await app.page.waitFor(`${HERE} === "#/inbox"`);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("#view .inboxpage") !== null && ${kept}`);
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.flat.id}" && ${todo}`);
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.flat.id}" && ${todo}`);
   await app.resize(DESKTOP);
 });

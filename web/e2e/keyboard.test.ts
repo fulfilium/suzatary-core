@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, IN_PRICE_ORDER, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { HERE, BASE, IN_PRICE_ORDER, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import stay from "../src/prosopon/stay";
 import cast from "../test/cast";
 
@@ -60,13 +60,13 @@ app.scene("j and k move the cursor down and up the actions", async () => {
 app.scene("slash puts the caret in the search field, and the field then owns the keyboard", async () => {
   for (const [base, key] of [[BASE, "j"], [WRITE_BASE, "a"]] as const) {
     await app.open(base);
-    const before = await app.page.evaluate<string>(`window.location.hash`);
+    const before = await app.page.evaluate<string>(HERE);
     await app.page.press("/");
     await focusReaches(`/ on ${base}`, `a?.dataset.field === "search"`);
     // The negative property, live: a key in a field is its letter, not a move or a verb.
     await app.page.press(key);
     assert.equal(await app.page.evaluate<string>(`document.querySelector("[data-field=search]").value`), key, `${key} typed into the field, focus on ${await seen()}`);
-    assert.equal(await app.page.evaluate<string>(`window.location.hash`), before, `${key} in the field moved the page`);
+    assert.equal(await app.page.evaluate<string>(HERE), before, `${key} in the field moved the page`);
     await app.page.press("Escape");
     // Escape shut the search and dropped its words, so the scenes below, which share this profile, see the whole list.
     await app.page.waitFor(`document.querySelector("[data-field=search]") === null`);
@@ -122,11 +122,11 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
       await app.page.evaluate(`void ${field}?.focus()`);
       if (!(await app.page.evaluate<boolean>(`document.activeElement === ${field}`))) continue;
       fields += 1;
-      const before = await app.page.evaluate<string>(`location.hash`);
+      const before = await app.page.evaluate<string>(HERE);
       for (const key of LETTERS) await app.page.press(key);
       await app.page.evaluate(SETTLED);
       const where = `${hash}, field ${i} (${await seen()})`;
-      assert.equal(await app.page.evaluate<string>(`location.hash`), before, `a letter in ${where} moved the page`);
+      assert.equal(await app.page.evaluate<string>(HERE), before, `a letter in ${where} moved the page`);
       assert.equal(await app.page.evaluate<boolean>(`document.activeElement === ${field}`), true, `a letter in ${where} took the focus away`);
       assert.equal(await app.page.evaluate<boolean>(`document.querySelector('[data-layer="find"]') !== null`), false, `a letter in ${where} opened a sheet`);
     }
@@ -158,7 +158,7 @@ app.scene("Ctrl-K opens the palette and typing filters it", async () => {
   );
 
   await app.page.press("Enter");
-  await app.page.waitFor(`window.location.hash === "#/todo/${todos.agents.id}"`);
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.agents.id}"`);
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll('[data-layer="find"]').length`),
     0,
@@ -254,7 +254,7 @@ app.scene("a seeded mail result opens on Enter, and its page draws the message",
     mail[1].subject,
   );
   await app.page.press("Enter");
-  await app.page.waitFor(`window.location.hash.startsWith("#/mail/")`);
+  await app.page.waitFor(`${HERE}.startsWith("#/mail/")`);
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll('[data-layer="find"]').length`),
     0,
@@ -308,7 +308,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.page.pointer("Down", [x, y], "Mouse");
   await app.page.pointer("Up", [x, y], "Mouse");
   await app.page.waitFor(`document.querySelector("#compose").value === ""`);
-  assert.equal(await app.page.evaluate<string>(`location.hash`), `#/secretary/${id}`, "the tap sent the question and opened no other page");
+  assert.equal(await app.page.evaluate<string>(HERE), `#/secretary/${id}`, "the tap sent the question and opened no other page");
 
   // Answered, the composer sticks: it rests on the window's foot, and a second press on Send still sends.
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });

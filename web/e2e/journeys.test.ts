@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { UP, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
+import { HERE, UP, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -68,7 +68,7 @@ const openLine = async (todo: string): Promise<void> => {
 const openPage = async (todo: string): Promise<void> => {
   await openLine(todo);
   await answered(page, `Open on ${todo}`, () => page.click(`${rowActs(todo)} a[href="#/todo/${todo}"]`));
-  await page.waitFor(`window.location.hash === "#/todo/${todo}"`);
+  await page.waitFor(`${HERE} === "#/todo/${todo}"`);
 };
 
 /** Unfold a panel of the todo page by its fold. */

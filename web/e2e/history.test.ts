@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { UP, WAITING, BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { HERE, UP, WAITING, BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -18,7 +18,7 @@ const VIEW = `({
   html: new XMLSerializer().serializeToString(document.querySelector("#view")),
   scroll: Math.round(window.scrollY),
   focus: document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? "",
-  hash: location.hash,
+  hash: ${HERE},
 })`;
 type View = { html: string; scroll: number; focus: string; hash: string };
 
@@ -30,6 +30,7 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await app.page.navigate(`${BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`);
   const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length + [...document.querySelectorAll(".inboxpage .setupgroup")].reduce((n, g) => n + Number(g.getAttribute("data-setup")), 0)`);
+  await app.page.navigate("about:blank"); // else the Inbox stays open beside the list
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.
   await app.page.waitFor(`${listed} && document.querySelector('${WAITING}')?.textContent === "${waits}" && document.querySelector(".setupunfinished") !== null`);
@@ -45,9 +46,9 @@ app.scene("back after going to a todo is the list as it was left, and forward is
 
   // A link followed as a script follows one: neither the focus nor the scroll moves before the place is left.
   await app.page.evaluate(`document.querySelector('${rowActs(todos.urgent.id)} a[href^="#/todo/"]').click()`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.urgent.id}" && document.querySelector(".todoview") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && ${listed}`);
+  await app.page.waitFor(`${HERE} === "#/" && ${listed}`);
   const restored = `document.activeElement?.closest("[data-key]")?.getAttribute("data-key") === ${JSON.stringify(before.focus)} && Math.round(window.scrollY) === ${before.scroll}`;
   await app.page.waitFor(restored, { timeout: 8000 }).catch(async (e: unknown) => {
     const now = await app.page.evaluate<View>(VIEW);
@@ -59,7 +60,7 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   assert.deepEqual(after, before, "scrolled and focused where it was");
 
   await app.page.evaluate(`history.forward()`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.urgent.id}" && document.querySelector(".todoview") !== null`, { timeout: 20000 });
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
@@ -88,7 +89,7 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     await app.page.evaluate(`history.back()`);
-    await app.page.waitFor(`location.hash === "#/" && document.querySelector('${rowTitle(pick)}') !== null`);
+    await app.page.waitFor(`${HERE} === "#/" && document.querySelector('${rowTitle(pick)}') !== null`);
     await app.page.evaluate(SETTLED);
     assert.deepEqual(await app.page.evaluate(at), before, "the list stands where it stood");
   } finally {
@@ -101,22 +102,22 @@ app.scene("a deep link is a route printed, and the way above it leads to the lis
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
   await app.page.waitFor(`document.querySelector('${UP}') !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
+  assert.equal(await app.page.evaluate<string>(HERE), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
   await app.page.click(UP);
-  await app.page.waitFor(`location.hash === "#/" && ${listed}`);
+  await app.page.waitFor(`${HERE} === "#/" && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length + 1, "the press is a step of the history");
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".prosopon-tile .todoview") !== null`);
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.urgent.id}" && document.querySelector(".prosopon-tile .todoview") !== null`);
 });
 
 app.scene("a hash typed by hand is a place in the log, and an address with a parameter no page reads opens its page", async () => {
   await app.page.navigate(`${BASE}/#/about`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle") !== null`);
   await app.page.evaluate(`location.hash = "#/secretary?ref=todo:life/${todos.urgent.id}"`);
-  await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Secretary" && location.hash === "#/secretary"`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Secretary" && ${HERE} === "#/secretary"`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/about"`);
+  await app.page.waitFor(`${HERE} === "#/about"`);
 });
 
 app.scene("on a desktop, back from a todo beside the list closes its tile and keeps the list mounted", async () => {
@@ -126,9 +127,9 @@ app.scene("on a desktop, back from a todo beside the list closes its tile and ke
   await app.page.evaluate(`document.querySelector(".todosparts").dataset.mark = "kept"`);
   await reveal(app.page, todos.urgent.id);
   await openTodo(app.page, todos.urgent.id);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector("#view.prosopon-tiled .prosopon-tile .todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.urgent.id}" && document.querySelector("#view.prosopon-tiled .prosopon-tile .todoview") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && document.querySelector("#view:not(.prosopon-tiled) .todospane") !== null && document.querySelector(".todoview") === null`);
+  await app.page.waitFor(`${HERE} === "#/" && document.querySelector("#view:not(.prosopon-tiled) .todospane") !== null && document.querySelector(".todoview") === null`);
   assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".todosparts").dataset.mark`), "kept");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });

@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ADD_HANDLE, ADD_SHEET, BASE, MENTION, PHONE, SETTLED, WRITE_BASE, addTodo, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone } from "./harness";
+import { HERE, ADD_HANDLE, ADD_SHEET, BASE, MENTION, PHONE, SETTLED, WRITE_BASE, addTodo, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -78,7 +78,7 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   const before = await app.page.evaluate<number>(at);
   assert.ok(await app.page.evaluate<number>(`window.scrollY`) > 0, "the document scrolled to the row");
   await openTodo(app.page, pick);
-  await app.page.waitFor(`location.hash === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(columns), 1, "beside a todo the list stands in one column");
   const opened = await app.page.evaluate<number>(at);
   console.log(`link top ${before} -> ${opened}`);
@@ -88,7 +88,7 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   await app.page.click(".prosopon-tile .todoview .todobody");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".todospane").contains(document.activeElement)`), false, "the list has the keyboard");
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && !document.querySelector("#view").classList.contains("prosopon-tiled") && document.querySelector(".todoview") === null`);
+  await app.page.waitFor(`${HERE} === "#/" && !document.querySelector("#view").classList.contains("prosopon-tiled") && document.querySelector(".todoview") === null`);
   await app.page.evaluate(SETTLED);
   const back = await app.page.evaluate<number>(at);
   console.log(`link top after Back ${back}`);
@@ -135,7 +135,7 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.page.untilHeld();
   await reveal(app.page, other);
   await openTodo(app.page, other);
-  await app.page.waitFor(`location.hash === "#/todo/${other}" && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${other}" && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
   await release();
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`, { timeout: 15000 });
   await app.resize(PHONE);
@@ -278,15 +278,15 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   await app.page.waitFor(`document.querySelector("${field}") !== null`);
   await app.page.type(field, "half a thought");
   await app.page.click(source);
-  await app.page.waitFor(`location.hash.startsWith("#/mail/") && !window.__todo.isConnected && ${running} === 3`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE}.startsWith("#/mail/") && !window.__todo.isConnected && ${running} === 3`, { timeout: 20000 });
   await app.page.screenshot(join(OUT, "phone-light-kept-412-behind.png"));
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && window.__todo.isConnected && ${running} === 2`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/todo/${todos.agents.id}" && window.__todo.isConnected && ${running} === 2`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`window.__todo.querySelector("#note") === document.querySelector("${field}")`), true, "the note is the field it was");
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought", "what was typed is there");
   await app.page.screenshot(join(OUT, "phone-light-kept-412-back.png"));
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && window.__list.isConnected`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/" && window.__list.isConnected`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(running), 1, "the todo Back left is let go");
 });
 
@@ -299,7 +299,7 @@ app.scene("a list drawn again after Back takes its keys back: j moves its cursor
   await openTodo(app.page, todos.agents.id);
   await app.page.waitFor(`!window.__list.isConnected && ${running} === 2`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && window.__list.isConnected && ${running} === 1`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/" && window.__list.isConnected && ${running} === 1`, { timeout: 20000 });
   await app.page.evaluate(`document.activeElement?.blur()`);
   await app.page.press("j");
   await app.page.waitFor(`document.activeElement?.closest(".todospane") !== null && document.activeElement.getAttribute("data-key") !== null`, { timeout: 8000 });
@@ -317,7 +317,7 @@ app.scene("on a phone, a write made while the list is behind its todo lands, and
   // The list hears its store while hidden and draws nothing: a hidden page is drawn when it comes back.
   await app.page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-reopen") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && window.__list.isConnected`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/" && window.__list.isConnected`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the done todo is not listed");
 });
 
@@ -327,7 +327,7 @@ app.scene("fifty opens and Backs at a desk leave no node, listener, measure or r
     await app.page.click(source);
     await app.page.waitFor(`document.querySelector("#view .mailmessage") !== null && ${todoDrawn}`, { timeout: 20000 });
     await app.page.evaluate(`history.back()`);
-    await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && ${beside}`, { timeout: 20000 });
+    await app.page.waitFor(`${HERE} === "#/todo/${todos.agents.id}" && ${beside}`, { timeout: 20000 });
   };
   // A first round warms the message's code and the readings it holds.
   await go();
@@ -358,14 +358,14 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
   await app.page.evaluate(hold);
   for (const hash of ["#/inbox", "#/secretary", "#/briefings/today", "#/mail", "#/calendar", "#/settings", "#/"]) {
     await app.page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
-    await app.page.waitFor(`location.hash === ${JSON.stringify(hash)} && document.querySelectorAll("#view > .prosopon-tile").length === 1 && document.querySelector("#view .pagewaiting") === null && !window.__pages.includes(document.querySelector("#view > .prosopon-tile"))`, { timeout: 20000 });
+    await app.page.waitFor(`${HERE} === ${JSON.stringify(hash)} && document.querySelectorAll("#view > .prosopon-tile").length === 1 && document.querySelector("#view .pagewaiting") === null && !window.__pages.includes(document.querySelector("#view > .prosopon-tile"))`, { timeout: 20000 });
     await app.page.evaluate(hold);
   }
   await app.page.waitFor(listed, { timeout: 20000 });
   await openTodo(app.page, todos.agents.id);
   await app.page.evaluate(hold);
   await app.page.click(source);
-  await app.page.waitFor(`location.hash.startsWith("#/mail/")`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE}.startsWith("#/mail/")`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   const many = await app.page.counts();
   const runs = await app.page.evaluate<number>(running);
