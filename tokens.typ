@@ -73,7 +73,6 @@
     list: 20em,
     column: 30em,
     beside: 22em,
-    tab: 4em,
     names: 3em,
     reading: 50em,
   ),

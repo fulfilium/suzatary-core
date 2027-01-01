@@ -32,7 +32,7 @@ const RULES: Rules = Rules {
         },
         tall: Px(measure::LIST),
     },
-    tap: Px(44),
+    tap: Px(measure::TAP),
     keep: 8,
 };
 

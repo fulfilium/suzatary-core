@@ -20,7 +20,6 @@ export namespace tokens {
     "list": 320,
     "column": 480,
     "beside": 352,
-    "tab": 64,
     "names": 48,
     "reading": 800,
   }
