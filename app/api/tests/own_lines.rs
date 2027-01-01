@@ -1437,10 +1437,9 @@ fn a_line_over_one_a_rewrite_took_away_is_stranded_in_either_order() {
     assert_eq!(rows_first.stranded(), [third], "one acted on is dealt with");
 }
 
-/// The tab's last turn, the one question said after it pulled, read while the piece naming its
-/// line, sent with its keys or `keyless`, is held and not yet landed, its content taken, and read
-/// again once the piece is landed.
-fn read_before_and_after_landing(keyless: bool) -> (Turn, Turn) {
+/// A pulled tab holding the prints of a question the box took, its piece taken and not yet
+/// landed, with no key if `keyless`.
+fn asked_and_not_landed(keyless: bool) -> HeldReplica {
     let lines = opened_box();
     let mut tab = pulled(&lines);
     transcript::push(
@@ -1476,10 +1475,22 @@ fn read_before_and_after_landing(keyless: bool) -> (Turn, Turn) {
         .filter_map(|(name, literal)| Some((*name, literal?.into_bytes())))
         .collect();
     tab.lines.hold(prints, &[]);
-    let last = |tab: &mut HeldReplica| match tab.transcript(&DEFAULT) {
+    tab
+}
+
+/// The conversation's last turn, read whole.
+fn last(tab: &mut HeldReplica) -> Turn {
+    match tab.transcript(&DEFAULT) {
         Some(Whole::Read(Ok(read))) => read.stored().turns.last().expect("a turn").turn.clone(),
         other => panic!("the tab reads the conversation whole: {other:?}"),
-    };
+    }
+}
+
+/// The tab's last turn, the one question said after it pulled, read while the piece naming its
+/// line, sent with its keys or `keyless`, is held and not yet landed, its content taken, and read
+/// again once the piece is landed.
+fn read_before_and_after_landing(keyless: bool) -> (Turn, Turn) {
+    let mut tab = asked_and_not_landed(keyless);
     let before = last(&mut tab);
     let _ = tab.land();
     (before, last(&mut tab))
@@ -1505,5 +1516,17 @@ fn a_line_the_box_answers_with_no_key_reads_as_lost() {
                 if words.iter().all(|word| matches!(word, Words::Gone { gone: Gone::Missing }))),
             "{turn:?}"
         );
+    }
+}
+
+#[test]
+fn a_replica_started_over_reads_no_line_before_the_box_answers_for_it() {
+    let mut tab = asked_and_not_landed(false);
+    let _ = tab.land();
+    let _ = tab.start_over();
+    match tab.transcript(&DEFAULT) {
+        None => {}
+        Some(Whole::Read(Ok(read))) => assert!(read.stored().turns.is_empty()),
+        other => panic!("no line is read: {other:?}"),
     }
 }

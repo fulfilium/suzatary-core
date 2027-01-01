@@ -2,7 +2,8 @@
 //! the landed row means.
 //!
 //! The readings are told the landed row's readable nodes after each move of the rows, and every
-//! row's keys after each move and each piece. A print is kept whatever the rows name.
+//! row's keys after each move and each piece. A print is kept whatever the rows name, until they
+//! start over.
 
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1090,7 +1091,8 @@ impl HeldReplica {
     }
 
     /// Every row reset, in the generation after both: a later epoch overtook what is held. An own
-    /// line the rows held was taken, and is known as taken before they go.
+    /// line the rows held was taken, and is known as taken before they go. The prints go with the
+    /// keys, but for own lines', so no line is read before the box answers for it again.
     pub fn start_over(&mut self) -> Took {
         let holding = self.kept.rows.holding();
         let reading = holding.replica().read();
@@ -1098,6 +1100,14 @@ impl HeldReplica {
             .own
             .proven(|name| reading.holds(name), holding.replica().epoch());
         self.own.answered(proven);
+        let own: BTreeSet<&Hash> = self.own.iter().map(|line| line.node.name()).collect();
+        let prints: Vec<Hash> = self
+            .lines
+            .names()
+            .filter(|name| !own.contains(name))
+            .copied()
+            .collect();
+        self.lines.hold(Vec::new(), &prints);
         self.took(LinePulling::start_over)
     }
 
