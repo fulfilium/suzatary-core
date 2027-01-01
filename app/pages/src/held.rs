@@ -21,7 +21,7 @@ use crate::zone::Instant;
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
-    /// What these rows were priced at when they were read: a kept copy's own, until the box sends
+    /// What the box had priced the chain at, as last heard: a kept copy's own, until the box sends
     /// newer to the page.
     #[serde(default)]
     pub(crate) pricing: Pricing,

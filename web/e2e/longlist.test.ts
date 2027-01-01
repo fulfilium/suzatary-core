@@ -26,7 +26,8 @@ app.scene("a long list is the one the next visit draws first", async () => {
   await app.page.navigate(`${LONG_BASE}/#/`)
   await app.page.waitFor(chainLanded("life"), { timeout: 60000 })
   await app.page.waitFor(`${COPY} !== null`)
-  await app.page.waitFor(`document.querySelector("${ROWS} .goalline") !== null`)
+  // Each of the five has its goal lines, so the prices and works have arrived.
+  await app.page.waitFor(`(() => { const rows = ${FIRST}; return rows.length === 5 && rows.every((row) => row.length > 1) })()`)
   const first = await app.page.evaluate<string[][]>(FIRST)
   const left = (await everyTodo(app.page)).sort()
 

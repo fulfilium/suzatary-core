@@ -33,7 +33,7 @@ import { fragments } from "../wire/api"
 
 const pricings = new Map<string, Pricing>()
 
-/** What the open chain's rows are priced at: what the list page last heard, else what the copy holds. */
+/** What the open chain's rows are priced at: what was last heard from the list page or read with the copy's rows. */
 export function pricing(): Pricing {
   const chain = app.now().chain
   const known = pricings.get(chain) ?? parseFold(kv.local.get(cacheKey()))?.pricing ?? UNPRICED
@@ -41,7 +41,7 @@ export function pricing(): Pricing {
   return known
 }
 
-/** The list page heard the box's prices: the copy takes them with the rows now on screen. */
+/** The list page heard the box's prices: they are kept with the rows on screen, where those are current. */
 export function priced(chain: string, heard: Pricing): void {
   if (chain !== app.now().chain || data.same(pricing(), heard)) return
   pricings.set(chain, heard)
@@ -483,9 +483,11 @@ export function ensureFold(): Promise<void> {
 /** Before the first route, so the first paint is not a spinner. */
 export function restoreFold(): void {
   const cached = parseFold(kv.local.get(cacheKey()))
-  if (cached !== null) store.dispatch({ type: "Cached", fold: cached })
   // A copy of another shape is nobody's: the next fold is kept in its place.
-  else kv.local.drop(cacheKey())
+  if (cached === null) return kv.local.drop(cacheKey())
+  // The rows are drawn with the prices read beside them, whatever this tab heard before.
+  pricings.set(app.now().chain, cached.pricing)
+  store.dispatch({ type: "Cached", fold: cached })
 }
 
 export default { ask, stood }

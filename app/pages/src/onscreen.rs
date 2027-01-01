@@ -123,7 +123,7 @@ pub(crate) struct CachedFold {
     #[ts(type = "number")]
     fetched_at: i64,
     entries: Vec<Entry>,
-    /// What the rows were drawn at, read by the shell's TypeScript into the list's fold.
+    /// Part of the copy's shape. The shell reads it from the copy, not from this event.
     #[allow(dead_code)]
     pricing: Pricing,
 }
@@ -232,59 +232,65 @@ impl Fold {
                 )),
                 Fold::Shown { .. } => None,
             },
-            Event::Stale => match self {
-                Fold::Shown {
-                    entries,
-                    at,
-                    by:
-                        By::Now(
-                            now @ Now {
-                                fresh: Freshness::Fresh,
-                                ..
-                            },
-                        ),
-                } => Some(Fold::Shown {
-                    entries: entries.clone(),
-                    at: at.clone(),
-                    by: By::Now(Now {
-                        fresh: Freshness::Stale,
-                        ..now.clone()
-                    }),
-                }),
-                Fold::Shown {
-                    entries,
-                    at,
-                    by:
-                        By::Cached {
-                            fetched_at,
-                            asked: Asked::Waiting,
-                        },
-                } => Some(Fold::Shown {
-                    entries: entries.clone(),
-                    at: at.clone(),
-                    by: By::Cached {
-                        fetched_at: *fetched_at,
-                        asked: Asked::Failed,
-                    },
-                }),
-                Fold::Unloaded
-                | Fold::Shown {
-                    by:
-                        By::Cached {
-                            asked: Asked::Failed,
-                            ..
-                        }
-                        | By::Now(Now {
-                            fresh: Freshness::Stale,
-                            ..
-                        }),
-                    ..
-                } => None,
-            },
+            Event::Stale => self.stale(),
             Event::Reset => match self {
                 Fold::Unloaded => None,
                 Fold::Shown { .. } => Some(Fold::Unloaded),
             },
+        }
+    }
+
+    /// What is shown once the box did not answer: the same rows, said to be what they are.
+    /// `None` where that is said already.
+    fn stale(&self) -> Option<Fold> {
+        match self {
+            Fold::Shown {
+                entries,
+                at,
+                by:
+                    By::Now(
+                        now @ Now {
+                            fresh: Freshness::Fresh,
+                            ..
+                        },
+                    ),
+            } => Some(Fold::Shown {
+                entries: entries.clone(),
+                at: at.clone(),
+                by: By::Now(Now {
+                    fresh: Freshness::Stale,
+                    ..now.clone()
+                }),
+            }),
+            Fold::Shown {
+                entries,
+                at,
+                by:
+                    By::Cached {
+                        fetched_at,
+                        asked: Asked::Waiting,
+                    },
+            } => Some(Fold::Shown {
+                entries: entries.clone(),
+                at: at.clone(),
+                by: By::Cached {
+                    fetched_at: *fetched_at,
+                    asked: Asked::Failed,
+                },
+            }),
+            Fold::Unloaded
+            | Fold::Shown {
+                by:
+                    By::Cached {
+                        asked: Asked::Failed,
+                        ..
+                    }
+                    | By::Now(Now {
+                        fresh: Freshness::Stale,
+                        ..
+                    }),
+                ..
+            } => None,
         }
     }
 

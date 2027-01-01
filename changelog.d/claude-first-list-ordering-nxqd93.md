@@ -1,6 +1,6 @@
 ### Fixed
 
-- Opening the app shows your list in the order you left it, with its goal lines, and rows move only where something changed.
+- Opening the app shows your list in the order you left it, with its goal lines.
 
 ### Changed
 
