@@ -10,10 +10,11 @@ use prodrome_data::event::{Actor, Envelope, canonical_envelope};
 use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
 use suzatary_api::routes;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
+use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Entry, Namer, Title};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::held_replica::{
-    AskedAgain, HeldReplica, NotAnAnswer, Sealing, Seeking,
+    AskedAgain, HeldReplica, NotAnAnswer, Sealing, Seeking, Whole,
 };
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::SlotKeys;
@@ -21,7 +22,8 @@ use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::widened;
 use suzatary_lines::secretary::transcript;
-use suzatary_memory::secretary::words::Words;
+use suzatary_memory::secretary::key_ring::KeyRing;
+use suzatary_memory::secretary::words::{Gone, Words};
 use suzatary_store::admission::Beside as _;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::Answer;
@@ -379,8 +381,6 @@ fn a_tab_s_question_reads_as_the_box_s_and_holds_no_number_it_was_typed_with() {
 /// for it; the key the tab sealed it under is the one that opens it, and a purge keeps it.
 #[test]
 fn an_own_turn_reads_its_words_after_the_skeleton_names_it() {
-    use suzatary_conversations::secretary::model::Turn;
-    use suzatary_lines::secretary::held_replica::Whole;
     let lines = opened_box();
     let mut tab = pulled(&lines);
     let ada = suzatary_testkit::world::ada();
@@ -600,7 +600,7 @@ fn a_line_the_rows_hold_has_no_ruling_whatever_its_answer() {
 /// a turn until the device evicted it.
 #[test]
 fn a_refused_own_line_leaves_the_tab_s_transcript() {
-    use suzatary_lines::secretary::held_replica::{Ruling, Whole};
+    use suzatary_lines::secretary::held_replica::Ruling;
     use suzatary_store::replica::writes::{Answer, Refusal};
     let lines = opened_box();
     let mut tab = pulled(&lines);
@@ -1435,4 +1435,75 @@ fn a_line_over_one_a_rewrite_took_away_is_stranded_in_either_order() {
     );
     let _ = rows_first.acted(&[second].into());
     assert_eq!(rows_first.stranded(), [third], "one acted on is dealt with");
+}
+
+/// The tab's last turn, the one question said after it pulled, read while the piece naming its
+/// line, sent with its keys or `keyless`, is held and not yet landed, its content taken, and read
+/// again once the piece is landed.
+fn read_before_and_after_landing(keyless: bool) -> (Turn, Turn) {
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    transcript::push(
+        lines.conversations(),
+        &DEFAULT,
+        &Entry::Said {
+            at: at(2),
+            turn: Spoken::person(
+                "is the zephyr permit due?".to_owned(),
+                Vec::new(),
+                Vec::new(),
+            ),
+            by: None,
+        },
+    )
+    .expect("said");
+    if keyless {
+        tab.piece(skeleton(&lines), KeyRing::default(), 1)
+            .expect("a piece");
+    } else {
+        take_piece(&mut tab, skeleton(&lines), 1);
+    }
+    let names: Vec<_> = lines
+        .lines
+        .objects()
+        .expect("held")
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let prints = names
+        .iter()
+        .zip(lines.lines.literals(&names).expect("reads"))
+        .filter_map(|(name, literal)| Some((*name, literal?.into_bytes())))
+        .collect();
+    tab.lines.hold(prints, &[]);
+    let last = |tab: &mut HeldReplica| match tab.transcript(&DEFAULT) {
+        Some(Whole::Read(Ok(read))) => read.stored().turns.last().expect("a turn").turn.clone(),
+        other => panic!("the tab reads the conversation whole: {other:?}"),
+    };
+    let before = last(&mut tab);
+    let _ = tab.land();
+    (before, last(&mut tab))
+}
+
+#[test]
+fn words_that_come_before_their_line_lands_are_not_read_as_lost() {
+    let (before, after) = read_before_and_after_landing(false);
+    for turn in [before, after] {
+        assert!(
+            matches!(&turn, Turn::Person { text, .. } if text == "is the zephyr permit due?"),
+            "{turn:?}"
+        );
+    }
+}
+
+#[test]
+fn a_line_the_box_answers_with_no_key_reads_as_lost() {
+    let (before, after) = read_before_and_after_landing(true);
+    for turn in [before, after] {
+        assert!(
+            matches!(&turn, Turn::Erased { words, .. }
+                if words.iter().all(|word| matches!(word, Words::Gone { gone: Gone::Missing }))),
+            "{turn:?}"
+        );
+    }
 }

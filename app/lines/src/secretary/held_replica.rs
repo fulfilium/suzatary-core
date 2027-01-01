@@ -1034,8 +1034,10 @@ impl HeldReplica {
     }
 
     /// The piece the box answered, `answer` heard at `fetched_at` with the keys `keys`, kept
-    /// beside the landed row; it moves no reading. The answer's own `keys` are not read: `keys`
-    /// is what the piece holds. Heads the answer leaves unsaid are those of what is held now.
+    /// beside the landed row; it brings no line to the outlines before it lands. Its keys open
+    /// from now, since its lines' words can be asked for from now. The answer's own `keys` are
+    /// not read: `keys` is what the piece holds. Heads the answer leaves unsaid are those of what
+    /// is held now.
     ///
     /// # Errors
     /// Nothing is kept on a refusal.
@@ -1070,7 +1072,9 @@ impl HeldReplica {
             digest: name(frontier.digest)?,
             count: u64::try_from(frontier.count).unwrap_or(u64::MAX),
         };
-        Ok(self.kept.rows.piece(said, keys, fetched_at))
+        let delta = self.kept.rows.piece(said, keys, fetched_at);
+        self.rekey();
+        Ok(delta)
     }
 
     /// Whether every head the box last spoke of is landed. Each conversation has a head of its
@@ -1127,7 +1131,10 @@ impl HeldReplica {
     #[must_use]
     pub fn bare(&self) -> BTreeSet<Hash> {
         let holding = self.kept.rows.holding();
-        let ring = holding.keys().clone().union(&self.own_keys(holding.keys()));
+        let ring = holding
+            .keys()
+            .clone()
+            .union(&self.unlanded_keys(holding.keys()));
         let pending: BTreeSet<Hash> = self.pending().iter().map(|n| *n.name()).collect();
         self.lines
             .bare(|key| ring.holds(key))
@@ -1292,11 +1299,17 @@ impl HeldReplica {
         }
     }
 
-    /// The keys of every own line that `held` lacks, less each a line held kills (an erasure, a
-    /// reseal), as a landed key is let go. An own line's keys open its words after the box took it
-    /// too, since the rows may never hold the key.
-    fn own_keys(&self, held: &KeyRing) -> KeyRing {
-        let keys = self.own_ring();
+    /// The keys that `held` lacks of every line in a pull's pieces and of every own line, less
+    /// each a line held kills (an erasure, a reseal), as a landed key is let go. An own line's
+    /// keys open its words after the box took it too, since the rows may never hold the key.
+    fn unlanded_keys(&self, held: &KeyRing) -> KeyRing {
+        let keys = self
+            .kept
+            .rows
+            .holding()
+            .keys()
+            .clone()
+            .union(&self.own_ring());
         let already: BTreeSet<KeyName> = keys
             .iter()
             .map(|(name, _)| name.clone())
@@ -1383,16 +1396,24 @@ impl HeldReplica {
         } else {
             self.outlines.hold(came, &went)
         };
-        // After the outline holds what landed, so an erasure that came retires an own line's key.
-        let keys = landed.keys().clone().union(&self.own_keys(landed.keys()));
-        let rekeyed = self.lines.rekey(keys);
+        let anew = (landed.generation(), landed.replica().epoch()) != was;
+        // After the outline holds what landed, so an erasure that came retires an unlanded key.
+        let rekeyed = self.rekey();
         touched.extend(self.outlines.naming(&rekeyed));
-        let moved = if (landed.generation(), landed.replica().epoch()) == was {
-            Moved::These(touched)
-        } else {
+        let moved = if anew {
             Moved::All
+        } else {
+            Moved::These(touched)
         };
         (taken, moved)
+    }
+
+    /// The print fold told every key held: the landed row's and [`Self::unlanded_keys`]. The
+    /// names whose keys came or went.
+    fn rekey(&mut self) -> BTreeSet<KeyName> {
+        let landed = self.kept.rows.landed().keys();
+        let ring = landed.clone().union(&self.unlanded_keys(landed));
+        self.lines.rekey(ring)
     }
 }
 
