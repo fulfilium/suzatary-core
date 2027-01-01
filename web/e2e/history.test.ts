@@ -6,16 +6,16 @@
 
 import assert from "node:assert/strict";
 
-import { HERE, UP, WAITING, BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { HERE, nothingOpen, UP, WAITING, BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
 
 const app = await suite("history");
 
-// The view as drawn, the window's scroll and the keyed node that has the keyboard: what back must give back.
+// The page in focus as drawn, the window's scroll and the keyed node that has the keyboard: what back must give back.
 const VIEW = `({
-  html: new XMLSerializer().serializeToString(document.querySelector("#view")),
+  html: new XMLSerializer().serializeToString(document.querySelector("#view .prosopon-tile[data-focus] > *")),
   scroll: Math.round(window.scrollY),
   focus: document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? "",
   hash: ${HERE},
@@ -30,7 +30,7 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await app.page.navigate(`${BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`);
   const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length + [...document.querySelectorAll(".inboxpage .setupgroup")].reduce((n, g) => n + Number(g.getAttribute("data-setup")), 0)`);
-  await app.page.navigate("about:blank"); // else the Inbox stays open beside the list
+  await nothingOpen(app.page);
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.
   await app.page.waitFor(`${listed} && document.querySelector('${WAITING}')?.textContent === "${waits}" && document.querySelector(".setupunfinished") !== null`);

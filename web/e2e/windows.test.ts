@@ -7,14 +7,16 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInbox, suite, tapped, unfolded } from "./harness";
+import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInPlace, openInbox, row, rowActs, suite, tapped, unfolded } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail } = cast.world;
 
 const app = await suite("windows");
 
+const urgent = `#/todo/${todos.urgent.id}`;
 const agents = `#/todo/${todos.agents.id}`;
+const offered = (verb: string): string => `(document.querySelector('#bar button[aria-label="${verb}"]') !== null)`;
 const drawn = "#view .todoview .todobody";
 
 for (const [width, size] of [["phone", [412, 915]], ["wide", WIDE]] as const) {
@@ -23,6 +25,8 @@ for (const [width, size] of [["phone", [412, 915]], ["wide", WIDE]] as const) {
     const picture = (step: string): Promise<void> => app.page.screenshot(join(PICTURES, `journey-${width}-${step}.png`));
     await app.resize(size);
     await app.open(WRITE_BASE);
+    // The box reads a letter by its hash once a list has named it, as every sync does.
+    await app.page.evaluate('fetch("/api/mail/search?q=*").then((r) => r.text())');
     await fromHome(app.page, "#/inbox");
     await openInbox(app.page, WRITE_BASE);
     const card = '.inboxpage .proposal[data-conversation="lease"]';
@@ -53,13 +57,19 @@ for (const [width, size] of [["phone", [412, 915]], ["wide", WIDE]] as const) {
     assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${drawn}').length`), 1, "the todo stands once");
     await picture("5-todo-by-home");
 
+    await tapped(app.page, '.prosopon-names-way a[href="#/"]');
+    await app.page.waitFor(`${HERE} === "#/" && document.querySelector('${row(todos.urgent.id)}') !== null`);
+    await openInPlace(app.page, todos.urgent.id);
+    await tapped(app.page, `${rowActs(todos.urgent.id)} a[href="${urgent}"]`);
+    await app.page.waitFor(`${HERE} === "${urgent}" && ${offered("Take out")}`);
+    const desk = await app.page.evaluate<string>("location.hash");
     await tapped(app.page, '#bar button[aria-label="Take out"]');
-    await app.page.waitFor(`${HERE} !== "${agents}" && document.querySelector('${drawn}') === null`);
+    await app.page.waitFor(`${HERE} === "${urgent}" && !${offered("Take out")} && document.querySelector('${drawn}') !== null`);
     await picture("6-taken-out");
 
     await app.page.evaluate("history.back()");
-    await app.page.waitFor(`${HERE} === "${agents}" && document.querySelector('${drawn}') !== null`);
-    await app.page.evaluate("history.back()");
+    await app.page.waitFor(`location.hash === ${JSON.stringify(desk)} && ${offered("Take out")}`);
+    await app.page.evaluate("history.go(-3)");
     await app.page.waitFor(`document.querySelector("#view .panelbody #compose") !== null`);
     await app.page.evaluate("history.back()");
     await app.page.waitFor(`${HERE} === ${JSON.stringify(letter)} && document.querySelector("#view .mailmessage") !== null`);
