@@ -1,5 +1,6 @@
 use crate::common::*;
 use prosopon::UNREAD;
+use suzatary_pages::bar::Bar;
 use suzatary_pages::keyed::Offering;
 use suzatary_pages::shared::Sharing;
 use viewtree::host::{Host, Hosted};
@@ -68,6 +69,7 @@ fn every_rehearsal_is_read_as_its_page_would() {
         Vec::<String>::new(),
         "the strip's"
     );
+    assert_eq!(unread::<Bar>(), Vec::<String>::new(), "the bar's");
     assert_eq!(
         unread::<Offering<Sharing<settings::Settings>>>(),
         Vec::<String>::new(),

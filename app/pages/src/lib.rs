@@ -134,7 +134,7 @@ hosted!(
     secretary::Secretary = "secretary.json",
     conversations::Conversations,
     strip::Strip = "strip.json",
-    bar::Bar,
+    bar::Bar = "bar.json",
     todo::Todo,
     typstlist::Typst,
     message::Message,
