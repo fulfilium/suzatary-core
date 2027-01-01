@@ -388,7 +388,7 @@ fn a_question_draws_the_same_queued_and_answered() {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// The secretary beside a page is a function of the lines the device holds now: after any run
+    /// A talk about a thing is a function of the lines the device holds now: after any run
     /// of arrivals, rewinds and a pull ending whole, it draws what a page opened cold on the last
     /// answer draws, and its heading says "nothing" only when the lines are whole and none touches
     /// the reference.

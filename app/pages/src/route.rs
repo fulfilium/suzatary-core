@@ -215,7 +215,7 @@ impl Route {
                 }),
             },
             "conversations" if rest.is_empty() => Some(Route::Conversations),
-            // A talk is about one thing. The address of none was the secretary beside the page in focus.
+            // A talk is about one thing. An old address of a talk about nothing opens the secretary's own page.
             "aside" if rest.is_empty() => Some(Route::Secretary { topics: Vec::new() }),
             "aside" => id(rest).map(|about| Route::Talk { about }),
             "about" if rest.is_empty() => Some(Route::About),
@@ -445,8 +445,8 @@ impl tiles::Page for Page {
         }
     }
 
-    /// A list reads well from a list's width; a page read as a column needs the column's; the
-    /// secretary beside a page, the width of a window's panel.
+    /// A list reads well from a list's width; a page read as a column needs the column's; a
+    /// talk about a thing, the width of a window's panel.
     fn shape(&self) -> Shape {
         let least = match self {
             Page::Talk { .. } => measure::BESIDE,
@@ -472,8 +472,8 @@ impl tiles::Page for Page {
         Shape::Flows { least: Px(least) }
     }
 
-    /// A list takes a third of the room beside a page read as a column. The secretary takes three tenths beside one,
-    /// so the list beside that page keeps its place from the least room that holds all three.
+    /// A list takes a third of the room beside a page read as a column. A talk takes three tenths
+    /// beside one, so the list beside that page keeps its place from the least room that holds all three.
     fn share(&self) -> Share {
         let weight = match self.shape() {
             Shape::Flows { least } if least == Px(measure::COLUMN) => 14,

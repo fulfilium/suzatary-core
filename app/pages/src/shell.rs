@@ -15,7 +15,7 @@ use crate::subject;
 pub enum Ask {
     Outbox(outbox::Asked),
     Login(login::Asked),
-    /// What the secretary beside `route` is about.
+    /// What a talk asked for from `route` is about.
     Subject {
         route: Route,
         chain: String,

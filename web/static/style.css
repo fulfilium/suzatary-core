@@ -4070,10 +4070,10 @@ h1[tabindex="-1"]:focus {
   max-width: 70ch;
 }
 
-/* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`) ---- */
+/* --- a talk about a thing (`#/aside/<about>`, `app/pages/src/conversation.rs`) ---- */
 /* The frame header: "About <title> · " (or, on the empty-slice
    fallback, "Nothing about <title> yet · ") beside a link to the whole
-   conversation — only beside a page; the conversation's own page never draws it,
+   conversation, only on a talk; the conversation's own page never draws it,
    because the page already IS the whole conversation. */
 .frameheader {
   font: var(--t-note);

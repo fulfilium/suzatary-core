@@ -1711,7 +1711,7 @@ fn windows_of(bundle: &Bundle, deed: &ConversationId, trains: &ConversationId) -
                 ..readings::Dress::BARE
             },
         );
-        // The talk the secretary beside a page reads is this window's: a round about the
+        // The talk about a thing is this window's: a round about the
         // reference exactly where the window about it holds a turn.
         if let Some(r) = &reference {
             assert_eq!(
