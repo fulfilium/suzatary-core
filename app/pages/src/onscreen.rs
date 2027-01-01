@@ -7,6 +7,7 @@ use suzatary_api::wire::{FoldPayload, NextChange, Order};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 
+use crate::held::Pricing;
 use crate::link::Link;
 use crate::zone::{Offset, ms, next_day_ms};
 
@@ -113,6 +114,9 @@ pub(crate) struct CachedFold {
     #[ts(type = "number")]
     fetched_at: i64,
     entries: Vec<Entry>,
+    /// What the rows were drawn at, read by the shell's TypeScript into the list's fold.
+    #[allow(dead_code)]
+    pricing: Pricing,
 }
 
 /// An instant on the device's clock, epoch milliseconds; not `exact` is a bound that may come
@@ -538,6 +542,7 @@ mod tests {
                     at: "2026-09-15T09:00:00".to_owned(),
                     fetched_at,
                     entries,
+                    pricing: Pricing::default(),
                 },
             },
             Act::Stale => Event::Stale,

@@ -9,7 +9,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { ensureFold, decisionFolds, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { ensureFold, decisionFolds, pricing, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -257,7 +257,7 @@ export namespace local {
   const shown = reading.held(
     (): Answer<"Fold"> => {
       const f = store.state()
-      return onscreen.loaded(f) ? { entries: f.entries, at: f.at } : null
+      return onscreen.loaded(f) ? { entries: f.entries, at: f.at, pricing: pricing() } : null
     },
     heard => {
       void foldAsked(ensureFold)

@@ -5,11 +5,11 @@
  */
 
 import type { Entry, FoldPayload, Order } from "../wire/generated/wire"
-import type { Held, UnsentRead } from "../wire/generated/pages"
+import type { Held, Pricing, UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
 import primed from "../app/primed"
 import lease from "../app/lease"
-import { cacheKey, fits, keptAt, parseFold, printFold } from "../app/cache"
+import { UNPRICED, cacheKey, fits, keptAt, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
 import remote from "./remote"
 import type questions from "./questions"
@@ -17,6 +17,7 @@ import lanes from "../prodrome/lanes"
 import signer from "./signer"
 import type device from "../app/device"
 import richkeep from "../app/richkeep"
+import data from "../algebra/data"
 import kv from "../app/kv"
 import heads from "../prodrome/heads"
 import excluded from "./excluded"
@@ -30,6 +31,24 @@ import once from "../algebra/once"
 import sources from "../algebra/source"
 import { fragments } from "../wire/api"
 
+const pricings = new Map<string, Pricing>()
+
+/** What the open chain's rows are priced at: what the list page last heard, else what the copy holds. */
+export function pricing(): Pricing {
+  const chain = app.now().chain
+  const known = pricings.get(chain) ?? parseFold(kv.local.get(cacheKey()))?.pricing ?? UNPRICED
+  pricings.set(chain, known)
+  return known
+}
+
+/** The list page heard the box's prices: the copy takes them with the rows now on screen. */
+export function priced(chain: string, heard: Pricing): void {
+  if (chain !== app.now().chain || data.same(pricing(), heard)) return
+  pricings.set(chain, heard)
+  const shown = store.state()
+  if (shown.type === "Shown") keep(shown)
+}
+
 /**
  * The fold the page took from a reading about now, kept on the device and dated, for the first paint of the next visit:
  * the person's own acts are in it, so no line they finished comes back and none they added is missing.
@@ -39,7 +58,7 @@ function keep({ at, by, entries }: Extract<onscreen.Fold, { type: "Shown" }>): v
   // A device reading of an unheard box is no newer than the copy it replaces, so it keeps that copy's date.
   const heard = by.fresh === "Stale" ? keptAt(kv.local.get(cacheKey())) : undefined
   const fetchedAt = by.reader.type === "Box" ? by.reader.fetchedAt : (heard ?? time.now())
-  const printed = printFold({ at, fetchedAt, entries })
+  const printed = printFold({ at, fetchedAt, entries, pricing: pricing() })
   // Dropped first, so a fold too big, or one the storage refuses, leaves no older list to draw.
   kv.local.drop(cacheKey())
   if (fits(printed)) kv.local.set(cacheKey(), printed)
@@ -465,6 +484,8 @@ export function ensureFold(): Promise<void> {
 export function restoreFold(): void {
   const cached = parseFold(kv.local.get(cacheKey()))
   if (cached !== null) store.dispatch({ type: "Cached", fold: cached })
+  // A copy of another shape is nobody's: the next fold is kept in its place.
+  else kv.local.drop(cacheKey())
 }
 
 export default { ask, stood }
