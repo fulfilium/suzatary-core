@@ -126,7 +126,7 @@ impl Lines {
 
     /// The skeleton's answer (`SkeletonPayload` JSON) kept as a piece, holding the keys `keys`
     /// (`{<name>: <hex>}`; the answer's own are not read), heard at `fetched_at` (ms since the Unix
-    /// epoch). It moves no reading.
+    /// epoch). It brings no line to the outlines.
     pub fn piece(&mut self, answer: &str, keys: &str, fetched_at: f64) -> Result<Vec<u8>, JsError> {
         let answer: SkeletonPayload = parsed("answer", answer)?;
         let keys: std::collections::BTreeMap<KeyName, String> = parsed("keys", keys)?;

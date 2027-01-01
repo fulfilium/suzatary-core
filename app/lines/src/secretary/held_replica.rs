@@ -1,8 +1,8 @@
 //! The lines a tab's core holds, whole: the rows of their skeleton as its pull moves them, and what
 //! the landed row means.
 //!
-//! The readings are told the landed row's readable nodes and keys after each move of the rows, so
-//! they read that row and nothing else. A print is kept whatever the rows name.
+//! The readings are told the landed row's readable nodes after each move of the rows, and every
+//! row's keys after each move and each piece. A print is kept whatever the rows name.
 
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,7 +42,7 @@ use suzatary_store::replica::writes::{Answer, Own, Standing, Writes};
 /// own lines it does not hold yet.
 #[derive(Default)]
 pub struct HeldReplica {
-    /// The prints and the keys of their words, the landed row's keys and the own lines'.
+    /// The prints and the keys of their words, every row's keys and the own lines'.
     pub lines: HeldLines,
     outlines: Outlines,
     kept: LineReplica,

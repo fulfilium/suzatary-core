@@ -295,7 +295,7 @@ export namespace linesync {
       if (held.wanted()) prefetched(held.heads())
     }
 
-    // The purge runs before each piece lands, so no reading reads a row whose keys are owed; after the last, the
+    // The purge runs before each piece lands, so no row lands with a key that is owed; after the last, the
     // clean-up, the purge and the read of the own lines run in the same turn.
     const engine = replicasync.of(
       {
