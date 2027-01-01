@@ -1,5 +1,6 @@
 // A fold of each chain, kept while nothing it read has moved (the box's heads of every chain, as the tab knows
-// them, and the fold's own next change): a fold prices through every chain, so any chain moving is news to each. A fold
+// them, and the fold's own next change): the box's fold prices through every chain, so any chain moving is news to it,
+// and the tab's own reads only the chains it names (`withUnnamed`). A fold
 // asked while its answer is on its way waits on that ask when both asks name the same heads, or neither can. An ask made
 // while a chain was unheard names none: a later reader that can waits for it, then judges it by what it read.
 // A reader (`of`) takes a fold that has landed where nothing the tab was told differs from what it read: a chain the tab has
@@ -43,6 +44,13 @@ export namespace folds {
         return k.standing.named === named(k.standing.read) && (k.standing.until === null || now < k.standing.until) ? "Take" : "Ask"
     }
   }
+
+  // `read` with each chain the fold does not name standing where `known` hears it: a fold that does not read a chain is
+  // current with whatever it holds. A named chain absent from `read` stays absent, so the fold is asked again.
+  export const withUnnamed = (read: FoldPayload["read"], named: readonly string[], known: Known): FoldPayload["read"] => ({
+    ...read,
+    ...Object.fromEntries([...known].flatMap(([name, h]) => (h === null || named.includes(name) ? [] : [[name, [...h]]]))),
+  })
 
   export type Cache = {
     readonly of: (chain: string) => Promise<FoldPayload>

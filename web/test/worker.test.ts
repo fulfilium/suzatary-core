@@ -24,12 +24,19 @@ const todos = [...new Set(ordered.flatMap(o => /todo='([^']+)'/.exec(o.literal)?
 
 // What the box serves of each chain, by name: a GET of `/api/<chain>/objects` answers all it holds.
 const served = new Map<string, { readonly objects: readonly Named[]; readonly untrusted: readonly string[] }>()
+// A chain's content request waits on its gate here, calling `asked` first.
+const gates = new Map<string, { readonly asked: () => void; readonly until: Promise<void> }>()
 Object.assign(globalThis, {
   fetch: async (input: string | URL): Promise<Response> => {
     const url = new URL(String(input), "http://box")
     const [, name, route] = /^\/api\/([a-z][a-z0-9-]*)\/(skeleton|content)$/.exec(url.pathname) ?? []
     const chain = name === undefined ? undefined : served.get(name)
     if (chain === undefined) return new Response("", { status: 404 })
+    const gate = route === "content" ? gates.get(name ?? "") : undefined
+    if (gate !== undefined) {
+      gate.asked()
+      await gate.until
+    }
     const answer = route === "content" ? chainContentOf(url.searchParams.get("hashes") ?? "", chain.objects) : chainSkeletonOf(chain.objects, chain.untrusted)
     return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } })
   },
@@ -64,8 +71,6 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
   channel(core, r => {
     let grown = 0
     let otherGrown = 0
-    // The worker keeps a chain it has read though the box no longer lists it, and its fold names that chain's heads.
-    let remembered: readonly { name: string; objects: readonly Named[]; untrusted: readonly string[] }[] = []
     return forAllAsync(25, async rg => {
     grown = Math.min(ordered.length, grown + 1 + rg.int(Math.ceil(ordered.length / 8)))
     const life = ordered.slice(0, grown)
@@ -75,8 +80,7 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
     const held = [{ name: "life", objects: life, untrusted: chain.untrusted }, ...other]
     await serving(r, held)
     const at = instant(rg.int(24 * 40))
-    if (other.length > 0) remembered = other
-    const set = holdAll(new core.Chains(), [...held, ...(other.length > 0 ? [] : remembered)].map(c => heldChain(core, c.name, c.objects, c.untrusted)))
+    const set = holdAll(new core.Chains(), held.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
     try {
       const listed = await r.ask({ type: "List", chain: "life", at }, "Page")
       assert.equal(listed.type, "Read")
@@ -90,6 +94,33 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
       set.free()
     }
     })
+  }))
+
+test("a chain's list is read while a chain it does not name is not yet loaded", () =>
+  channel(core, async r => {
+    let open = (): void => {}
+    const until = new Promise<void>(go => (open = go))
+    const asked = new Promise<void>(go => gates.set("roadmap", { asked: go, until }))
+    served.clear()
+    served.set("life", { objects: ordered, untrusted: chain.untrusted })
+    served.set("roadmap", { objects: ordered.slice(0, 8), untrusted: [] })
+    await r.ask({ type: "Served", chains: ["life", "roadmap"] }, "Page")
+    await r.ask({ type: "Exchange", chain: "life" }, "Page")
+    await asked
+    try {
+      const alone = await r.ask({ type: "List", chain: "life", at: "2030-01-01T00:00:00", here: true }, "Page")
+      assert.ok(alone.type === "Read")
+      assert.deepEqual(alone.named, ["life"])
+      gates.clear()
+      open()
+      await r.ask({ type: "Exchange", chain: "roadmap" }, "Page")
+      const beside = await r.ask({ type: "List", chain: "life", at: "2030-01-01T00:00:00", here: true }, "Page")
+      assert.ok(beside.type === "Read")
+      assert.deepEqual(beside.fold.entries, alone.fold.entries)
+    } finally {
+      gates.clear()
+      open()
+    }
   }))
 
 test("a worker that is gone fails every question waiting and every one after, in words", async () => {

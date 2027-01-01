@@ -22,6 +22,7 @@ use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
 use prodrome_reading::groups::{Accounted, Located, Moves, Plan, Shape, located};
 use prodrome_reading::view::{Price, Unlinked};
+use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::Effects;
 
 pub use read::Read;
@@ -152,6 +153,25 @@ impl Readings {
         }
     }
 
+    /// What the rows at `at`, or at the latest event for none, qualify their references with. A
+    /// chain whose rows do not read names nothing, since nothing prices it.
+    fn qualifiers(&self, at: Option<Datetime>) -> BTreeSet<String> {
+        let latest = || {
+            let nodes = self.content.sides.0.iter();
+            nodes
+                .filter_map(|node| node.event().map(|event| event.header.at))
+                .max()
+        };
+        let Some(at) = at.or_else(latest) else {
+            return BTreeSet::new();
+        };
+        let (memo, _) = self.stretch(at);
+        let Ok(rows) = memo.rows.get_or_init(|| rows_of(self.held(), at)) else {
+            return BTreeSet::new();
+        };
+        rows.iter().flat_map(|row| qualifiers(row.spec())).collect()
+    }
+
     /// The memo of the stretch `at` lies in, and the date that ends it.
     pub fn stretch(&self, at: Datetime) -> (&Memo, Option<Datetime>) {
         let stretches = self.stretches.get_or_init(|| {
@@ -171,6 +191,12 @@ impl Readings {
         let memo = stretches.memos[index].get_or_init(|| Memo::of(reading(self.held(), at)));
         (memo, stretches.knots.get(index).copied())
     }
+}
+
+/// `held`'s rows at `at`, each at the price its own chain gives it.
+fn rows_of(held: Held<'_>, at: Datetime) -> Result<Vec<Entry>, NotAMember> {
+    prodrome_reading::view::entries(&held.sides.0, &held.sides.1, at, held.untrusted)
+        .map_err(|failed| NotAMember::Unread(held.name.clone(), failed.to_string()))
 }
 
 /// [`fold::member`] of the prodrome `held`'s writers append to.
@@ -286,6 +312,57 @@ impl NotAMember {
             | NotAMember::Absent(chain) => chain,
         }
     }
+}
+
+fn qualifiers(term: &Term) -> BTreeSet<String> {
+    term.cata(|layer: TermF<BTreeSet<String>>| {
+        let mut named: BTreeSet<String> = layer.children().into_iter().flatten().cloned().collect();
+        if let TermF::Ref {
+            store: Some(store), ..
+        } = &layer
+        {
+            named.insert(store.clone());
+        }
+        named
+    })
+}
+
+/// The chains of `known` that a reading of `chain` at `at` reads: itself, and every chain that its
+/// rows, or theirs, qualify a reference with. A chain not in `held` says nothing of its own rows
+/// until it is. A name that no chain has reads `∅` whatever is held. A genesis that no chain of
+/// `held` begins with may be one of those not held, so it names all of them.
+#[must_use]
+pub fn reads(
+    chain: &ChainName,
+    at: Option<Datetime>,
+    known: &BTreeSet<ChainName>,
+    held: &[&Readings],
+) -> BTreeSet<ChainName> {
+    let mut reads = BTreeSet::new();
+    let mut next = vec![chain.clone()];
+    while let Some(name) = next.pop() {
+        let readings = held.iter().find(|r| *r.held().name == name);
+        if reads.insert(name) {
+            for qualifier in readings.into_iter().flat_map(|r| r.qualifiers(at)) {
+                if let Ok(named) = ChainName::new(qualifier.as_str()) {
+                    next.extend(known.get(&named).cloned());
+                    continue;
+                }
+                let begun: Vec<ChainName> = held
+                    .iter()
+                    .map(|r| r.held())
+                    .filter(|h| home_of(h.dag).is_some_and(|g| g.to_hex() == qualifier))
+                    .map(|h| h.name.clone())
+                    .collect();
+                if begun.is_empty() {
+                    next.extend(known.iter().cloned());
+                } else {
+                    next.extend(begun);
+                }
+            }
+        }
+    }
+    reads
 }
 
 /// The prodrome a chain's writers append to; the writer and the set both ask this, so they agree.
@@ -435,18 +512,9 @@ impl<'a> ChainSet<'a> {
     /// The chain's `view::entries`, each priced through the whole set.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
         let held = self.held(name)?;
-        let mut rows = self.member(name)?.kept(
-            |memo| &memo.rows,
-            || {
-                prodrome_reading::view::entries(
-                    &held.sides.0,
-                    &held.sides.1,
-                    self.at,
-                    held.untrusted,
-                )
-                .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
-            },
-        )?;
+        let mut rows = self
+            .member(name)?
+            .kept(|memo| &memo.rows, || rows_of(*held, self.at))?;
         let home = home_of(held.dag);
         let now = self.instant();
         let stores = self.stores_of(name);

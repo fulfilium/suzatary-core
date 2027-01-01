@@ -210,7 +210,10 @@ async function ownFold(chain: string): Promise<FoldPayload | null> {
     const listed = await ask({ type: "List", chain, at: time.moment(), here: true }, "Page")
     if (listed.type === "Unheld") return null
     heldWhole.add(chain)
-    return { fold: listed.fold, current: await covers(chain, ownHeads(listed.fold, chain), named) }
+    const said = heard.state().box
+    const known = new Map([...boxHeads()].map(([name, h]) => [name, h ?? said.get(name) ?? null]))
+    const fold = { ...listed.fold, read: folds.withUnnamed(listed.fold.read, listed.named, known) }
+    return { fold, current: await covers(chain, ownHeads(fold, chain), named) }
   }
   try {
     let got = await read()
