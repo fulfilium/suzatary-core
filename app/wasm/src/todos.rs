@@ -61,7 +61,8 @@ impl Todos {
         let f = self.folded(Some(at.to_owned()), untrusted)?;
         let (window, from, to) = thirty::Window::around(f.now);
         let name = ChainName::new(chain).map_err(|e| refused(e.to_string()))?;
-        let set = chains.set(datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?);
+        let at = datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?;
+        let set = chains.set_of(&name, at);
         let rows = set.entries(&name).map_err(|e| refused(e.to_string()))?;
         let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
             return crate::json(&thirty::Days {
@@ -216,7 +217,7 @@ impl Todos {
 #[wasm_bindgen]
 impl Todos {
     /// The box's `GET …/fold` answered from these objects as the chain `chain`, priced with the
-    /// chains `others` holds, this one among them, its fields' keys beside no HTML.
+    /// chains of `others` that it reads, this one among them, its fields' keys beside no HTML.
     pub fn list(
         &self,
         at: Option<String>,
@@ -230,7 +231,7 @@ impl Todos {
             .moment(parse_moment("at", at).map_err(refused)?)
             .map_err(refused)?;
         let name = ChainName::new(chain).map_err(|e| refused(e.to_string()))?;
-        let set = others.set(moment);
+        let set = others.set_of(&name, moment);
         let fold = routes::fold(&Unrendered, &name, &policy, &set, None)
             .map_err(|e| refused(e.to_string()))?;
         crate::json(&fold)

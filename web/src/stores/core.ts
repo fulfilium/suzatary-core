@@ -285,6 +285,9 @@ export interface InboxBefore {
 export interface Chains {
   hold_chain: (name: string, chain: ChainStore) => string;
   drop: (name: string) => void;
+  holds: (name: string) => boolean;
+  /** The chains of `known` that a reading of `chain` at `at` reads, as far as the chains held here say. */
+  reads: (chain: string, known: string, at: string | null | undefined) => string;
   /** The set at `at`, read once, to link every term of one reading. */
   linker: (specs: string, at: string) => Linker;
   free: () => void;
@@ -480,6 +483,9 @@ export interface Named {
 export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
+
+export const readsOf = (chains: Chains, chain: string, known: readonly string[], at: string | null): readonly string[] =>
+  orThrow("reads", chains.reads(chain, JSON.stringify(known), at), arr(str));
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
