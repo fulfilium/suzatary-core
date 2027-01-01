@@ -1200,6 +1200,12 @@ const deleted = (...databases: readonly string[]): string =>
 export const FORGET_COPY = deleted("suzatary");
 
 /** The browser lets go of all it holds. A page of the app loads itself again when its part of the Inbox goes, so this is for a page that is none of the app's. */
+/** Whether a wait under `scope` is past its 300 ms and shows the library's wheel. */
+export const wheelShown = (scope: string): string => `(() => {
+  const wait = document.querySelector(${JSON.stringify(`${scope} .prosopon-awaiting`)});
+  return wait !== null && getComputedStyle(wait, "::after").opacity === "1";
+})()`;
+
 export const FORGET_DEVICE = deleted("suzatary", "kept inbox");
 
 /** What the page's own fold says of a todo. */

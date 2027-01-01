@@ -10,8 +10,6 @@ import type { PieKind, PieMotion } from "../wire/generated/pages"
 export namespace pie {
   // A judgement (a todo's fulfillment, an allowance left) wears the fulfillment scale at its own value; anything else
   // (a sync's progress, a share of a whole) wears the one neutral accent, so a pull at 10% never looks urgent.
-  const neutral: PieKind = { type: "Neutral" }
-
   export const SIZE = 14
 
   // The package's outline, as a share of the size.
@@ -61,12 +59,5 @@ export namespace pie {
     return moved
   }
 
-  // The loading mark is this pie, in the accent since a wait judges nothing: it fills and fades again and again, and
-  // with reduced motion stands half full (`.piewait` in style.css).
-  export const waiting = (): SVGSVGElement => {
-    const p = view(0.5, neutral, null)
-    p.classList.add("piewait")
-    return p
-  }
 }
 export default pie

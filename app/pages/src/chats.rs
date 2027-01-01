@@ -10,7 +10,7 @@ use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title};
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
-use crate::chrome::{self, Shape, link, para, state};
+use crate::chrome::{self, link, para, state};
 use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach};
 use crate::settings::Section;
@@ -220,7 +220,7 @@ pub(crate) fn hits<M: Clone + 'static>(
     today: NaiveDate,
 ) -> Node<M> {
     match found {
-        Reading::Loading => chrome::placeholder(Shape::Rows),
+        Reading::Loading => components::waiting(chrome::LOADING),
         Reading::Error { e } => para("problem chatsaid", format!("The search did not run: {e}")),
         Reading::Val { v } if v.hits.is_empty() => match covered(v) {
             Some(said) => view! { Div "chathits" [said] },
@@ -379,7 +379,7 @@ pub(crate) fn view<M: Clone + 'static>(
     ev: fn(Ev) -> M,
 ) -> Node<M> {
     let all = match &l.rows {
-        Reading::Loading => return chrome::placeholder(Shape::Rows),
+        Reading::Loading => return components::waiting(chrome::LOADING),
         Reading::Error { e } => {
             return para(
                 "problem chatsaid",

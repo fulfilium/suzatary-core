@@ -9,7 +9,7 @@ use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted};
+use crate::chrome::{self, Chrome, Masthead, callout, counted};
 use crate::listed::{asking, listed};
 use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
@@ -222,7 +222,6 @@ impl Program for Memory {
             width: crate::chrome::Width::Column,
             legend,
             now: Vec::new(),
-            shape: Shape::Rows,
         };
         let status = chrome::status(
             reading,

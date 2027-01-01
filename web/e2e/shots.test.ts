@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel } from "./harness";
+import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel, wheelShown } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1626,7 +1626,7 @@ const SHOTS: readonly Shot[] = [
       app.page.endWaitsWhen(null);
       held = await page.holdRequests(["/api/about", "/api/releases"]);
       await fresh();
-      await page.waitFor(`document.querySelector(".readspage .placeholder") !== null && document.querySelector(".readspage .pagetitle") !== null`, { timeout: 20000 });
+      await page.waitFor(`document.querySelector(".readspage .prosopon-awaiting") !== null && document.querySelector(".readspage .pagetitle") !== null`, { timeout: 20000 });
       await snap("about-loading");
       await held();
       held = async () => {};
@@ -2099,7 +2099,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerheld .heldvalue").textContent.includes("does not hold the file")`, { timeout: 8000 });
     },
   },
-  // What a page shows while it waits: a page and a conversation, each held at the box until the placeholder is on screen.
+  // What a page shows while it waits: a page and a conversation, each held at the box until the wheel is on screen.
   {
     name: "page-waiting",
     hash: "#/",
@@ -2109,7 +2109,7 @@ const SHOTS: readonly Shot[] = [
       // A query this tab has not asked before, so the page waits on the box.
       held = await page.holdRequests(["/api/mail/"]);
       await page.evaluate(`location.hash = "#/mail?q=" + encodeURIComponent("gallery " + Date.now())`);
-      await page.waitFor(`getComputedStyle(document.querySelector(".mailpage .placeholder") ?? document.body).visibility === "visible" && document.querySelector(".mailpage .placeholder") !== null`, { timeout: 8000 });
+      await page.waitFor(wheelShown(".mailpage"), { timeout: 8000 });
     },
     undo: release(`document.querySelector(".mailpage .maillist") !== null`),
   },
@@ -2124,16 +2124,16 @@ const SHOTS: readonly Shot[] = [
       );
       held = await page.holdRequests(["/api/"]);
       await page.evaluate(`location.hash = "#/secretary/${id}"`);
-      // The event stream opened before the hold can draw the conversation at once with no placeholder, so either ends the wait.
+      // The event stream opened before the hold can draw the conversation at once with no wait, so either ends it.
       await page.waitFor(
         `(() => {
-           const p = document.querySelector("#view .transcriptcontent .placeholder");
-           return p !== null ? getComputedStyle(p).visibility === "visible" : document.querySelector("#view #compose") !== null;
+           const waits = document.querySelector("#view .transcriptcontent .prosopon-awaiting") !== null;
+           return waits ? ${wheelShown("#view .transcriptcontent")} : document.querySelector("#view #compose") !== null;
          })()`,
         { timeout: 8000 },
       );
     },
-    undo: release(`document.querySelector("#view .transcriptcontent .placeholder") === null`),
+    undo: release(`document.querySelector("#view .transcriptcontent .prosopon-awaiting") === null`),
   },
   // A store's sync: the lines forgotten and their content held at the box, so the
   // strip says "Syncing" while the secretary's page waits.
@@ -2213,9 +2213,9 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       held = await page.holdRequests([TYPST_MODULE]);
       await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/typst`);
-      await page.waitFor(`getComputedStyle(document.querySelector(".typstframe .placeholder") ?? document.body).visibility === "visible" && document.querySelector(".typstframe .placeholder") !== null`, { timeout: 15000 });
+      await page.waitFor(wheelShown(".typstframe"), { timeout: 15000 });
     },
-    undo: release(`document.querySelector(".typstframe .placeholder") === null`),
+    undo: release(`document.querySelector(".typstframe .prosopon-awaiting") === null`),
   },
   // A slow answer on its way: "Thinking · N s" beside Stop, the script answering once the shot is taken.
   {

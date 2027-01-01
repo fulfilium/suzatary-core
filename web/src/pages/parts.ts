@@ -82,8 +82,6 @@ export namespace parts {
         return marks.outline()
       case "chevron":
         return chevronIcon()
-      case "loadmark":
-        return pie.waiting()
       case "search":
         return searchIcon()
       case "diamond":
@@ -116,7 +114,13 @@ export namespace parts {
   // The first state with rows is the measure's detail, which the e2e scenes compile again; the app never reads it.
   const typstview = (s: TypstState): Node => {
     const mounted = performance.now()
-    const loading = el("div", { class: "placeholder ph-rows", role: "status", "aria-label": "Loading" }, pie.waiting())
+    // The library's `waiting`, in its own markup: the views module that would draw it may not have loaded yet.
+    const loading = el(
+      "div",
+      { class: "prosopon-pile-without" },
+      el("p", { class: "prosopon-status", role: "status" }, el("span", { class: "prosopon-unseen" }, "Loading…")),
+      el("div", { class: "prosopon-awaiting", "aria-busy": "true" }),
+    )
     const drawn = typstpage.island(list, "typstframe", loading)
     const update = (s: TypstState): void => {
       drawn.update(s)

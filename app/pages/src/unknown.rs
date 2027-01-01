@@ -4,7 +4,7 @@ use prodrome_json::FromJson;
 use ts_rs::TS;
 use viewtree::{Node, Program};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, link, para};
+use crate::chrome::{self, Chrome, Masthead, Status, Width, link, para};
 use crate::places::Place;
 use crate::runtime::Opened;
 use crate::runtime::{self, Effect, Input, Listening};
@@ -70,7 +70,6 @@ impl Program for Unknown {
             masthead: Masthead::Page,
             legend: Some(format!("Nothing is routed at #{hash}.")),
             now: Vec::new(),
-            shape: Shape::Lines,
         };
         let back = para("", vec![link("", Place::Todos, "Back to the todos")]);
         chrome::page(c, Status::Quiet, vec![back])

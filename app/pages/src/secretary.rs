@@ -33,7 +33,7 @@ use viewtree::{Node, Printed, Program, view};
 use crate::answer::{self, Dressable, Dressed};
 use crate::chats::{self, Search, Searching};
 use crate::chrome::{
-    self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, pie, prose, state, told,
+    self, Chips, Chrome, Masthead, Status, link, mark, para, pie, prose, state, told,
 };
 use crate::composer::{self, Composer};
 use crate::conversation::Spoken;
@@ -440,7 +440,6 @@ impl Program for Secretary {
                 ),
                 head,
             ],
-            shape: Shape::Turns,
         };
         // A search waits at least its rest, which the column says as the page's first reading.
         let waiting = match &m.search.search {

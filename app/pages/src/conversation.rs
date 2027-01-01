@@ -34,7 +34,7 @@ pub use crate::asked::Question;
 use crate::asked::{Found, Presses};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, prose, told};
+use crate::chrome::{self, Chips, Chrome, Masthead, Status, link, mark, para, prose, told};
 use crate::composer::{self, Composer};
 
 use crate::named::{Known, Names};
@@ -854,7 +854,6 @@ impl Program for Conversation {
                         "memorylink",
                         components::link("What the secretary remembers", Place::Memory.href()),
                     )],
-                    shape: Shape::Turns,
                 };
                 chrome::page_headed(
                     chrome,
@@ -2671,7 +2670,7 @@ fn transcript(m: &Model) -> Node<Msg> {
     // A conversation that is not coming, which `nothere` then says, draws no loading picture.
     let coming =
         (matches!(m.held, Held::Loading | Held::Unheard) && !unfound(m) && nothere.is_none())
-            .then(|| chrome::placeholder(Shape::Turns));
+            .then(|| view! { Div "turnswait" [components::waiting(chrome::LOADING)] });
     let held = matches!(m.anchor, Anchor::Question(_));
     let talk = (loaded || !messages.is_empty()).then(|| said::view(&messages));
     view! { Div "transcriptcontent" [

@@ -5,7 +5,7 @@
 use viewtree::Node;
 use viewtree::reads::{Again, Frame, Head, Standing};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width};
+use crate::chrome::{self, Chrome, Masthead, Status, Width};
 use crate::zone::{self, Offset};
 
 pub struct Framed;
@@ -44,7 +44,6 @@ impl Frame for Framed {
             width: Width::Column,
             legend: None,
             now: head.text,
-            shape: Shape::Lines,
         };
         chrome::page(c, status, body)
     }

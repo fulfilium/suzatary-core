@@ -13,7 +13,7 @@ use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, para, told};
+use crate::chrome::{self, Chrome, Masthead, para, told};
 use crate::form;
 use crate::listed::{asking, listed};
 use crate::mailrow::{arrived, badge, held, remembered, sender, subject};
@@ -250,7 +250,6 @@ impl Program for Mail {
             width: crate::chrome::Width::Column,
             legend: None,
             now: vec![told("", legend), search],
-            shape: Shape::Rows,
         };
         let both = match (&m.first.reading, &m.watches.reading) {
             (Reading::Error { e }, _) | (_, Reading::Error { e }) => {

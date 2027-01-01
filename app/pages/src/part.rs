@@ -86,7 +86,6 @@ pub(crate) enum PieMotion {
 pub(crate) enum Mark {
     Outline,
     Chevron,
-    Loadmark,
     Search,
     Diamond,
     Send,
