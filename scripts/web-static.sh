@@ -90,7 +90,7 @@ echo "==> cast ceiling: $as_count <= $as_ceiling"
 # A ceiling on the lengths in web/static/style.css that are no step of its scales (`--s-*`,
 # `--t-*`, `--r-*`), that only moves down: each is marked where it stands. Counts every non-zero
 # number with a unit, outside var(), in padding, margin, gap, font, font-size and border radii.
-scale_ceiling=36
+scale_ceiling=35
 scale_count=$(awk '
   { css = css $0 "\n" }
   END {
@@ -132,6 +132,13 @@ for token in $(grep -oE '^[[:space:]]*--motion-[a-z]+:' web/static/style.css | t
 done
 
 echo "==> motion: every time is a token, and each token rests with reduced motion"
+
+# A page's waits and marks are the library's, whose stylesheet holds their motion, so ours defines no keyframes.
+if grep -n '@keyframes' web/static/style.css >&2; then
+  echo "web-static.sh: web/static/style.css defines keyframes; use the library's mark (components::waiting)" >&2
+  exit 1
+fi
+echo "==> style.css defines no keyframes"
 
 # An instant is UTC, so cutting its first ten characters names UTC's day, not the owner's;
 # `dayOf` reads it in the owner's zone. `day` and `writtenDay` are for a written day.

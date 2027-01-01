@@ -21,12 +21,12 @@ const RUNS = Number(process.env["SUZATARY_SHELLBENCH_RUNS"] ?? "10");
 const ORIGIN = new URL(BASE).origin;
 
 // When each of these first held, on the document's clock: the bar's first tab, a todo's page, a conversation's turns
-// read (its placeholder gone), the list's first row.
+// read (its wait gone), the list's first row.
 const q = (sel: string): string => `document.querySelector(${JSON.stringify(sel)}) !== null`;
 const SEEN = {
   bar: q(".tabbar .tab"),
   todo: q("#view .todoview"),
-  conversation: `${q("#view .transcriptcontent .prosopon-talk")} && !${q("#view .transcriptcontent .placeholder")}`,
+  conversation: `${q("#view .transcriptcontent .prosopon-talk")} && !${q("#view .transcriptcontent .prosopon-awaiting")}`,
   list: q("#view .todo-next .prosopon-unfolds"),
 } as const;
 const MARKS = `(() => {

@@ -10,7 +10,7 @@ use suzatary_base::reference::Reference;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program};
 
-use crate::chrome::{self, Chrome, Masthead, Shape};
+use crate::chrome::{self, Chrome, Masthead};
 use crate::named::{Known, Names};
 use crate::runtime::{self, Context, Effect, Input, Listening, Opened};
 use crate::zone::Offset;
@@ -21,7 +21,6 @@ pub trait View {
     type At: std::fmt::Debug + Clone + FromMembers;
     type Of: std::fmt::Debug + Clone;
     const CLASS: &'static str;
-    const SHAPE: Shape = Shape::Rows;
     const MASTHEAD: Masthead = Masthead::Page;
     fn path(f: &Self::At) -> String;
     /// A refusal is a failure unless the page says otherwise.
@@ -222,7 +221,6 @@ impl<V: View> Program for One<V> {
             width: crate::chrome::Width::Column,
             legend: V::legend(f, offsets, held),
             now: Vec::new(),
-            shape: V::SHAPE,
         };
         let status = chrome::status(&m.reading, m.behind.as_ref(), offsets, Msg::Retry);
         chrome::page(

@@ -8,7 +8,7 @@ use ts_rs::TS;
 use viewtree::Attr::Class;
 use viewtree::{Node, view};
 
-use crate::chrome::{inline_wait, para};
+use crate::chrome::para;
 use crate::runtime::Act;
 
 /// The latest asking of each ask a page draws, as the tab's asks store holds them.
@@ -125,7 +125,7 @@ impl Heard {
     ) -> Option<Node<M>> {
         self.standing(act).map(|standing| match standing {
             Pending::Quiet => idle(),
-            Pending::Waiting => view! { Span {Class => class} [inline_wait(), doing] },
+            Pending::Waiting => view! { Span {Class => class} [doing] },
             Pending::Refused { e } => view! { Span {Class => class} [para("problem", e), idle()] },
         })
     }

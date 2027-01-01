@@ -12,7 +12,7 @@ use viewtree::node::slot;
 use viewtree::{Node, Program, Sealed, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para};
+use crate::chrome::{self, Chrome, Masthead, Status, link, para};
 
 use crate::named::Known;
 use crate::places::Place;
@@ -290,7 +290,6 @@ impl Program for Inbox {
             width: crate::chrome::Width::Column,
             legend: Some(legend),
             now: Vec::new(),
-            shape: Shape::Cards,
         };
         // The problem's slot holds its place, so the cards below are never drawn anew.
         let body = vec![

@@ -831,10 +831,10 @@ const fn perform(note: String, always: bool) -> Giving {
     Giving::Plain(TapAnswer::Perform { note, always })
 }
 
-fn asked_line<M>(shown: &Pending) -> Option<Node<M>> {
+fn asked_line<M: Clone + 'static>(shown: &Pending) -> Option<Node<M>> {
     match shown {
         Pending::Quiet => None,
-        Pending::Waiting => Some(crate::chrome::inline_wait()),
+        Pending::Waiting => Some(components::button_waiting("Waiting…")),
         Pending::Refused { e } => Some(view! { Span "problem" [e.as_str()] }),
     }
 }
@@ -981,7 +981,7 @@ fn coding(
         )
     };
     let controls: Option<Vec<Node<Ev>>> = (writes && droppable).then(|| match shown {
-        Pending::Waiting => vec![crate::chrome::inline_wait()],
+        Pending::Waiting => vec![components::button_waiting("Waiting…")],
         Pending::Refused { e } => vec![view! { Span "problem" [e.as_str()] }, idle()],
         Pending::Quiet
             if ui.step

@@ -38,14 +38,6 @@ fn placed<M>(class: &str, said: Node<M>) -> Node<M> {
     view! { Div {Class => format!("told {class}").trim_end()} [said] }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Shape {
-    Lines,
-    Rows,
-    Cards,
-    Turns,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) enum Status<M> {
     Waiting,
@@ -103,28 +95,13 @@ pub(crate) struct Chrome<M> {
     pub(crate) legend: Option<String>,
     /// What stands above the status whatever the page read (a search field).
     pub(crate) now: Vec<Node<M>>,
-    pub(crate) shape: Shape,
 }
+
+/// What a screen reader hears while a wait stands.
+pub(crate) const LOADING: &str = "Loading…";
 
 pub(crate) fn retry<M: Clone + 'static>(m: M) -> Node<M> {
     button("Retry", Go::Act(m))
-}
-
-#[must_use]
-pub(crate) fn placeholder<M>(shape: Shape) -> Node<M> {
-    let bars = |n| (0..n).map(|_| view! { Span "phbar" }).collect::<Vec<_>>();
-    let each = |n, class: &'static str, inner| {
-        (0..n)
-            .map(|_| view! { Span {Class => class} [bars(inner)] })
-            .collect::<Vec<_>>()
-    };
-    let (class, parts) = match shape {
-        Shape::Lines => ("placeholder ph-lines", bars(5)),
-        Shape::Rows => ("placeholder ph-rows", each(5, "phrow", 2)),
-        Shape::Cards => ("placeholder ph-cards", each(3, "phcard", 3)),
-        Shape::Turns => ("placeholder ph-turns", each(4, "phturn", 2)),
-    };
-    view! { Div {Class => class, Role => "status", AriaLabel => "Loading"} [mark(crate::part::Mark::Loadmark), parts] }
 }
 
 #[must_use]
@@ -149,7 +126,7 @@ pub(crate) fn page_headed<M: Clone + 'static>(
 ) -> Node<M> {
     let waiting = matches!(status, Status::Waiting);
     let said = match status {
-        Status::Waiting => Some(view! { Div "pagewait" [placeholder(c.shape)] }),
+        Status::Waiting => Some(view! { Div "pagewait" [components::waiting(LOADING)] }),
         Status::Failed { e, retry: m } => {
             Some(view! { Div "problem" [format!("Could not load: {e} "), retry(m)] })
         }
@@ -279,11 +256,6 @@ pub(crate) enum Pressing {
     Idle,
     Asking,
     Running,
-}
-
-#[must_use]
-pub(crate) fn inline_wait<M>() -> Node<M> {
-    view! { Span "placeholder phinline" {Role => "status", AriaLabel => "Waiting"} [mark(crate::part::Mark::Loadmark)] }
 }
 
 #[derive(Debug, Clone, Copy)]

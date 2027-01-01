@@ -453,6 +453,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed the changeset. Confirm or deny it.\"}"
   },
   {
+    "when": "tell me where the boxes went",
+    "reply": "{\"say\": \"引っ越しの箱は階段の下の地下室にあります。冬のコートが入った二つの箱は隣の家に一か月だけ預けました。ランプは荷造りをしてから誰も見ていないので、もう一度すべての部屋を探してみてください。予備の鍵もまだ返ってきていません。\"}"
+  },
+  {
     "when": "what about that todo",
     "reply": "{\"say\": \"It is still open. See todo:life/file-permit for the wording.\"}"
   },

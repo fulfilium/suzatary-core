@@ -27,10 +27,6 @@
 }
 
 :root {
-  /* The one time the look has no name for. Reduced motion sets it to 0s (below), and
-     `scripts/web-static.sh` fails on a time in a transition or an animation that is no token. */
-  --motion-spin: 2.4s;
-
   /* The strip's height before it is drawn, so its coming moves nothing. */
   --strip: calc(var(--tap) + 2 * var(--s-near));
   /* The phone's tab bar, above the home indicator. */
@@ -499,12 +495,6 @@ footer {
 :focus-visible {
   outline-offset: 2px;
   border-radius: var(--r-control);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-spin: 0s;
-  }
 }
 
 /* A reading column for the pages made of cards. `main` is 74rem wide because
@@ -3595,151 +3585,22 @@ h1[tabindex="-1"]:focus {
   font: var(--t-read);
 }
 
-/* WHAT A PAGE SHOWS WHILE IT WAITS (`chrome::placeholder`): the
-   loading mark over grey bars in the shape of the page's content, no words.
-   It stays invisible for 300 ms, so a quicker answer shows nothing at all;
-   with reduced motion it appears at the same moment, without the fade. */
-.placeholder {
-  animation: placeholder-in var(--m-answer) ease-out 300ms both;
-}
-
-@keyframes placeholder-in {
-  from {
-    visibility: hidden;
-    opacity: 0;
-  }
-  to {
-    visibility: visible;
-    opacity: 1;
-  }
-}
-
-.placeholder:not(.phinline) {
+/* A conversation on its way keeps the room of its turns, its wait just above the composer, which stays where it will. */
+.turnswait {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
-  margin: var(--s-apart) 0;
-}
-
-.placeholder > .piewait {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-
-/* Beside a control that was pressed the mark shows at once: the person asked, so the answer starts now. */
-.phinline {
-  display: inline-flex;
-  vertical-align: middle;
-  animation: none;
-}
-
-.phinline > .piewait {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.phbar {
-  display: block;
-  height: 0.75rem;
-  border-radius: var(--r-round);
-  background: var(--rule);
-}
-
-.ph-lines > .phbar:nth-of-type(1) { width: 92%; }
-.ph-lines > .phbar:nth-of-type(3) { width: 84%; }
-.ph-lines > .phbar:nth-of-type(4) { width: 96%; }
-.ph-lines > .phbar:nth-of-type(5) { width: 58%; }
-
-.phrow,
-.phcard,
-.phturn {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-with);
-}
-
-.phrow {
-  padding: var(--s-3) 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.phrow > .phbar:first-child { width: 64%; }
-.phrow:nth-of-type(2n) > .phbar:first-child { width: 48%; }
-.phrow > .phbar:last-child { width: 30%; height: 0.5rem; }
-
-.phcard {
-  padding: var(--s-apart);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-control);
-}
-
-.phcard > .phbar:first-child { width: 40%; }
-.phcard > .phbar:nth-child(3) { width: 88%; }
-.phcard > .phbar:last-child { width: 64%; }
-
-/* A conversation on its way: bubbles in turn, the newest just above the composer. */
-.ph-turns {
   justify-content: flex-end;
   min-height: 55dvh;
 }
 
-.phturn {
-  width: 72%;
-  padding: var(--s-3);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-control);
-}
-
-.phturn:nth-of-type(2n + 1) {
-  align-self: flex-end;
-  width: 52%;
-}
-
-.phturn > .phbar:first-child { width: 30%; height: 0.5rem; }
-
-/* A page waiting for its title (a todo before its body is read, a conversation before its window) shows a bar where the
-   title will be; one that failed to load does not. */
+/* A page waiting for its title (a todo before its body is read, a conversation before its window) keeps the title's
+   room; one that failed to load does not. */
 .pagewaiting .pagetitle:empty::before,
 .pagetitle.pagewaiting:empty::before {
   content: "";
   display: block;
-  width: 60%;
   height: 1.5rem;
   margin: var(--s-near) 0;
-  border-radius: var(--r-round);
-  background: var(--rule);
-  animation: placeholder-in var(--m-answer) ease-out 300ms both;
-}
-
-/* THE LOADING MARK (`pie.waiting`): the pie in the neutral accent, since a wait judges nothing, filling and then
-   fading to start again. Another design replaces this block. It rests half full with reduced motion. */
-.piewait .piefill {
-  stroke-dasharray: 0.5 1;
-  animation: piewait-fill var(--motion-spin) cubic-bezier(0.6, 0, 0.3, 1) infinite;
-}
-
-@keyframes piewait-fill {
-  0% {
-    stroke-dasharray: 0 1;
-    opacity: 1;
-  }
-  60% {
-    stroke-dasharray: 1 1;
-  }
-  80% {
-    stroke-dasharray: 1 1;
-    opacity: 1;
-  }
-  100% {
-    stroke-dasharray: 1 1;
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .piewait .piefill {
-    animation: none;
-  }
 }
 
 /* THE SEND BUTTON AND ITS SECOND PRESS (CLAUDE.md: every outbound email is confirmed
@@ -4566,93 +4427,16 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-3);
 }
 
-.chatcard {
-  display: flex;
-  flex-direction: column;
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  background: var(--raised);
-  overflow: hidden;
-}
-
-/* A row is navigation: never underlined. */
-.chatrow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  column-gap: var(--s-with);
-  row-gap: var(--s-0h);
-  align-items: baseline;
-  min-height: var(--tap);
-  padding: var(--s-3) var(--s-3h);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.chatrow + .chatrow {
-  border-top: 1px solid var(--rule);
-}
-
-.chatrow:active,
-.chatrow.current {
-  background: var(--chosen);
-}
-
-@media (hover: hover) {
-  .chatrow:hover {
-    background: var(--chosen);
-  }
-}
-
-.chattitle {
-  overflow: hidden;
-  font: var(--t-strong);
+/* A conversation's title and its facts are a line each, cut at the end of it: words that land late move no row below.
+   The library's `Item` cuts neither. On a wide list the facts have no box of their own, so the run is named too. */
+.chatsections :is(.prosopon-item-title, .prosopon-facts, .prosopon-run) {
   white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.chatbadge {
-  padding: 1px var(--s-with); /* a hairline: the badge stays one line high */
-  border-radius: var(--r-round);
-  background: var(--mark);
-  color: var(--act);
-  font: var(--t-note);
-  font-weight: 600;
-}
-
-/* Every badge a row carries shares one cell, so the time keeps its column. */
-.chatbadges {
-  display: inline-flex;
-  gap: var(--s-with);
-}
-
-/* A line with no card is a problem, never one more thing that waits. */
-.chatbadge.problem {
-  background: var(--problem-wash);
-  color: var(--problem);
-}
-
-.chatwhen {
-  grid-column: 3;
-  font: var(--t-note);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--note);
-  white-space: nowrap;
-}
-
-.chatlast {
-  grid-column: 1 / -1;
-  overflow: hidden;
-  font: var(--t-note);
-  font-style: italic;
-  color: var(--note);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.chathit .chatlast {
-  white-space: normal;
+.chatsections :is(.prosopon-fact, .prosopon-facts > .prosopon-when) {
+  display: inline;
 }
 
 .chatsaid {

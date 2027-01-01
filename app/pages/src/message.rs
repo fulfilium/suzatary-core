@@ -8,7 +8,7 @@ use viewtree::Attr::{Class, Data, Href, Title};
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, told};
+use crate::chrome::{self, Chrome, Masthead, Width, told};
 
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
@@ -233,7 +233,6 @@ impl Program for Message {
             width: Width::Column,
             legend: Some(legend(offsets, held)),
             now: Vec::new(),
-            shape: Shape::Lines,
         };
         let status = chrome::status(&m.reading, m.behind.as_ref(), offsets, Msg::Retry);
         let body = match held {

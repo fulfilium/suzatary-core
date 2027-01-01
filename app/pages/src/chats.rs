@@ -2,15 +2,16 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
-use components::{Chosen, Go, button, choice};
+use components::{Answered, Chosen, Go, Title, button, choice, item, rows};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::{AnswerState, Kind};
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title};
+use viewtree::Attr::Role;
+use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
-use crate::chrome::{self, Shape, link, para, state};
+use crate::chrome::{self, link, para, state};
 use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach};
 use crate::settings::Section;
@@ -191,10 +192,6 @@ pub(crate) fn readonly<M>(reach: &Reach) -> Node<M> {
     }
 }
 
-fn card<M>(rows: Vec<Node<M>>) -> Node<M> {
-    view! { Div "chatcard" [rows] }
-}
-
 /// What a search read, where it may not have read every conversation: the device holds the
 /// rest's words in part or not at all and asks for them, or is still hearing which there are.
 fn covered<M: Clone + 'static>(p: &SearchPayload) -> Option<Node<M>> {
@@ -220,32 +217,44 @@ pub(crate) fn hits<M: Clone + 'static>(
     today: NaiveDate,
 ) -> Node<M> {
     match found {
-        Reading::Loading => chrome::placeholder(Shape::Rows),
+        Reading::Loading => components::waiting(chrome::LOADING),
         Reading::Error { e } => para("problem chatsaid", format!("The search did not run: {e}")),
         Reading::Val { v } if v.hits.is_empty() => match covered(v) {
             Some(said) => view! { Div "chathits" [said] },
             None => chrome::empty(&format!("Nothing said matches “{q}”.")),
         },
         Reading::Val { v } => {
-            view! { Div "chathits" [covered(v), card(found_rows(&v.hits, offsets, today))] }
+            view! { Div "chathits" [covered(v), rows(found_rows(&v.hits, offsets, today))] }
         }
     }
 }
 
-fn found_rows<M>(hits: &[Hit], offsets: &[Offset], today: NaiveDate) -> Vec<Node<M>> {
+fn found_rows<M: Clone + 'static>(
+    hits: &[Hit],
+    offsets: &[Offset],
+    today: NaiveDate,
+) -> Vec<(String, Node<M>)> {
     hits.iter()
-                .map(|h| {
-                    let who = match h.side {
-                        Side::Person => "You",
-                        Side::Answer => "Secretary",
-                    };
-                    view! { A "chatrow chathit" {Href => Place::Conversation { id: h.conversation.as_str(), focus: false, at: u32::try_from(h.turn).ok() }.href()} [
-                        view! { Span "chattitle" [named(&h.title)] },
-                        view! { Span "chatwhen" [recent(offsets, &h.at, today)] },
-                        view! { Span "chatlast" [format!("{who}: {}", h.excerpt)] },
-                    ] }
-                })
-                .collect()
+        .map(|h| {
+            let who = match h.side {
+                Side::Person => "You",
+                Side::Answer => "Secretary",
+            };
+            let place = Place::Conversation {
+                id: h.conversation.as_str(),
+                focus: false,
+                at: u32::try_from(h.turn).ok(),
+            };
+            let title = Title::new(named(&h.title))
+                .when(recent(offsets, &h.at, today))
+                .facts([format!("{who}: {}", h.excerpt)]);
+            let row = item(title).opens(Go::Link(place.href()));
+            (
+                format!("{}/{}", h.conversation, h.turn),
+                row.draw(Mark::Quiet),
+            )
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,50 +318,48 @@ fn unopened() -> ConversationRow {
 }
 
 /// A row stands where the skeleton puts it, whatever of its words the device holds: they fill
-/// its title and its last line in place as they land.
-fn row<M>(
+/// its title and its facts in place as they land.
+fn row<M: Clone + 'static>(
     r: &ConversationRow,
     current: Option<&str>,
     offsets: &[Offset],
     today: NaiveDate,
-) -> Node<M> {
-    let on = current == Some(r.id.as_str());
-    let class = match (on, &r.words) {
-        (true, RowWords::Read { .. }) => "chatrow current",
-        (true, RowWords::NotHere { .. } | RowWords::Unread {}) => "chatrow current unheld",
-        (false, RowWords::Read { .. }) => "chatrow",
-        (false, RowWords::NotHere { .. } | RowWords::Unread {}) => "chatrow unheld",
-    };
-    let (title, badges, last) = match &r.words {
+) -> (String, Node<M>) {
+    let (title, facts) = match &r.words {
         RowWords::Read {
             title,
             last,
             standing,
             unplaced,
-        } => (
-            view! { Span "chattitle" [named(title)] },
-            badges(*standing, unplaced.len()),
-            (!last.is_empty()).then(|| view! { Span "chatlast" [last.as_str()] }),
-        ),
+        } => {
+            let mut facts = told_of(*standing, unplaced.len());
+            facts.extend((!last.is_empty()).then(|| last.clone()));
+            (named(title), facts)
+        }
         RowWords::NotHere { lines } => (
-            view! { Span "chattitle legend" ["Not on this device yet"] },
-            None,
-            Some(
-                view! { Span "chatlast" [format!("{} · {lines} {} to come", turns(r.turns), suzatary_base::spelling::plural(*lines, "line", "lines"))] },
-            ),
+            "Not on this device yet",
+            vec![
+                turns(r.turns),
+                format!(
+                    "{lines} {} to come",
+                    suzatary_base::spelling::plural(*lines, "line", "lines")
+                ),
+            ],
         ),
-        RowWords::Unread {} => (
-            view! { Span "chattitle legend" ["Its words do not read on this device"] },
-            None,
-            Some(view! { Span "chatlast" [turns(r.turns)] }),
-        ),
+        RowWords::Unread {} => ("Its words do not read on this device", vec![turns(r.turns)]),
     };
-    view! { A {Class => class, Href => Place::conversation(&r.id).href(), AriaCurrent => on.then_some("page")} [
-        title,
-        badges,
-        view! { Span "chatwhen" [recent(offsets, &r.last_at, today)] },
-        last,
-    ] }
+    let row = item(
+        Title::new(title)
+            .when(recent(offsets, &r.last_at, today))
+            .facts(facts),
+    );
+    let go = Go::Link(Place::conversation(&r.id).href());
+    let row = if current == Some(r.id.as_str()) {
+        row.current(go)
+    } else {
+        row.opens(go)
+    };
+    (r.id.clone(), row.draw(Mark::Quiet))
 }
 
 fn turns(n: u32) -> String {
@@ -362,13 +369,16 @@ fn turns(n: u32) -> String {
     )
 }
 
-fn badges<M>(standing: usize, unplaced: usize) -> Option<Node<M>> {
-    (standing > 0 || unplaced > 0).then(|| {
-        view! { Span "chatbadges" [
-            (standing > 0).then(|| view! { Span "chatbadge" {Title => format!("{standing} waiting on you")} [standing.to_string()] }),
-            (unplaced > 0).then(|| view! { Span "chatbadge problem" {Title => format!("{unplaced} proposal{} with no card on this device", suzatary_base::spelling::plural(unplaced, "", "s"))} [format!("{unplaced}?")] }),
-        ] }
-    })
+/// What of a conversation waits on the person, in words.
+fn told_of(standing: usize, unplaced: usize) -> Vec<String> {
+    let waiting = (standing > 0).then(|| format!("{standing} waiting on you"));
+    let lost = (unplaced > 0).then(|| {
+        format!(
+            "{unplaced} proposal{} with no card on this device",
+            suzatary_base::spelling::plural(unplaced, "", "s")
+        )
+    });
+    waiting.into_iter().chain(lost).collect()
 }
 
 pub(crate) fn view<M: Clone + 'static>(
@@ -379,7 +389,7 @@ pub(crate) fn view<M: Clone + 'static>(
     ev: fn(Ev) -> M,
 ) -> Node<M> {
     let all = match &l.rows {
-        Reading::Loading => return chrome::placeholder(Shape::Rows),
+        Reading::Loading => return components::waiting(chrome::LOADING),
         Reading::Error { e } => {
             return para(
                 "problem chatsaid",
@@ -400,9 +410,9 @@ pub(crate) fn view<M: Clone + 'static>(
         Filter::Topics => Kind::Topic,
         Filter::Reviews => Kind::Review,
     };
-    let mut rows: Vec<&ConversationRow> = all.iter().filter(|r| r.kind == want).collect();
+    let mut listed: Vec<&ConversationRow> = all.iter().filter(|r| r.kind == want).collect();
     // Instants and ids are ASCII, so their bytes order them.
-    rows.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
+    listed.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
     let reviews = all.iter().filter(|r| r.kind == Kind::Review).count();
     let filters = choice(
         "Which conversations",
@@ -413,18 +423,17 @@ pub(crate) fn view<M: Clone + 'static>(
         ],
         move |f| Go::Act(ev(Ev::Filtered(*f))),
     );
-    let older = rows.len().saturating_sub(l.shown);
+    let older = listed.len().saturating_sub(l.shown);
     view! { Div "chatsections" [
-        card(pinned.iter().map(|r| row(r, current, offsets, today)).collect()),
+        rows(pinned.iter().map(|r| row(r, current, offsets, today))),
         filters,
-        if rows.is_empty() {
-            chrome::empty(match l.filter {
+        components::rows(listed.iter().take(l.shown).map(|r| row(r, current, offsets, today))).answered(
+            Answered::In,
+            match l.filter {
                 Filter::Topics => "No topics yet.",
                 Filter::Reviews => "No reviews yet.",
-            })
-        } else {
-            card(rows.iter().take(l.shown).map(|r| row(r, current, offsets, today)).collect())
-        },
+            },
+        ),
         (older > 0).then(|| button(format!("Show older · {older}"), Go::Act(ev(Ev::More)))),
     ] }
 }
