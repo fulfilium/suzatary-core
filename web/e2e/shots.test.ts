@@ -12,6 +12,7 @@ import { HERE, HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, 
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
+import type { MailSearchPayload } from "../src/wire/generated/wire";
 import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
@@ -123,7 +124,8 @@ async function lateAsked(page: Page): Promise<string> {
 
 interface Shot {
   readonly name: string;
-  readonly hash: string;
+  /** Asked of the box where only the box can say it. */
+  readonly hash: string | (() => Promise<string>);
   /** True once the page is drawn — not merely mounted. */
   readonly ready: string;
   /** `BASE` unless the picture is about a state `BASE` deliberately does not hold, as the Inbox's queue. */
@@ -248,8 +250,13 @@ const keptLetGo = async (): Promise<void> => {
   await release();
 };
 
-/** The first fixture message, whose card is the triage agent's todo. */
-const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
+/** The first fixture message, whose card is the triage agent's todo, by the hash the app's links name it by. */
+const messageWithCard = async (): Promise<string> => {
+  const found = await fetch(`${WRITE_BASE}/api/mail/search?q=${encodeURIComponent(`id:${cast.world.mail[0].msgid}`)}`);
+  const { messages: [letter] }: MailSearchPayload = await found.json();
+  assert.ok(letter, "the box holds the first fixture message");
+  return `#/mail/${letter.hash}`;
+};
 const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
 const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
 const TYPST_PANE = `document.querySelector(".typstframe .tinplace .tpanetitle") !== null`;
@@ -932,7 +939,7 @@ const SHOTS: readonly Shot[] = [
   // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
   {
     name: "message-card-before",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -943,7 +950,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     name: "message-card-done",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -955,7 +962,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     name: "message-card-undone",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -2956,10 +2963,11 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (shot.base === WRITE_BASE) await app.trust();
     if (last?.act !== undefined && (last.undo === undefined || label !== "phone")) await nothingOpen(app.page);
     last = shot;
-    await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
+    const hash = typeof shot.hash === "string" ? shot.hash : await shot.hash();
+    await app.page.navigate(`${shot.base ?? BASE}/${hash}`);
     if (!(await routed(app.page, shot.ready))) {
       // Not built yet on this branch: said once, and the rest of the gallery goes on.
-      console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
+      console.log(`shots: ${hash} is not routed in this build — no ${shot.name} picture`);
       continue;
     }
     const path = join(PICTURES, `${label}-${theme}-${shot.name}.png`);
