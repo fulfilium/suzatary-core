@@ -104,6 +104,22 @@ impl Model {
         open.map(|o| Route::parse(&o.page.href).page())
     }
 
+    /// The first reading of the conversations pulls them all from the box, so the app's start never asks for it.
+    fn reads_talks(&self) -> bool {
+        let homes = self.beside.as_ref().map(|beside| &beside.homes);
+        let home = matches!(
+            homes,
+            Some(Homes::Among {
+                front: Front::Home,
+                ..
+            })
+        );
+        let [_, _, secretary, ..] = destination::all();
+        home || self
+            .opened()
+            .any(|page| destination::of(&page) == secretary)
+    }
+
     /// What an open page is about, or a talk is about.
     fn about(&self, page: &Page) -> Option<Reference> {
         if let Page::Talk { about } = page {
@@ -337,7 +353,6 @@ impl Program for Bar {
                 watch(Hold::Desk, Local::Desk),
                 watch(Hold::Shell, Local::Shell),
                 watch(Hold::Fold, Local::Fold),
-                watch(Hold::Talks, Local::Conversations),
                 watch(
                     Hold::Letters,
                     Local::Kept {
@@ -345,6 +360,10 @@ impl Program for Bar {
                     },
                 ),
             ])
+            .chain(
+                m.reads_talks()
+                    .then(|| watch(Hold::Talks, Local::Conversations)),
+            )
             .chain(Known::listening(&mail, Hold::Fold, Hold::Subject))
             .collect()
     }
