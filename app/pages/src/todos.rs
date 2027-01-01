@@ -499,11 +499,12 @@ impl Model {
                 .map(|shown| row(FOUND, shown))
                 .collect();
         }
+        let lists = self.lists(fold);
         let Lists {
             past,
             next,
             waiting,
-        } = self.lists(fold);
+        } = &lists;
         let (first, more) = next.split_at(next.len().min(NEXT_SHOWN));
         let line =
             |place: &'static str, at: &'static str, rows: &[Shown<'_>]| -> Vec<(String, Stop)> {
@@ -517,11 +518,11 @@ impl Model {
                     .chain(below.iter().map(|shown| row(at, shown)))
                     .collect()
             };
-        let mut stops = line(PAST, PAST, &past);
+        let mut stops = line(PAST, PAST, past);
         stops.extend(first.iter().map(|shown| row(NEXT, shown)));
         stops.extend(line(MORE, NEXT, more));
-        stops.extend(line(WAITING, WAITING, &waiting));
-        stops.extend(self.stand_stops(fold, &self.lists(fold).all()));
+        stops.extend(line(WAITING, WAITING, waiting));
+        stops.extend(self.stand_stops(fold, &lists.all()));
         stops
     }
 

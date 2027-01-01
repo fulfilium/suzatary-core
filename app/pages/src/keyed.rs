@@ -222,13 +222,16 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
                 ]),
             }
         }
-        let own: runtime::Listening<Hold, palette::Ask> = own.into_iter().collect();
-        let own = own.map(Either::Own, Either::Own);
-        let page = P::subscriptions(&m.page).map(Either::Page, Either::Page);
-        page.iter()
-            .chain(own.iter())
-            .map(|(slot, source)| (slot.clone(), source.clone()))
-            .collect()
+        let page = P::subscriptions(&m.page);
+        let page = page
+            .iter()
+            .map(|(slot, source)| (Either::Page(slot.clone()), Either::Page(source.clone())));
+        let own = own
+            .into_iter()
+            .map(|(slot, source)| (Either::Own(slot), Either::Own(source)));
+        // Inserted one by one: `collect` would compile a sort of these slots for every page.
+        own.chain(page)
+            .fold(Subs::new(), |subs, (slot, source)| subs.with(slot, source))
     }
 }
 
