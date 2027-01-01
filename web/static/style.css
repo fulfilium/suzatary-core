@@ -306,11 +306,10 @@ footer {
 }
 
 /* THE STRIP over every page (`app/pages/src/strip.rs`): the library's bar, and in its panel one row for each thing.
-   The ends are as wide as their longest words, so the window's width alone places everything. A phone's tabs stand at
-   its foot, so their row takes no room here. */
+   It has no way back, no act and no tabs: those are in the row at the foot, so what is so elsewhere has the line. */
 #strip {
   --topline-way: 0px;
-  --topline-act: 4.75rem;
+  --topline-act: 0px;
   --topline-news: minmax(0, 1fr);
   --topline-tabs-room: 0px;
   min-height: var(--strip);
@@ -322,12 +321,12 @@ footer {
   z-index: 20;
 }
 
-/* The middle is a box at the right of the room the tabs leave, so a count on a tab does not move it, and the panel opens
-   under it, so it covers no more of the page than its words need. */
+/* In a wide window it stands at the right, and the panel opens under it, so it covers no more of the page than its words
+   need. */
 @media (min-width: 62rem) {
   #strip {
     --topline-wide: 100%;
-    --topline-tabs: minmax(max-content, 1fr);
+    --topline-tabs: 1fr;
     --topline-news: minmax(0, 15rem);
     --panel-wide: 30rem;
     --panel-sides: auto var(--gutter);
@@ -1416,11 +1415,27 @@ dl.facts dd {
   }
 }
 
-@media (max-width: 61.99rem) {
-  /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
+/* The row at the foot, over what scrolls under it. */
+#bar {
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+
+/* The windows and the row under them fill the screen. */
+body:has(#view.prosopon-tiled) {
+  padding-bottom: 0;
+}
+
+@media (orientation: landscape) {
+  /* The windows keep the gutter beside Home that they have at the other edge. */
   body:has(#view.prosopon-tiled) {
-    padding-bottom: 0;
+    padding-inline-start: calc(var(--home-width) + var(--gutter));
   }
+}
+
+/* A page that waits behind its line is a place to press, so its bar is a fill and no rule. */
+.prosopon-tileline:not([data-stands="Between"]) {
+  --rule: var(--fill);
 }
 
 table {
