@@ -845,7 +845,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
-  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the tab bar.
+  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the bottom line.
   {
     name: "list-foot",
     hash: "#/",

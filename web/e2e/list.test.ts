@@ -108,7 +108,7 @@ app.scene("at phone width the thirty days' dates are short and no two overlap", 
   });
 });
 
-app.scene("at 360 px the acts of the last row opened in place stand above the tab bar", async () => {
+app.scene("at 360 px the acts of the last row opened in place stand above the bottom line", async () => {
   await app.page.viewport(360, 640);
   await app.open(WRITE_BASE);
   await everyTodo(app.page);

@@ -42,14 +42,14 @@ app.scene("a resize across the edge with a todo open remounts nothing that stays
   await app.open(WRITE_BASE, "#/");
   await app.page.waitFor(listed, { timeout: 20000 });
   await openTodo(app.page, todos.flat.id);
-  await app.page.waitFor(beside, { timeout: 20000 });
+  await app.page.waitFor(todoDrawn, { timeout: 20000 });
   const field = `.todoview #note`;
   await app.page.waitFor(`document.querySelector("${field}") !== null`);
   await app.page.evaluate(`document.querySelector(".todoview").dataset.mark = "kept"`);
   await app.page.type(field, "half a thought");
   for (const w of [840, 1100, 700, 900, 1440]) {
     await app.resize([w, 800]);
-    await app.page.waitFor(w === 700 ? `${todoDrawn} && document.querySelector("#view .todospane") === null` : todoDrawn, { timeout: 20000 });
+    await app.page.waitFor(todoDrawn, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".todoview").dataset.mark`), "kept", `${w} px: the todo was mounted again`);
     assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought");
@@ -197,10 +197,10 @@ app.scene("at 1440 px the notice of a write made in a tile stands at the foot of
 });
 
 app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, and its scrim stands beside it, over the window", async () => {
-  for (const [w, hash] of [[960, `#/todo/${todos.flat.id}`], [412, "#/"]] as const) {
+  for (const w of [960, 412]) {
     await app.resize([w, 900]);
-    await app.page.navigate(`${WRITE_BASE}/${hash}`);
-    await app.page.waitFor(w === 960 ? todoDrawn : listed, { timeout: 20000 });
+    await app.page.navigate(`${WRITE_BASE}/#/`);
+    await app.page.waitFor(listed, { timeout: 20000 });
     await app.page.click(ADD_HANDLE);
     await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
     // The scrim and its sheet share one parent, so one stacking context orders them on every engine: the sheet above.
@@ -272,7 +272,7 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   await app.page.waitFor(listed, { timeout: 20000 });
   await app.page.evaluate(`window.__list = document.querySelector(".todospane").closest(".prosopon-tile")`);
   await openTodo(app.page, todos.agents.id);
-  await app.page.waitFor(`${source} !== null && !window.__list.isConnected && ${running} === 2`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector("${source}") !== null && !window.__list.isConnected && ${running} === 2`, { timeout: 20000 });
   await app.page.evaluate(`window.__todo = document.querySelector(".todoview").closest(".prosopon-tile")`);
   const field = `.prosopon-tile .todoview #note`;
   await app.page.waitFor(`document.querySelector("${field}") !== null`);
@@ -345,7 +345,7 @@ app.scene("fifty opens and Backs at a desk leave no node, listener, measure or r
   assert.ok(after.measures <= 256 * 12, `measures ${before.measures} -> ${after.measures}`);
 });
 
-app.scene("every workspace's page and a todo kept behind a message on a phone: nine pages kept, each the element left", async () => {
+app.scene("ten pages opened on a phone: the page in front and eight behind it run, each the element left, and the one left longest ago is let go", async () => {
   await app.resize([412, 900]);
   // A tab that holds the About page alone.
   await app.open(WRITE_BASE, "#/");
@@ -370,11 +370,14 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
   const many = await app.page.counts();
   const runs = await app.page.evaluate<number>(running);
   console.log(`pages running: ${runs}; ${JSON.stringify({ alone, many })}`);
-  assert.equal(runs, 10, "the message, and behind it the seven other workspaces' pages, the list and the todo");
+  assert.equal(runs, 9, "the message, and behind it the eight pages left last");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view > .prosopon-tile").length`), 1, "one page drawn on a phone");
-  // Back to the About page: the page kept is the element left, drawn again.
+  // Back to the Inbox: the page kept is the element left, drawn again. The About page was left before it.
+  await app.page.evaluate(`location.hash = "#/inbox"`);
+  await app.page.waitFor(`window.__pages[1].isConnected`, { timeout: 20000 });
   await app.page.evaluate(`location.hash = "#/about"`);
-  await app.page.waitFor(`window.__pages[0].isConnected`, { timeout: 20000 });
+  await app.page.waitFor(`${HERE} === "#/about" && document.querySelector("#view .pagetitle")?.textContent === "About"`, { timeout: 20000 });
+  assert.equal(await app.page.evaluate<boolean>(`window.__pages[0].isConnected`), false, "the About page was let go and is drawn anew");
 });
 
 app.scene("the list row's Ask opens the talk about the todo", async () => {

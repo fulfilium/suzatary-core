@@ -30,7 +30,7 @@ async function drawnAgain(base: string, card: string): Promise<void> {
 const valueOf = (selector: string): Promise<string> =>
   app.page.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.value ?? "(none)"`);
 
-/** The waiting count the tab bar's own badge reports, `""` for none waiting. */
+/** The waiting count Home's line of the Inbox reports, `""` for none waiting. */
 const badge = (): Promise<string> =>
   app.page.evaluate<string | null>(`document.querySelector('${WAITING}')?.textContent ?? null`).then(
     (found) => found ?? "",
