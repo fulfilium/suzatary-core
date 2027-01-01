@@ -1206,6 +1206,9 @@ export const wheelShown = (scope: string): string => `(() => {
   return wait !== null && getComputedStyle(wait, "::after").opacity === "1";
 })()`;
 
+/** A row of the conversations whose words this device does not hold yet, or null. */
+export const UNHELD_ROW = `([...document.querySelectorAll(".chatsections .prosopon-item-title")].find((t) => t.textContent === "Not on this device yet")?.closest(".prosopon-item") ?? null)`;
+
 export const FORGET_DEVICE = deleted("suzatary", "kept inbox");
 
 /** What the page's own fold says of a todo. */

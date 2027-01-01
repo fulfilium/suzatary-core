@@ -28,7 +28,7 @@ const PAGES: readonly ListPage[] = [
   { name: "Inbox of a writer", base: WRITE_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
   { name: "Secretary", base: PROPOSED_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: asIs },
   { name: "Secretary with topics", base: WRITE_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: topicRounds },
-  { name: "Conversations", base: WRITE_BASE, hash: "#/conversations", rows: ".chatrow", title: ".chattitle", world: asIs },
+  { name: "Conversations", base: WRITE_BASE, hash: "#/conversations", rows: ".chatsections .prosopon-pile > li", title: ".prosopon-item-title", world: asIs },
   {
     name: "Memory",
     base: WRITE_BASE,

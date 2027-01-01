@@ -14,7 +14,7 @@ const INSTANCE = required("E2E_WIDE_INSTANCE")
 
 const app = await suite("wide", DESKTOP)
 
-const drawn = `document.querySelectorAll('.conversations .chatrow[href*="wide-"]').length > 0`
+const drawn = `document.querySelectorAll('.conversations a[href*="wide-"]').length > 0`
 
 app.scene("a tab holding 400 heads pulls in a request under a kilobyte, and the box answers it", async () => {
   await trustThisDevice(app.page, BASE, INSTANCE)

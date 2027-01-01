@@ -4,12 +4,11 @@ use suzatary_api::wire::BriefingsPayload;
 use viewtree::{Node, view};
 
 use crate::chrome::Masthead;
-use crate::listed::listed;
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::{Folds, Go, Title, item, rows};
+use components::{Answered, Folds, Go, Title, item, rows};
 use prosopon::{Nothing, answered};
 use viewtree::Answer;
 use viewtree::gap::Mark;
@@ -56,11 +55,9 @@ impl View for Briefings {
             let key = format!("{}/{}", b.conversation, b.turn);
             (key, row(&b.date, b.words, &b.title))
         });
-        let mut out = vec![listed(
-            "briefs",
-            briefs.collect(),
-            "No morning brief has been written yet.",
-        )];
+        let mut out = vec![view! { Div "briefs" [
+            rows(briefs).answered(Answered::In, "No morning brief has been written yet."),
+        ] }];
         if !p.briefings.is_empty() {
             out.extend([
                 view! { H2 ["Saved before 11 September 2026"] },

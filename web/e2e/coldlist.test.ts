@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict"
 
-import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice, required, FORGET_DEVICE } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice, required, FORGET_DEVICE, UNHELD_ROW } from "./harness"
 import { placed } from "./longtasks"
 
 const LINES_BASE = required("E2E_BASE_LINES")
@@ -17,8 +17,7 @@ const LINES_INSTANCE = required("E2E_LINES_INSTANCE")
 const app = await suite("coldlist", PHONE)
 
 // The list's rows, the pinned one first, each by its link and when it was last spoken in: where a row stands, and why.
-const ROWS = `[...document.querySelectorAll(".chatsections .chatrow")].map((a) => [a.getAttribute("href"), a.querySelector(".chatwhen")?.textContent ?? ""])`
-const UNHELD = `document.querySelector(".chatsections .chatrow.unheld")`
+const ROWS = `[...document.querySelectorAll(".chatsections .prosopon-item")].map((i) => [i.querySelector("a").getAttribute("href"), i.querySelector(".prosopon-when")?.textContent ?? ""])`
 
 // The lines' content this device keeps, and the content the box's skeleton names.
 const KEPT = `new Promise((ok) => {
@@ -55,12 +54,12 @@ app.scene("a new device's list stands on the skeleton, its words land in place, 
   await app.page.cold(true)
   try {
     await cold("coldlist")
-    await app.page.waitFor(`${UNHELD} !== null`, { timeout: STEP_MS })
+    await app.page.waitFor(`${UNHELD_ROW} !== null`, { timeout: STEP_MS })
     const early = await app.page.evaluate<[string, string][]>(ROWS)
-    const said = await app.page.evaluate<string>(`${UNHELD}.textContent`)
+    const said = await app.page.evaluate<string>(`${UNHELD_ROW}.textContent`)
     assert.match(said, /Not on this device yet/, "a row whose words have not landed says so")
-    assert.match(said, /\d+ turns? · \d+ lines? to come/, "and says what the skeleton knows of it")
-    await app.page.waitFor(`${UNHELD} === null && document.querySelectorAll(".chatsections .chatrow").length >= ${early.length}`, { timeout: STEP_MS })
+    assert.match(said, /\d+ turns? \d+ lines? to come/, "and says what the skeleton knows of it")
+    await app.page.waitFor(`${UNHELD_ROW} === null && document.querySelectorAll(".chatsections .prosopon-item").length >= ${early.length}`, { timeout: STEP_MS })
     const later = await app.page.evaluate<[string, string][]>(ROWS)
     // A row whose last instant the skeleton's later pieces did not move keeps its order among the others.
     const kept = new Set(later.map(([href, when]) => `${href} ${when}`))
@@ -70,7 +69,7 @@ app.scene("a new device's list stands on the skeleton, its words land in place, 
     const first = early[1]?.[0]
     assert.ok(first !== undefined && first !== null, "a conversation is listed")
     const was = await app.page.evaluate<number>(placed)
-    await app.page.click(`.chatsections .chatrow[href="${first}"]`)
+    await app.page.click(`.chatsections a[href="${first}"]`)
     await app.page.waitFor(`${placed} > ${was}`, { timeout: STEP_MS })
     const [held, named] = [await app.page.evaluate<number>(KEPT), await app.page.evaluate<number>(NAMED)]
     assert.ok(held < named, `the conversation opened with ${held} of the ${named} objects' content on the device`)
@@ -84,7 +83,7 @@ app.scene("a search typed during the first sync says how much it read, and reads
   await app.page.cold(true)
   try {
     await cold("coldsearch")
-    await app.page.waitFor(`document.querySelector("#chatsearch") !== null && document.querySelector(".chatsections .chatrow") !== null`, { timeout: STEP_MS })
+    await app.page.waitFor(`document.querySelector("#chatsearch") !== null && document.querySelector(".chatsections .prosopon-item") !== null`, { timeout: STEP_MS })
     await app.page.type("#chatsearch", "registre")
     const covered = `(() => {
       const m = /Searched (\\d+) of (?:the )?(\\d+) conversations/.exec(document.querySelector(".chatbody")?.textContent ?? "")
@@ -106,9 +105,9 @@ app.scene("rows whose words a refused answer left waiting fill once the box answ
   try {
     await app.page.refuseRequests(["/api/stores/lines/content"], "the box is not answering")
     await cold("coldrefused")
-    await app.page.waitFor(`${UNHELD} !== null`, { timeout: STEP_MS })
+    await app.page.waitFor(`${UNHELD_ROW} !== null`, { timeout: STEP_MS })
     await app.page.resumeRequests()
-    await app.page.waitFor(`${UNHELD} === null && document.querySelectorAll(".chatsections .chatrow").length > 1`, { timeout: STEP_MS })
+    await app.page.waitFor(`${UNHELD_ROW} === null && document.querySelectorAll(".chatsections .prosopon-item").length > 1`, { timeout: STEP_MS })
   } finally {
     await app.page.resumeRequests()
     await app.page.network(null)

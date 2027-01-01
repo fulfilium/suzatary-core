@@ -1,7 +1,7 @@
 //! `#/secretary/memory`: every fact the secretary keeps, each with Forget, and the summaries of
 //! the owner's words a conversation is told, each with Wrong.
 
-use components::{Empty, Go, Sentence, link, section};
+use components::{Answered, Empty, Go, Sentence, link, rows, section};
 use prosopon::ToastKind;
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
@@ -10,7 +10,7 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, callout, counted};
-use crate::listed::{asking, listed};
+use crate::listed::asking;
 use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
@@ -242,6 +242,12 @@ const KINDS: [(Kind, &str); 4] = [
 
 const SUMMARIES: &str = "Summaries of what you said";
 
+/// Where no fact or summary stands, the words for that.
+fn unheld(empty: impl Into<Empty<Msg>>) -> Node<Msg> {
+    let none = Vec::<(String, Node<Msg>)>::new();
+    view! { Div "memoryfacts" [rows(none).answered(Answered::In, empty)] }
+}
+
 fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Msg>> {
     let mut out: Vec<Node<Msg>> = KINDS
         .iter()
@@ -254,12 +260,12 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
                 .collect();
             (!facts.is_empty()).then(|| {
                 let heading = format!("{label} · {}", counted(facts.len(), "fact", "facts"));
-                section(heading, listed("memoryfacts", facts, ""))
+                section(heading, view! { Div "memoryfacts" [rows(facts)] })
             })
         })
         .collect();
     if out.is_empty() {
-        out.push(listed("memoryfacts", Vec::new(), "Nothing remembered yet."));
+        out.push(unheld("Nothing remembered yet."));
     }
     match r {
         Reading::Val { v: r } if r.summaries.is_empty() => {}
@@ -272,24 +278,17 @@ fn body(m: &Model, p: &MemoryPayload, r: &Reading<RecordPayload>) -> Vec<Node<Ms
             let count = counted(summaries.len(), "summary", "summaries");
             out.push(section(
                 format!("{SUMMARIES} · {count}"),
-                listed("memoryfacts", summaries, ""),
+                view! { Div "memoryfacts" [rows(summaries)] },
             ));
         }
-        Reading::Loading => out.push(section(
-            SUMMARIES,
-            listed("memoryfacts", Vec::new(), "Reading the summaries…"),
-        )),
+        Reading::Loading => out.push(section(SUMMARIES, unheld("Reading the summaries…"))),
         Reading::Error { e } => out.push(section(
             SUMMARIES,
-            listed(
-                "memoryfacts",
-                Vec::new(),
-                Empty::Press(
-                    format!("The summaries did not read: {e}."),
-                    "Retry".into(),
-                    Go::Act(Msg::Retry),
-                ),
-            ),
+            unheld(Empty::Press(
+                format!("The summaries did not read: {e}."),
+                "Retry".into(),
+                Go::Act(Msg::Retry),
+            )),
         )),
     }
     out.push(callout("Forgetting erases", view! { P ["A forgotten fact leaves the memory's file, not only this list. A conversation that quoted it keeps its words. A summary marked Wrong is deleted and written again from your lines."] }));
