@@ -13,7 +13,7 @@ use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, ConversationsPayload, RowWords};
 use tiles::Address;
-use tileshost::{Filling, Front, Level, Press as Pressing, Standing, Turns};
+use tileshost::{Front, Press as Pressing};
 use ts_rs::TS;
 use viewtree::Stroke::Char;
 use viewtree::kit::Reading;
@@ -102,7 +102,7 @@ impl Model {
         if let Page::Talk { about } = page {
             return about.parse().ok();
         }
-        subject::of(page, &self.facts.as_ref()?.chain, None)
+        subject::of(page, &self.facts.as_ref()?.chain)
     }
 
     fn orders(&mut self) {
@@ -254,13 +254,20 @@ impl Model {
     /// What the app does with the page in focus, on every page.
     fn own(&self, at: &Page) -> Offers<Msg> {
         let search = offers![SEARCH => Can::now(Msg::Press(Press::Search))];
+        // What a todo is about is not known before its chain is.
+        let Some(facts) = &self.facts else {
+            return search;
+        };
         if matches!(at, Page::Conversation { .. } | Page::Talk { .. }) {
             return search;
         }
-        let press = match self.facts.as_ref().and_then(|f| f.about.clone()) {
+        let press = match subject::of(at, &facts.chain) {
             Some(about) => Pressing::Go {
                 from: at.print(),
-                to: Page::Talk { about }.print(),
+                to: Page::Talk {
+                    about: about.to_string(),
+                }
+                .print(),
             },
             None => Pressing::Open {
                 page: keys::ask().href(),
@@ -369,25 +376,11 @@ impl Program for Bar {
 
     fn view(m: &Model) -> Node<Msg> {
         let desktop = |press| Msg::Press(Press::Desktop { press });
-        let nowhere = Standing {
-            name: String::new(),
-            up: Level::Nothing,
-            turn: Turns::Alone,
-            take_out: None,
-            fill: Filling::Nothing,
-            front: Front::Windows,
+        // There is nothing to say of windows before they stand.
+        let Some(Beside { line, at, open }) = &m.beside else {
+            return el(Tag::Div).node();
         };
-        let (line, own, open) = match &m.beside {
-            Some(beside) => {
-                let own = Page::parse(&beside.at).map(|at| m.own(&at));
-                (
-                    &beside.line,
-                    own.unwrap_or_default(),
-                    beside.open.as_slice(),
-                )
-            }
-            None => (&nowhere, Offers::default(), [].as_slice()),
-        };
+        let own = m.own(&Route::parse(at).page());
         let over = match line.front {
             Front::Windows => Fold::Shut,
             Front::Home => Fold::Open,

@@ -1,13 +1,10 @@
 //! The shell's questions to the views module (`ask`) and their answers.
 
 use serde::{Deserialize, Serialize};
-use suzatary_base::reference::Reference;
 use ts_rs::TS;
 
 use crate::login::{self, Login};
 use crate::outbox::{self, Stepped};
-use crate::route::Route;
-use crate::subject;
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(tag = "type")]
@@ -15,13 +12,6 @@ use crate::subject;
 pub enum Ask {
     Outbox(outbox::Asked),
     Login(login::Asked),
-    /// What a talk asked for from `route` is about.
-    Subject {
-        route: Route,
-        chain: String,
-        /// The reference that page names itself by.
-        named: Option<String>,
-    },
 }
 
 /// Printed as its case's value alone.
@@ -31,7 +21,6 @@ pub enum Ask {
 pub enum Answered {
     Outbox(Stepped),
     Login(Login),
-    Subject(#[ts(type = "string | null")] Option<Reference>),
 }
 
 #[must_use]
@@ -39,10 +28,5 @@ pub fn answer(a: Ask) -> Answered {
     match a {
         Ask::Outbox(asked) => Answered::Outbox(outbox::step(asked)),
         Ask::Login(asked) => Answered::Login(login::of(asked)),
-        Ask::Subject {
-            route,
-            chain,
-            named,
-        } => Answered::Subject(subject::of(&route.page(), &chain, named.as_deref())),
     }
 }

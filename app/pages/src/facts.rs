@@ -14,8 +14,6 @@ use crate::settings::{Section, Theme};
 pub(crate) struct Facts {
     /// The address of the page in focus: a move is a change of it.
     pub(crate) place: String,
-    /// The reference the page in focus is about, none for a page of many things.
-    pub(crate) about: Option<String>,
     /// The open chain.
     pub(crate) chain: String,
     /// Every chain the box serves.
@@ -298,7 +296,6 @@ mod tests {
         ) {
             let facts = Facts {
                 place: "#/".to_owned(),
-                about: None,
                 chain: "life".to_owned(),
                 served: Vec::new(),
                 theme: Theme::Auto,

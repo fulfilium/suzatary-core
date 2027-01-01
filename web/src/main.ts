@@ -68,16 +68,8 @@ address.named(site.manifest.name);
 await page.draw(import.meta.url);
 floor.watch();
 
-// The reference each page drawn so far names itself by, by its address (`data-about` beside `data-for`): a message names its row's hash, whatever id its address used.
-const named = new Map<string, string>();
 // The desk, once it has read an address.
 let current: desk.T | null = null;
-// The reference the page in focus is about, none for a page of many things.
-const about = (): string | null => {
-  if (glue === null || current === null) return null;
-  const { here, focused } = current.shown();
-  return desk.ask<string | null>(glue, { type: "Subject", route: here.route, chain: app.now().chain, named: named.get(focused) ?? null });
-};
 const desks = tab.cell(registers.desk);
 const host = tiles.install(byId("view"), byId("layers"), spec.of(() => views, {
   kept: () => desks.get(),
@@ -95,12 +87,6 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(() => views, {
 }));
 
 const onscreenNow = (): readonly DeskLeaf[] => host.pages().flatMap(({ leaf, at }) => (at === "Drawn" || at === "Focus" ? [leaf] : []));
-
-// A page that names itself once its reading lands.
-new MutationObserver(() => {
-  for (const e of byId("view").querySelectorAll<HTMLElement>("[data-about][data-for]")) named.set(e.dataset.for ?? "", e.dataset.about ?? "");
-  repaint(app.now());
-}).observe(byId("view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["data-about", "data-for"] });
 
 // In a window short enough for a keyboard to fill it (the media query of `style.css` that hides the bar), a press on Send
 // leaves the focus in the composer, as a chat composer does, so the bar does not return between the press and its click.
@@ -141,9 +127,9 @@ const pressedOn = (p: StripPress): void => {
     case "Desktop":
       return void host.press(p.press);
     case "Knows":
-      current?.knows(p.index);
-      // The names over the windows are drawn again with what the pages are now called.
-      return arrived(false);
+      // After a step back under way, whose old address would open what it closed. Then the names over the windows are drawn
+      // again with what the pages are now called.
+      return void host.step(() => (current?.knows(p.index), null)).then(() => arrived(false));
     case "Search":
       return void strike("k", true);
     case "Chain":
@@ -332,7 +318,6 @@ const leftThings = (chain: string): StripLeft[] =>
 const factsOf = (d: desk.T, a: app.App, held: readonly StripThing[]): StripFacts => {
   return {
     place: d.shown().focused,
-    about: about(),
     chain: a.chain,
     served: [...a.served],
     theme: theme(),

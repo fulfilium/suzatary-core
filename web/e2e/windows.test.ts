@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, WIDE, WRITE_BASE, fromHome, openInPlace, openInbox, row, rowActs, suite, tapped, unfolded, TAKE_OUT } from "./harness";
+import { HERE, ASK, BASE, MENTION, PHONE, PICTURES, SETTLED, WIDE, WRITE_BASE, closes, fromHome, openInPlace, openInbox, openTodo, row, rowActs, suite, tapped, unfolded, TAKE_OUT } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail } = cast.world;
@@ -80,4 +80,28 @@ app.scene("an address kept from before the windows opens the page it names befor
   await app.resize(PHONE);
   await app.page.navigate(`${BASE}/${agents}~|!(/)`);
   await app.page.waitFor(`document.querySelector('${drawn}') !== null && ${HERE} === "${agents}"`, { timeout: 15000 });
+});
+
+app.scene("a letter is one window named by its subject, from Mail and from its todo, and a closed one stays closed", async () => {
+  await app.resize(WIDE);
+  await app.open(BASE, "#/mail?q=*");
+  const subject = mail[0]?.subject ?? "";
+  const letters = `[...document.querySelectorAll(".prosopon-names button")].filter((b) => b.getAttribute("aria-label") === ${JSON.stringify(`Close ${subject}`)}).length`;
+  const fromTodo = async (): Promise<void> => {
+    await fromHome(app.page, "#/");
+    await openTodo(app.page, todos.agents.id);
+    await tapped(app.page, `#view .todoview ${MENTION}[href^="#/mail/"]`);
+    await app.page.waitFor(`${letters} === 1`, { timeout: 15000 });
+  };
+  await fromTodo();
+  const letter = await app.page.evaluate<string>(HERE);
+  await fromHome(app.page, "#/mail");
+  await tapped(app.page, `#view a[href="${letter}"]`);
+  await app.page.waitFor(`${HERE} === ${JSON.stringify(letter)}`);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<number>(letters), 1, "the letter stands once");
+  await tapped(app.page, closes(subject));
+  await app.page.waitFor(`${letters} === 0`);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<number>(letters), 0, "a closed window does not come back");
 });

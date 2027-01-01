@@ -701,7 +701,6 @@ mod tests {
     fn told(place: &str, e: &Elsewhere) -> Facts {
         Facts {
             place: place.to_owned(),
-            about: None,
             chain: "life".to_owned(),
             served: Vec::new(),
             theme: Theme::Auto,

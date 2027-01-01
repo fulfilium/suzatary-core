@@ -329,7 +329,7 @@ impl Find {
                             &m.subject,
                             &m.sender,
                             &format!("{} {}", m.subject, m.sender),
-                            Then::Go(Route::Message { id: m.id.clone() }),
+                            Then::Go(Route::Message { id: m.hash.clone() }),
                         )
                     })
                     .collect();
