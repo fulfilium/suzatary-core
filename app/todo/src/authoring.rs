@@ -48,10 +48,8 @@ static ID: LazyLock<Regex> =
 
 pub(crate) const ID_CHARS: usize = 24;
 
-/// A new todo's id, a function of its action line: its ASCII letters and digits, lowercased, run
-/// together and cut, which a person can reproduce from what they see. A line that leaves fewer than
-/// three, as one in Greek or Arabic does, takes a digest of itself instead, so that two devices
-/// offline give two lines two ids.
+/// An id from its action line: its ASCII letters and digits, which a person can reproduce, or a
+/// digest of the line where under three are left, as in Greek or Arabic.
 #[must_use]
 pub fn slug(body: &str) -> String {
     let joined: String = body
