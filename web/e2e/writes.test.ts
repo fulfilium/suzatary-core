@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BACK, ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, IN_PRICE_ORDER, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, statePicture, suite, sunk, tapped, untilReplica, stateOf } from "./harness";
+import { BACK, ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, IN_PRICE_ORDER, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, saveTodo, statePicture, suite, sunk, tapped, untilReplica, stateOf } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -420,6 +420,15 @@ app.scene("Done with a line lands on the sealed event and the default conversati
     `${DEFAULT}.then((b) => b.turns.some((t) => t.who === "act" && t.text === "${owner.name} completed it: the meeting moved to October"))`,
     { timeout: 15000 },
   );
+
+  // A title with no Latin letter is added as any other, under an id made from a digest of it.
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await saveTodo(app.page, "Να πάρω γάλα");
+  const greek = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => /^t[0-9a-f]{23}$/.test(e.todo))?.todo ?? "")`;
+  await app.page.waitFor(`${greek}.then((made) => made !== "")`, { timeout: 15000 });
+  const made = await app.page.evaluate<string>(greek);
+  await reveal(app.page, made);
+  await app.page.waitFor(`document.querySelector('${ROWS} [data-todo="${made}"]')?.textContent.includes("Να πάρω γάλα")`, { timeout: 8000 });
 });
 
 /** `app/wasm/src/spelled.rs` pins that the tab spells the box's event; this checks the chip reaches it and the page reads it back. */
