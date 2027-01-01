@@ -2586,7 +2586,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
       if (name === "palette-keys") {
         await page.evaluate(`[...document.querySelectorAll('[data-layer="find"] .palette *')].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keys")?.click()`);
-        await page.waitFor(`document.querySelector('[data-layer="keys"] .keys-body') !== null`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector('[data-layer="keys"] #keys-body') !== null`, { timeout: 8000 });
       }
       await page.waitFor(`document.getAnimations().length === 0`);
     },
