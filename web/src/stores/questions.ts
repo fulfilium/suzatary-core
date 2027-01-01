@@ -25,7 +25,7 @@ import {
   chosenOf,
   drawnIn,
   listedIn,
-  movedIn,
+  movedIn, readsOf,
   seekFirst,
   seekPulled,
   conversationOf,
@@ -252,35 +252,36 @@ export namespace questions {
     const todosOf = chains.todos
     // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
-    // Fetches every held chain's objects, awaits `first`, and runs `read` in the turn that finds none missing, since another
-    // tab's object can enter between turns. A chain whose fetch fails reads as unheld.
     const lacks = (c: chainsync.Chain): boolean => c.sync.sync.landed() && literals.lacking(c.store) > 0
-    // Whether the device keeps every held chain's objects, so that reading them downloads none.
-    const near = async (): Promise<boolean> => {
-      const held = await Promise.all(chains.held().map(c => chains.ready(c.name)))
-      return (await Promise.all(held.filter(lacks).map(c => literals.onDevice(c.store)))).every(Boolean)
-    }
-    // `unless` is asked before each fetch, and what it answers ends the wait with no fetch.
-    const readAll = async <S, A, B = never>(first: () => Promise<S>, read: (given: S) => Now<A>, unless: () => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
-      for (;;) {
-        const instead = await unless()
-        if (instead !== null) return instead
-        const fetched = await Promise.all(chains.held().map(c => chains.readable(c.name).then(() => true, () => false)))
-        const given = await first()
-        if (fetched.includes(false) || !chains.held().some(lacks)) return read(given)
-      }
-    }
-    const setNow = (): void => {
-      const held = chains.held()
-      const changed = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
-      for (const c of held) {
+    const setNow = (named: readonly chainsync.Chain[]): void => {
+      const changed = movedIn(session, named.map((c): readonly [string, number] => [c.name, c.store.version()]))
+      for (const c of named) {
         if (!changed.includes(c.name)) continue
         told(copies.kept(copies.chain(c.name)), holdIn(set, c.name, c.store))
         session.kept(c.name, c.store.version())
       }
     }
+    // Reads the chain `name` at `at` and no chain that it does not read: what a chain names is said by its own rows, so the
+    // chains it reads are found as they are held, starting from `name` alone. Each round fetches those chains' objects,
+    // awaits `first`, and runs `read` in the turn that finds none missing, since another tab's object can enter between
+    // turns. A chain whose fetch fails reads as unheld. `unless` is asked before each fetch, and what it answers ends the
+    // wait with no fetch.
+    const readAll = async <S, A, B = never>(name: string, at: string | null, first: () => Promise<S>, read: (given: S) => Now<A>, unless: (named: readonly chainsync.Chain[]) => Promise<B | null> = () => Promise.resolve(null)): Promise<A | B> => {
+      const names = new Set([name])
+      for (;;) {
+        const named = await Promise.all([...names].map(n => chains.ready(n)))
+        const instead = await unless(named)
+        if (instead !== null) return instead
+        const fetched = await Promise.all(named.map(c => chains.readable(c.name).then(() => true, () => false)))
+        const given = await first()
+        setNow(named)
+        const more = readsOf(set, name, chains.held().map(c => c.name), at).filter(n => !names.has(n))
+        if (more.length === 0 && (fetched.includes(false) || !named.some(lacks))) return read(given)
+        for (const n of more) names.add(n)
+      }
+    }
     type Now<A> = A & { readonly then?: never }
-    const reading = <A>(name: string, read: (c: chainsync.Chain) => Now<A>): Promise<A> => chains.ready(name).then(c => readAll(() => Promise.resolve(c), read))
+    const reading = <A>(name: string, at: string, read: (c: chainsync.Chain) => Now<A>): Promise<A> => chains.ready(name).then(c => readAll(name, at, () => Promise.resolve(c), read))
 
     const held = new core.Lines()
     let admit: rendered.Admit | null = null
@@ -376,7 +377,6 @@ export namespace questions {
     }
     // The unsent writes are read in the fold's own turn: every one the fold shows and the box has not taken is listed.
     const listed = (c: chainsync.Chain, at: string | null, held: UnsentRead["held"]): Listed => {
-      setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
       return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: { ...unsentIn(c.store), held } }
@@ -405,9 +405,11 @@ export namespace questions {
           return null
         case "List":
           return chains.ready(q.chain).then(c => {
-            const far = async (): Promise<Listed | null> => ((await near()) ? null : { type: "Unheld" })
+            // Unheld unless the device keeps the objects of every chain read, so that reading them downloads none.
+            const far = async (named: readonly chainsync.Chain[]): Promise<Listed | null> =>
+              (await Promise.all(named.filter(lacks).map(c => literals.onDevice(c.store)))).every(Boolean) ? null : { type: "Unheld" }
             // Held acts are read after the fetches: an act may be taken or let go while those wait.
-            return readAll(() => stores.decisions.undoable(c.name), held => listed(c, q.at, held), q.here === true ? far : undefined)
+            return readAll(c.name, q.at, () => stores.decisions.undoable(c.name), held => listed(c, q.at, held), q.here === true ? far : undefined)
           })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
@@ -422,8 +424,7 @@ export namespace questions {
         case "Order":
           return chains.ready(q.chain).then(c => orderIn(c.store, q.a, q.b))
         case "Thirty":
-          return reading(q.chain, c => {
-            setNow()
+          return reading(q.chain, time.moment(q.ms), c => {
             const untrusted = heldUnder(c)
             return untrusted === null ? text.printed<Days>({ stream: [], own: { type: "Unheld" }, goals: [] }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
           })
