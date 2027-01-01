@@ -348,9 +348,12 @@ const READINGS: readonly Reading[] = [
       await app.resize([PHONE[0], 300]);
       await app.page.wheel(1000000);
       await app.page.scrollSettled();
-      // The question came from the terminal, and no frame the page read need have held it: left unseen, it counts as new.
-      await app.page.evaluate(`[...document.querySelectorAll(".prosopon-talk .prosopon-message")].find((m) => m.textContent.includes("give me a rendered answer")).scrollIntoView({ block: "center" })`);
-      await app.page.scrollSettled();
+      // The question and its answer came from the terminal, and one left unseen counts as new. The wheel can settle short
+      // of the end, and the line and the compose box cover the foot of this window, so each is scrolled into view itself.
+      for (const back of [1, 2]) {
+        await app.page.evaluate(`[...document.querySelectorAll(".prosopon-talk .prosopon-message")].at(-${back}).scrollIntoView({ block: "center" })`);
+        await app.page.scrollSettled();
+      }
       await app.page.waitFor(`!/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 8000 });
       await app.page.wheel(-1000000);
       await app.page.scrollSettled();
