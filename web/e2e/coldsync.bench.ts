@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import type { Conditions, Page, Wired } from "./cdp"
-import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, atTheTerminal, suite, trustThisDevice, FORGET_DEVICE } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, WORKER_MARKS, atTheTerminal, suite, trustThisDevice, FORGET_DEVICE, UNHELD_ROW } from "./harness"
 import { BULK } from "./longtasks"
 
 const LINES_BASE = process.env["E2E_BASE_LINES"] ?? ""
@@ -35,11 +35,11 @@ const TABS = Number(process.env["SUZATARY_COLDSYNC_TABS"] ?? "1")
 const NET: Conditions | null = process.env["SUZATARY_COLDSYNC_NET"] === "none" ? null : FAST_4G
 const PAGE = ((p: string | undefined): "conversations" | "inbox" | "secretary" => (p === "conversations" || p === "inbox" ? p : "secretary"))(process.env["SUZATARY_COLDSYNC_PAGE"])
 // What the page draws first: the stream's first round, or every row of the list with its words.
-const ROW = `document.querySelectorAll(".chatsections .chatrow")`
-const LIST = `(${ROW}.length > 1 && document.querySelector(".chatsections .chatrow.unheld") === null)`
+const ROW = `document.querySelectorAll(".chatsections .prosopon-item")`
+const LIST = `(${ROW}.length > 1 && ${UNHELD_ROW} === null)`
 const SEARCH = process.env["SUZATARY_COLDSYNC_SEARCH"] ?? ""
 // A search's answer replaces the list: its first answer drawn, whatever it covered.
-const FOUND = `(document.querySelector(".chathit, .chatbody .chatsaid, .chatbody .empty") !== null)`
+const FOUND = `(document.querySelector(".chathits .prosopon-item, .chatbody .chatsaid, .chatbody .empty") !== null)`
 // The Inbox is drawn once its title shows and nothing waits.
 const INBOX = `(document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null)`
 const CARDS = `document.querySelectorAll(".proposals > *").length`
@@ -163,7 +163,7 @@ const DRAWN_AT = `(() => {
     if (cards > 0) window.__cardAt ??= performance.now()
     if (cards !== (window.__cards?.count ?? 0)) window.__cards = { count: cards, at: performance.now() }
     if (window.__drawnAt === undefined && ${MEASURED}) window.__drawnAt = performance.now()
-    if (document.querySelector(".chatsections .chatrow.unheld") !== null) window.__unheldAt = performance.now()
+    if (${UNHELD_ROW} !== null) window.__unheldAt = performance.now()
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)

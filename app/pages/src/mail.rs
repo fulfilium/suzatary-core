@@ -1,7 +1,7 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! word on its row, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use components::{Chosen, Go, Title, button, button_unavailable, choice, item};
+use components::{Answered, Chosen, Go, Title, button, button_unavailable, choice, item, rows};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
@@ -13,9 +13,9 @@ use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, para, told};
+use crate::chrome::{self, Chrome, Masthead, para, told};
 use crate::form;
-use crate::listed::{asking, listed};
+use crate::listed::asking;
 use crate::mailrow::{arrived, badge, held, remembered, sender, subject};
 use crate::pending::{Asks, Heard};
 use crate::places::{PAGE, Place, Question};
@@ -250,7 +250,6 @@ impl Program for Mail {
             width: crate::chrome::Width::Column,
             legend: None,
             now: vec![told("", legend), search],
-            shape: Shape::Rows,
         };
         let both = match (&m.first.reading, &m.watches.reading) {
             (Reading::Error { e }, _) | (_, Reading::Error { e }) => {
@@ -448,7 +447,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         "No message in the local corpus matches that query."
     };
     let lines = shown.iter().map(|r| (key(r), row(m, r)));
-    let list = listed("maillist", lines.collect(), empty);
+    let list = view! { Div "maillist" [rows(lines).answered(Answered::In, empty)] };
     let more = match &m.more {
         More::Ended => None,
         More::Asking { .. } => Some(button_unavailable("Load more", "Loading…")),
@@ -463,7 +462,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         .map(|more| view! { Div "mailfoot" [more, failed] });
     let watches = (!watches.is_empty()).then(|| {
         let lines = watches.iter().map(|w| (w.id.clone(), watch_row(m, w)));
-        listed("watchlist", lines.collect(), "")
+        view! { Div "watchlist" [rows(lines)] }
     });
     vec![
         watches,

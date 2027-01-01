@@ -39,7 +39,6 @@ impl View for Briefing {
     type At = At;
     type Of = Day;
     const CLASS: &'static str = "briefingpage";
-    const SHAPE: crate::chrome::Shape = crate::chrome::Shape::Lines;
 
     fn path(a: &At) -> String {
         Question::Briefing(&a.date).path()

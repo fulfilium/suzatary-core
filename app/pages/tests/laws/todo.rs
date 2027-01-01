@@ -130,7 +130,7 @@ proptest! {
 }
 
 proptest! {
-    /// Law: the thirty days stand only under a number, draw a placeholder only while an ask for them is open,
+    /// Law: the thirty days stand only under a number, draw a wait only while an ask for them is open,
     /// and once drawn leave only with the number or by their own next answer.
     #[test]
     fn the_thirty_days_wait_only_while_they_are_asked_for(
@@ -155,9 +155,9 @@ proptest! {
             open += asks(&page.step(msg).1);
             let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
             let place = classed(&seen, "curvebox");
-            let waits = place.is_some_and(|b| classed(std::slice::from_ref(b), "placeholder").is_some());
+            let waits = place.is_some_and(|b| classed(std::slice::from_ref(b), "prosopon-awaiting").is_some());
             let numbered = classed(&seen, "todopct").is_some_and(|n| text_of(std::slice::from_ref(n)).ends_with('%'));
-            prop_assert!(!waits || open > 0, "a placeholder with no ask open: {:?}", page.model());
+            prop_assert!(!waits || open > 0, "a wait with no ask open: {:?}", page.model());
             prop_assert!(place.is_none() || numbered, "a box under no number: {:?}", page.model());
             let stands = place.is_some() && !waits;
             prop_assert!(!drawn || stands || answers || !numbered, "a drawn curve went and its number did not: {:?}", page.model());

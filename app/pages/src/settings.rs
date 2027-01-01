@@ -17,7 +17,7 @@ use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, Sealed, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, inline_wait, para};
+use crate::chrome::{self, Chrome, Masthead, Pressing, para};
 use crate::elsewhere::{Elsewhere, Way};
 use crate::facts::Facts;
 use crate::form::{self, Refusal};
@@ -507,7 +507,6 @@ impl Program for Settings {
             width: crate::chrome::Width::Column,
             legend: None,
             now: Vec::new(),
-            shape: Shape::Lines,
         };
         let status = chrome::status(
             &m.overview.reading,
@@ -1212,7 +1211,7 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
                 Pending::Quiet => Some(register()),
                 Pending::Waiting => {
                     return view! { Section "settingsline" {Data("line") => "thisphone"} [
-                        view! { P {Class => "settingshealth"} [inline_wait(), "Registering this phone."] },
+                        view! { P {Class => "settingshealth"} ["Registering this phone."] },
                     ] };
                 }
                 Pending::Refused { e } => {
@@ -1399,7 +1398,7 @@ fn pairing(m: &Model) -> Node<Msg> {
 }
 
 fn para_wait(words: &str) -> Node<Msg> {
-    view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }
+    view! { P "settingsmeta settingsasked" [words] }
 }
 
 fn leading(class: &str, label: &str, msg: Msg) -> Node<Msg> {
@@ -1422,7 +1421,7 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
             ] },
         ] },
         Pressing::Running => view! { Div "renewask" [
-            view! { Button "act act-renewkey" {Type => "button", Disabled => true} [crate::chrome::inline_wait(), "Making a new key…"] },
+            view! { Button "act act-renewkey" {Type => "button", Disabled => true} ["Making a new key…"] },
         ] },
     }
 }

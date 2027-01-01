@@ -1,12 +1,12 @@
 /**
  * What a person sees while the app waits: each scene holds what the page waits for and watches what it draws, a
- * placeholder and never a sentence, turns above the composer, one field above the conversations, and a column that
+ * wheel and never a sentence, the turns' room above the composer, one field above the conversations, and a column that
  * clips nothing. Every wait is on the page's own drawing.
  */
 
 import assert from "node:assert/strict";
 
-import { PHONE, suite, WRITE_BASE, freshConversation } from "./harness";
+import { PHONE, suite, WRITE_BASE, freshConversation, wheelShown } from "./harness";
 
 const app = await suite("waiting");
 
@@ -33,39 +33,39 @@ const cutPlaceholders = `(async () => {
     .map((i) => i.placeholder);
 })()`;
 
-/** Holds the Mail page's asks until its placeholder shows; the function it returns lets them through. */
+/** Holds the Mail page's asks until its wheel shows; the function it returns lets them through. */
 async function mailWaiting(): Promise<() => Promise<void>> {
   const release = await app.page.holdRequests(["/api/mail/"]);
   await app.page.evaluate(`location.hash = "#/mail"`);
-  await app.page.waitFor(`document.querySelector(".mailpage .pagewait .placeholder.ph-rows") !== null`, { timeout: 8000 });
-  await app.page.waitFor(`getComputedStyle(document.querySelector(".mailpage .placeholder")).visibility === "visible"`, { timeout: 8000 });
+  await app.page.waitFor(wheelShown(".mailpage .pagewait"), { timeout: 8000 });
   return async () => {
     await release();
-    await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null && document.querySelector(".mailpage .placeholder") === null`, { timeout: 15000 });
+    await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null && document.querySelector(".mailpage .prosopon-awaiting") === null`, { timeout: 15000 });
   };
 }
 
-app.scene("a page on its way shows its placeholder after 300 ms with no words, still with reduced motion, in both themes", async () => {
+app.scene("a page on its way shows its wheel after 300 ms with no words, still with reduced motion, in both themes", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
   const done = await mailWaiting();
+  const wheel = `getComputedStyle(document.querySelector(".mailpage .pagewait .prosopon-awaiting"), "::after")`;
   try {
-    assert.equal(
-      await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".mailpage .placeholder")).animationDelay`),
-      "0.3s",
-      "nothing shows for the first 300 ms",
-    );
-    assert.ok(!/load|reading|asking|fetching/i.test(await app.page.evaluate<string>(words)), "no sentence says it is loading");
-    assert.notEqual(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".mailpage .piewait .piefill")).animationName`), "none", "the mark moves");
+    assert.equal(await app.page.evaluate<string>(`${wheel}.animationDelay`), "0.3s, 0s", "the wheel shows after 300 ms");
+    // A screen reader hears that the page loads; the screen says nothing of it.
+    const heard = await app.page.evaluate<string>(`document.querySelector(".mailpage .pagewait [role=status]").textContent`);
+    assert.equal(heard, "Loading…");
+    assert.ok(!/load|reading|asking|fetching/i.test((await app.page.evaluate<string>(words)).replace(heard, "")), "no sentence says it is loading");
+    assert.match(await app.page.evaluate<string>(`${wheel}.animationName`), /busy-spin/, "the wheel turns");
     for (const theme of ["light", "dark"] as const) {
       await app.page.readerMedia(theme, "reduce");
       await app.page.waitFor(`matchMedia("(prefers-color-scheme: ${theme})").matches && matchMedia("(prefers-reduced-motion: reduce)").matches`);
-      const seen = await app.page.evaluate<{ fill: string; bar: string; ground: string }>(`(() => {
-        const s = (q) => getComputedStyle(document.querySelector(q));
-        return { fill: s(".mailpage .piewait .piefill").animationName, bar: s(".mailpage .phbar").backgroundColor, ground: getComputedStyle(document.documentElement).backgroundColor };
-      })()`);
-      assert.equal(seen.fill, "none", `${theme}: with reduced motion the mark holds still`);
-      assert.notEqual(seen.bar, seen.ground, `${theme}: the bars stand out from the ground`);
+      const seen = await app.page.evaluate<{ moves: string; ring: string; ground: string }>(`({
+        moves: ${wheel}.animationName,
+        ring: ${wheel}.borderTopColor,
+        ground: getComputedStyle(document.documentElement).backgroundColor,
+      })`);
+      assert.equal(seen.moves, "prosopon-busy-show", `${theme}: with reduced motion the wheel holds still`);
+      assert.notEqual(seen.ring, seen.ground, `${theme}: the wheel stands out from the ground`);
     }
   } finally {
     await done();
@@ -73,7 +73,7 @@ app.scene("a page on its way shows its placeholder after 300 ms with no words, s
   }
 });
 
-app.scene("a conversation on its way shows turns above the composer, at the bottom, never an empty page", async () => {
+app.scene("a conversation on its way shows its wheel above the composer, at the bottom, never an empty page", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
   const id = await freshConversation(app.page, WRITE_BASE, "Waiting");
@@ -81,24 +81,23 @@ app.scene("a conversation on its way shows turns above the composer, at the bott
   const release = await app.page.holdRequests(["/api/"]);
   try {
     await app.page.evaluate(`location.hash = "#/secretary/${id}"`);
-    await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder.ph-turns") !== null && document.querySelector("#compose") !== null`, { timeout: 8000 });
-    await app.page.waitFor(`getComputedStyle(document.querySelector(".transcriptcontent .placeholder")).visibility === "visible"`, { timeout: 8000 });
-    // Read at the document's end, in the task that scrolls there: the sticky composer covers the placeholder at the top
+    await app.page.waitFor(`${wheelShown(".transcriptcontent")} && document.querySelector("#compose") !== null`, { timeout: 8000 });
+    // Read at the document's end, in the task that scrolls there: the sticky composer covers the wait at the top
     // of a page taller than the window, and a sync's bar can make the page that tall at any moment while requests are held.
-    const at = await app.page.evaluate<{ placeholder: number; composer: number; height: number }>(`(() => {
+    const at = await app.page.evaluate<{ wait: number; composer: number; height: number }>(`(() => {
       scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       return {
-        placeholder: document.querySelector(".transcriptcontent .placeholder").getBoundingClientRect().bottom,
+        wait: document.querySelector(".transcriptcontent .prosopon-awaiting").getBoundingClientRect().bottom,
         composer: document.querySelector(".compose").getBoundingClientRect().top,
         height: innerHeight,
       };
     })()`);
-    assert.ok(at.placeholder <= at.composer + 1, `the turns stand above the composer: ${JSON.stringify(at)}`);
+    assert.ok(at.wait <= at.composer + 1, `the wait stands above the composer: ${JSON.stringify(at)}`);
     assert.ok(at.composer > at.height / 2, "the composer is at the bottom, where a thumb is");
   } finally {
     await release();
   }
-  await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder") === null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".transcriptcontent .prosopon-awaiting") === null`, { timeout: 15000 });
 });
 
 app.scene("the conversations have one field above them, and no placeholder is cut, at 390 and 1440 px", async () => {
