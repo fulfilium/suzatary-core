@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
+import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt } from "../wire/generated/pages"
 import type { Given, Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, Source as Shared, SubPatch } from "../wire/generated/viewtree"
@@ -40,8 +40,6 @@ import chains, { priced, refetchFold, resetChain } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
-import type { KeyTarget } from "../shell/keyboard"
-import { clearKeyTarget, keysFree, pass, setKeyTarget } from "../shell/keyboard"
 import local from "./local"
 import rested from "./rested"
 import typed from "./typed"
@@ -180,7 +178,6 @@ export namespace program {
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
     readonly UnknownPage: UnknownAt
-    readonly SheetPage: SheetFlags
   }
   type Page = keyof Args
   type In = Input<Handle, Handle, Handle> | sources.Stored | sources.Undone
@@ -192,9 +189,9 @@ export namespace program {
   export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed: Placed; readonly layer?: HTMLElement }
   const page_ = (): Element => document.scrollingElement ?? document.documentElement
 
-  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, the
-  // keys it holds, installed again when it is drawn again, and the typed values it sends once more.
-  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null }; readonly typed: typed.T; readonly holds: inboxpage.Lines }
+  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application,
+  // and the typed values it sends once more.
+  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly typed: typed.T; readonly holds: inboxpage.Lines }
 
   const { answered } = effects
 
@@ -260,7 +257,6 @@ export namespace program {
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetChain(app.now().chain, new Set(e.losses)),
     Strip: e => facts.press(e.press),
-    Shut: (_e, at) => shut(at.root),
     // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
     // after the page is left, and the notice's button stays good for as long.
     Undoable: (e, at) => {
@@ -274,16 +270,11 @@ export namespace program {
       effects.notice(toast, e.words, "Polite", { label: "Undo", onClick: () => end({ type: "Pressed" }), lasts: Number(e.lasts_ms) }, at.root)
     },
     Restore: (e, at) => rested.restore(at.around.box(), e),
-    // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.
-    Press: (e, at) => (shut(at.root), queueMicrotask(() => void pass(e.key))),
   }
-
-  // Heard by the box the page is drawn in, which lets it go.
-  const shut = (root: Element): void => void root.dispatchEvent(new Event("shut", { bubbles: true }))
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Source, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
-    const { box, lane, keys, holds } = at.around
+    const { box, lane, holds } = at.around
     if ("holder" in source || source.type === "Undo" || source.type === "Waits") return sources.holders(holds, toast)(ask, source, send, at)
     switch (source.type) {
       // A page of reads asks for a path: the app's own register of it answers, the text as it came. What the box said no to is
@@ -330,17 +321,6 @@ export namespace program {
       }
       case "Stream":
         return sources.open(source.from, ask, send)
-      case "Keys": {
-        const target: KeyTarget = {
-          answers: new Set(source.keys),
-          press: key => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" }),
-          within: at.root,
-        }
-        keys.held = target
-        // A hidden page takes the keys when it is drawn again (`showed`).
-        if (at.drawn()) setKeyTarget(target)
-        return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
-      }
       case "At":
         return sources.at((instant, k) => clock.seen(clock.at(instant), k), ask, source.instant, send)
       case "Frames":
@@ -393,7 +373,7 @@ export namespace program {
     const glue = await module()
     return root => {
       const box = around.box ?? page_
-      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null }, typed: typed.create(), holds: inboxpage.lines() }
+      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, typed: typed.create(), holds: inboxpage.lines() }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
       const painted = (input: In | null, patched: readonly SubPatch<Handle, Source>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Stored" || input.type === "Refused" || input.type === "Unreached" || input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
@@ -413,12 +393,8 @@ export namespace program {
           keeps,
           listen,
           ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f), f => http.heardClock(f)] } }),
-          hid: x => {
-            if (x.keys.held !== null) clearKeyTarget(x.keys.held)
-            x.typed.clear()
-          },
-          // Its keys only where no page on screen holds them.
-          showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
+          hid: x => x.typed.clear(),
+          showed: () => {},
           painted,
           news,
         },

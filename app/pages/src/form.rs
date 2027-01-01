@@ -37,16 +37,27 @@ pub(crate) fn submits<M: Clone + 'static>(
     typed: fn(String) -> M,
     enter: Option<M>,
 ) -> Node<M> {
+    keyed(field, words, typed, enter, None)
+}
+
+/// The field takes its Escape from the page, so a page that closes something on Escape names that act here.
+fn keyed<M: Clone + 'static>(
+    field: &Field<Keyed>,
+    words: &str,
+    typed: fn(String) -> M,
+    enter: Option<M>,
+    escape: Option<M>,
+) -> Node<M> {
     let words = words.to_owned();
     field_node(field, move |heard| match heard {
         Heard::Typed(Typed(words)) => typed(words),
         Heard::Enter => enter.clone().unwrap_or_else(|| typed(words.clone())),
-        Heard::Escape => typed(words.clone()),
+        Heard::Escape => escape.clone().unwrap_or_else(|| typed(words.clone())),
     })
 }
 
 /// A line of words in a row of controls whose one action, if it has one, is `enter`: its label is for a screen reader, its prompt is
-/// what a person sees, and it takes the row's slack.
+/// what a person sees, and it takes the row's slack. `escape` is what the page does on Escape, where it does anything.
 pub(crate) fn compact<M: Clone + 'static>(
     id: &str,
     label: &str,
@@ -54,22 +65,25 @@ pub(crate) fn compact<M: Clone + 'static>(
     v: &str,
     typed: fn(String) -> M,
     enter: Option<M>,
+    escape: Option<M>,
 ) -> Node<M> {
-    view! { Div "textline" [submits(&Field::new(id, label, LINE, v).prompt(prompt), v, typed, enter)] }
+    view! { Div "textline" [keyed(&Field::new(id, label, LINE, v).prompt(prompt), v, typed, enter, escape)] }
 }
 
-/// The field of a search, named `id`.
+/// The field of a search, named `id`, which `escape` shuts.
 pub(crate) fn search<M: Clone + 'static>(
     id: &str,
     label: &str,
     v: &str,
     typed: fn(String) -> M,
+    escape: M,
 ) -> Node<M> {
-    submits(
+    keyed(
         &Field::new(id, label, SEARCH, v).prompt(label),
         v,
         typed,
         None,
+        Some(escape),
     )
 }
 

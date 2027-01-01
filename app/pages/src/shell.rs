@@ -5,7 +5,6 @@ use suzatary_base::reference::Reference;
 use ts_rs::TS;
 
 use crate::destination::Bar;
-use crate::keys::{self, Action, Press, Shortcut};
 use crate::login::{self, Login};
 use crate::nav::{Nav, Standing};
 use crate::outbox::{self, Stepped};
@@ -16,10 +15,6 @@ use crate::subject;
 #[serde(tag = "type")]
 #[ts(rename = "ShellAsk")]
 pub enum Ask {
-    Key {
-        press: Press,
-    },
-    Shortcuts,
     Nav {
         bar: Bar,
         standing: Standing,
@@ -43,16 +38,12 @@ pub enum Answered {
     Nav(Nav),
     Outbox(Stepped),
     Login(Login),
-    Key(Option<Action>),
-    Shortcuts(Vec<Shortcut>),
     Subject(#[ts(type = "string | null")] Option<Reference>),
 }
 
 #[must_use]
 pub fn answer(a: Ask) -> Answered {
     match a {
-        Ask::Key { press } => Answered::Key(keys::action(&press)),
-        Ask::Shortcuts => Answered::Shortcuts(keys::shortcuts()),
         Ask::Nav { bar, standing } => Answered::Nav(Nav::of(&bar, standing)),
         Ask::Outbox(asked) => Answered::Outbox(outbox::step(asked)),
         Ask::Login(asked) => Answered::Login(login::of(asked)),

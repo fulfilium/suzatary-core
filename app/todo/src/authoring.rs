@@ -48,45 +48,40 @@ static ID: LazyLock<Regex> =
 
 pub(crate) const ID_CHARS: usize = 24;
 
-/// A todo id from its action line: its words, lowercased, run together and cut, since the body is
-/// the only handle a person can reproduce from what they see.
-pub fn slug(body: &str) -> Result<String, Refusal> {
+/// An id from its action line: its ASCII letters and digits after leading digits, or a digest where
+/// under three are left, as in Greek or Arabic.
+#[must_use]
+pub fn slug(body: &str) -> String {
     let joined: String = body
         .to_lowercase()
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .collect();
     let trimmed = joined.trim_start_matches(|c: char| c.is_ascii_digit());
-    if trimmed.chars().count() < 3 {
-        return Err(Refusal::bad_request(format!(
-            "cannot make an id from {} — give one explicitly as `id`",
-            shown(body)
-        )));
+    if trimmed.len() < 3 {
+        let mut digest = suzatary_base::answer::sha(body);
+        digest.truncate(ID_CHARS - 1);
+        return format!("t{digest}");
     }
-    Ok(suzatary_base::spelling::shorten(trimmed, ID_CHARS).to_owned())
+    suzatary_base::spelling::shorten(trimmed, ID_CHARS).to_owned()
 }
 
 /// `base`, or the first `base<n>` the chain has never mentioned: no id is used twice, a cancelled
 /// todo's included.
-pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> Result<String, Refusal> {
-    if !known.contains(base) {
-        return Ok(base.to_owned());
-    }
-    for n in 2..100u32 {
+#[must_use]
+pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> String {
+    let mut id = base.to_owned();
+    let mut n = 1u32;
+    while known.contains(&id) {
+        n += 1;
         let suffix = n.to_string();
         let head: String = base
             .chars()
             .take(ID_CHARS.saturating_sub(suffix.len()))
             .collect();
-        let candidate = format!("{head}{suffix}");
-        if !known.contains(&candidate) {
-            return Ok(candidate);
-        }
+        id = head + &suffix;
     }
-    Err(Refusal::bad_request(format!(
-        "every id from {} to {base}99 is taken — give one explicitly as `id`",
-        shown(base)
-    )))
+    id
 }
 
 use suzatary_record::decoration::KINDS;
@@ -1168,6 +1163,7 @@ pub fn redo(
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDateTime;
+    use proptest::strategy::Strategy as _;
 
     fn on(day: NaiveDate) -> Moment {
         Moment {
@@ -1848,16 +1844,36 @@ mod tests {
     #[test]
     fn a_taken_id_takes_the_next_free_suffix() {
         let mut known: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        assert_eq!(fresh_id("water", &known).expect("free"), "water");
+        assert_eq!(fresh_id("water", &known), "water");
         known.insert("water".to_owned());
-        assert_eq!(fresh_id("water", &known).expect("free"), "water2");
+        assert_eq!(fresh_id("water", &known), "water2");
         known.insert("water2".to_owned());
-        assert_eq!(fresh_id("water", &known).expect("free"), "water3");
+        assert_eq!(fresh_id("water", &known), "water3");
         // The suffix eats into the cut, so the id never grows past its cap.
         let long = "a".repeat(ID_CHARS);
         known.insert(long.clone());
-        let next = fresh_id(&long, &known).expect("free");
+        let next = fresh_id(&long, &known);
         assert_eq!(next.chars().count(), ID_CHARS);
         assert!(next.ends_with('2'));
+    }
+
+    proptest::proptest! {
+        /// A todo can be added in any script: a line that is not blank has an id authoring takes.
+        #[test]
+        fn a_line_in_any_script_has_a_valid_id(
+            line in proptest::prop_oneof![
+                "\\PC{1,40}",
+                "\\p{Greek}{1,30}",
+                "[\\p{Arabic}\\p{Hebrew} ]{1,30}",
+                "[a-z0-9]{0,2}\\p{M}{1,8}",
+                "[\u{1F300}-\u{1F64F}\u{200D}]{1,8}",
+                "[0-9 ]{1,40}",
+            ]
+            .prop_filter("not blank", |line| !line.trim().is_empty())
+        ) {
+            let id = slug(&line);
+            proptest::prop_assert!(ID.is_match(&id), "{line:?} gave {id:?}");
+            proptest::prop_assert_eq!(slug(&line), id);
+        }
     }
 }

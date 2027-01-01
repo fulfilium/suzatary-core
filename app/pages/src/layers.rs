@@ -18,8 +18,10 @@ pub(crate) enum Sheeted {
     Add,
     /// The Edit sheet of a todo, on the Todos page and on the todo's own.
     Edit,
-    /// The palette and the shortcuts.
+    /// The palette.
     Find,
+    /// The help on the keys, which `components::Keyboard` draws.
+    Keys,
     /// The secretary's topic sheet.
     Topic,
     /// The tab bar's More sheet.
@@ -35,6 +37,7 @@ impl Named for Sheeted {
         Sheeted::Add,
         Sheeted::Edit,
         Sheeted::Find,
+        Sheeted::Keys,
         Sheeted::Topic,
         Sheeted::More,
         Sheeted::Strip,
@@ -46,6 +49,7 @@ impl Named for Sheeted {
             Sheeted::Add => "add",
             Sheeted::Edit => "edit",
             Sheeted::Find => "find",
+            Sheeted::Keys => "keys",
             Sheeted::Topic => "topic",
             Sheeted::More => "more",
             Sheeted::Strip => "strip",
@@ -54,7 +58,7 @@ impl Named for Sheeted {
     }
 }
 
-pub(crate) type Sheets = Stack<Sheeted, 7>;
+pub(crate) type Sheets = Stack<Sheeted, 8>;
 
 /// A sheet that holds a form, in the window's layer, which stands above the strip and the tab bar.
 pub(crate) fn raised<M: Clone + 'static>(

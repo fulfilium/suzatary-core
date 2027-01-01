@@ -1154,7 +1154,7 @@ impl Model {
         Some(view! { Div "actrow" [
             acts(e, self.context.gate, "", Msg::Run),
             build,
-            form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note, None),
+            form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note, None, None),
         ] })
     }
 

@@ -39,6 +39,7 @@ pub enum LevelMsg {
     Percent(String),
     Why(String),
     Send,
+    Escape,
 }
 
 /// The level of a goal as the form starts from it.
@@ -65,8 +66,8 @@ impl Level {
     fn view(&self) -> Node<LevelMsg> {
         view! { Div "draftform" [
             view! { Div "draftrow" [
-                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", &self.percent, LevelMsg::Percent, Some(LevelMsg::Send)),
-                form::compact("level-why", "Why this level", "why this level", &self.why, LevelMsg::Why, Some(LevelMsg::Send)),
+                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", &self.percent, LevelMsg::Percent, Some(LevelMsg::Send), Some(LevelMsg::Escape)),
+                form::compact("level-why", "Why this level", "why this level", &self.why, LevelMsg::Why, Some(LevelMsg::Send), Some(LevelMsg::Escape)),
                 button("Set level", Go::Act(LevelMsg::Send)),
             ] },
             self.said.view(),
@@ -122,7 +123,8 @@ impl Forms<Level> {
                     )];
                 }
             },
-            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, None) => {}
+            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, None)
+            | (LevelMsg::Escape, _) => {}
         }
         Vec::new()
     }

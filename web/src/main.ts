@@ -24,8 +24,6 @@ import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
 import { aside, toast } from "./view/toast";
-import { installKeyboard } from "./shell/keyboard";
-import sheet from "./shell/sheet";
 import hosts from "./shell/hosts";
 import nav from "./shell/nav";
 import tiles from "./prosopon/tiles";
@@ -96,8 +94,6 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), (
   close: (app) => current?.close(app),
 }));
 
-const sheets = sheet.sheets(host.request);
-
 // The tabs stand at the foot only on a phone, so only there are they a thing of the foot.
 const footed = (): void => {
   if (width.now() === "Phone") byId("tabbar").dataset.foot = "bar";
@@ -152,7 +148,7 @@ const pressedOn = (p: StripPress): void => {
 facts.presses(pressedOn);
 
 const paint = chrome.painter({
-  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),
+  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch),
   stale: stale.install(byId("stale"), refetchFold),
 });
 
@@ -460,7 +456,6 @@ const tellPhone = async (): Promise<void> => {
 };
 pushtoken.told.subscribe(() => void tellPhone().catch(() => {}));
 void tellPhone().catch(() => {});
-installKeyboard(address.here, views, sheets);
 hosts.layersOn();
 tab.install();
 // The grouping and the filter the Todos page once kept on this device: nothing reads them, so their keys go.

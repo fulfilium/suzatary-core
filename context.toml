@@ -623,44 +623,44 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "30f9e2856c64d73d7a9b2b23f287233b7e0ca7e3"
+rev = "12f65311c5bcc7641fb68229aee8002c3d5e3a8c"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "viewtree"
 path = "crates/viewtree"
 shape = "crate"
-use = 48252
+use = 50856
 
 [[library.external]]
 name = "tiles"
 path = "crates/tiles"
 shape = "crate"
-use = 14338
+use = 16497
 
 [[library.external]]
 name = "tileshost"
 path = "crates/tileshost"
 shape = "crate"
-use = 3141
+use = 2902
 
 [[library.external]]
 name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
-use = 10303
+use = 10226
 
 [[library.external]]
 name = "prosopon-store"
 path = "crates/prosopon-store"
 shape = "crate"
-use = 25501
+use = 25720
 
 [[library.external]]
 name = "components"
 path = "crates/components"
 shape = "crate"
-use = 40130
+use = 48768
 
 [[library.external]]
 name = "typeset"

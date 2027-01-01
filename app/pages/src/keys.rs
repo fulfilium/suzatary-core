@@ -1,105 +1,46 @@
-//! The keyboard's map (`action`).
+//! What can be done from every page, and what a page offers of its own.
 
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
+use components::{Can, Offers, Verb, offers};
+use viewtree::Program;
+use viewtree::Stroke::Char;
 
 use crate::destination;
 use crate::route::Route;
-use crate::runtime::ActName;
 
-/// A key pressed, as the host read it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-pub(crate) struct Press {
-    /// `KeyboardEvent.key`.
-    pub(crate) key: String,
-    /// An input, a textarea, a select or a contenteditable has the keyboard.
-    pub(crate) typing: bool,
-    /// `g` was pressed just before.
-    pub(crate) armed: bool,
-    /// Ctrl, Cmd or Alt is held.
-    pub(crate) modified: bool,
-    /// The page the desk read the address as: on a conversation, `a` would focus the compose box
-    /// already on screen.
-    pub(crate) here: Option<Route>,
+const GO_TO: Verb = Verb::new("Go to", &[Char('g')]);
+const ASK: Verb = Verb::new("Ask the secretary", &[Char('a')]);
+
+/// Whether the secretary's compose box is away, so that a key goes to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Composer {
+    Away,
+    Here,
 }
 
-/// What a key means. The first eight are the page's; the rest are the shell's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "KeyAction")]
-pub(crate) enum Action {
-    Move {
-        by: i8,
-    },
-    Open,
-    /// Close it again: the in-place todo, the fold, then up to the parent.
-    Close,
-    Act {
-        name: ActName,
-    },
-    /// Undo and redo apply in any state, and only the box refuses them.
-    Undo,
-    Redo,
-    Search,
-    Add,
-    /// Close the top thing that is open, or clear the cursor if nothing is.
-    Escape,
-    Help,
-    Palette,
-    /// The `g` prefix: the next key is a destination.
-    Arm,
-    Go {
-        /// `#` first.
-        href: String,
-    },
+pub trait Offered: Program {
+    const COMPOSER: Composer = Composer::Away;
+
+    /// What can be done on the page as it stands.
+    #[must_use]
+    fn offers(_: &Self::Model) -> Offers<Self::Msg> {
+        Offers::default()
+    }
 }
 
-/// What the key means where it lands, if anything. A focused field keeps every key but Escape,
-/// and a modified key is the browser's except ⌘K. `g` then a destination's key goes there
-/// (`destination::all`). The host dispatches what this answers; a page hears its own keys through
-/// its `Keys` subscription.
-#[must_use]
-pub(crate) fn action(p: &Press) -> Option<Action> {
-    // The palette works while typing, so a person can leave a field without deciding where first.
-    if p.modified {
-        return matches!(p.key.as_str(), "k" | "K").then_some(Action::Palette);
+/// "Ask the secretary", where its compose box is not on screen already.
+pub(crate) fn asking<M: Clone + 'static>(composer: Composer, go: impl Fn(Route) -> M) -> Offers<M> {
+    match composer {
+        Composer::Away => offers![ASK => Can::now(go(ask()))],
+        Composer::Here => Offers::default(),
     }
-    if p.typing {
-        return (p.key == "Escape").then_some(Action::Escape);
-    }
-    if p.armed {
-        let key = p.key.to_lowercase();
-        return destination::all()
-            .into_iter()
-            .find(|d| d.key.is_some_and(|k| key == k.to_string()))
-            .map(|d| Action::Go {
-                href: d.route.href(),
-            });
-    }
-    Some(match p.key.as_str() {
-        "j" => Action::Move { by: 1 },
-        "k" => Action::Move { by: -1 },
-        "Enter" | "l" => Action::Open,
-        "h" => Action::Close,
-        "c" => Action::Act {
-            name: ActName::Done,
-        },
-        "x" => Action::Act {
-            name: ActName::Cancel,
-        },
-        // Nothing on the conversation page itself: the compose box is already on screen.
-        "a" if matches!(p.here, Some(Route::Conversation { .. })) => return None,
-        "a" => Action::Go { href: ask().href() },
-        "u" => Action::Undo,
-        // Shift alone is no modifier, so the key is already uppercase.
-        "U" => Action::Redo,
-        "/" => Action::Search,
-        "n" => Action::Add,
-        "Escape" => Action::Escape,
-        "?" => Action::Help,
-        "g" => Action::Arm,
-        _ => return None,
-    })
+}
+
+/// What holds on every page: the palette, and the places after `g`.
+pub(crate) fn everywhere<M: Clone + 'static>(commands: M, go: impl Fn(Route) -> M) -> Offers<M> {
+    offers![
+        Verb::COMMANDS => Can::now(commands),
+        GO_TO => destination::go_to(go),
+    ]
 }
 
 /// "Ask the secretary" from anywhere: the compose box of the default conversation.
@@ -111,182 +52,89 @@ pub(crate) fn ask() -> Route {
     }
 }
 
-/// A row of the shortcuts sheet.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub(crate) struct Shortcut {
-    pub(crate) keys: String,
-    pub(crate) what: String,
+/// The pages that offer nothing of their own.
+macro_rules! offered {
+    ($($page:ty),*) => {$(
+        impl Offered for $page {}
+    )*};
 }
 
-/// What the shortcuts sheet lists, the `g` rows from the destinations themselves.
-#[must_use]
-pub(crate) fn shortcuts() -> Vec<Shortcut> {
-    let row = |keys: &str, what: &str| Shortcut {
-        keys: keys.to_owned(),
-        what: what.to_owned(),
-    };
-    let gone: Vec<(char, &str)> = destination::all()
-        .iter()
-        .filter_map(|d| d.key.map(|k| (k, d.label)))
-        .collect();
-    let keys = gone
-        .iter()
-        .map(|(k, _)| format!("g {k}"))
-        .collect::<Vec<_>>()
-        .join(" / ");
-    let places = gone
-        .iter()
-        .map(|(_, label)| label.to_lowercase())
-        .collect::<Vec<_>>()
-        .join(" / ");
-    vec![
-        row("j / k", "move down / up the list"),
-        row(
-            "l / Enter",
-            "open what is under the cursor: a fold, then the todo in place",
-        ),
-        row("h", "close it again, then climb to the group"),
-        row("a", "ask the secretary, from anywhere"),
-        row("c", "mark it done"),
-        row("x", "cancel it"),
-        row("u", "undo its last event"),
-        row("U", "redo the event an undo just undid"),
-        row("/", "search"),
-        row("n", "add a todo"),
-        row("⌘K / Ctrl-K", "the command palette"),
-        row(&keys, &places),
-        row("Escape", "close a sheet, or clear the cursor"),
-        row("?", "this list"),
-    ]
+offered!(
+    crate::mail::Mail,
+    crate::memory::Memory,
+    crate::settings::Settings,
+    crate::inbox::Inbox,
+    crate::secretary::Secretary,
+    crate::conversations::Conversations,
+    crate::todo::Todo,
+    crate::typstlist::Typst,
+    crate::message::Message,
+    crate::unknown::Unknown,
+    viewtree::reads::Reads<crate::about::About, crate::frame::Framed>
+);
+
+impl Offered for crate::conversation::Conversation {
+    const COMPOSER: Composer = Composer::Here;
+}
+
+impl<V: crate::reading::View> Offered for crate::reading::One<V> {}
+
+impl<P: Offered + crate::shared::Shares<Msg: 'static>> Offered for crate::shared::Sharing<P> {
+    const COMPOSER: Composer = P::COMPOSER;
+
+    fn offers(m: &Self::Model) -> Offers<Self::Msg> {
+        P::offers(m).map(crate::shared::Msg::Page)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    // The keyboard's map. The failure it prevents is a letter eaten: someone typing a todo's body
-    // that holds "c" and watching another todo get completed.
+    use components::{Keyboard, Pressed};
+    use viewtree::node::el;
+    use viewtree::{Node, Stroke, Struck, Tag};
 
-    use proptest::prelude::*;
+    use super::*;
 
-    use super::{Action, Press, action, shortcuts};
-    use crate::destination;
-    use crate::route::Route;
+    #[derive(Clone)]
+    enum Msg {
+        Keys(Pressed<Msg>),
+        Cancelled,
+        Elsewhere,
+    }
 
-    fn press(key: &str) -> Press {
-        Press {
-            key: key.to_owned(),
-            typing: false,
-            armed: false,
-            modified: false,
-            here: None,
+    /// What the page does with a key.
+    #[derive(Debug, PartialEq)]
+    enum Took {
+        /// It is left to the browser.
+        Not,
+        Nothing,
+        Cancel,
+    }
+
+    fn press(keyboard: &mut Keyboard, key: char) -> Took {
+        let offers = offers![Verb::new("Cancel", &[Char('x')]) => Can::now(Msg::Cancelled)]
+            .then(everywhere(Msg::Elsewhere, |_| Msg::Elsewhere));
+        let page = keyboard.with_sheet(offers, Msg::Keys, |_| el(Tag::Div));
+        let Node::Element(page) = page else {
+            panic!("an element is drawn");
+        };
+        let struck = Struck::once(Stroke::Char(key)).print();
+        let Some(Msg::Keys(pressed)) = page.on[0].answer(struck) else {
+            return Took::Not;
+        };
+        match keyboard.heard(pressed) {
+            Some(Msg::Cancelled) => Took::Cancel,
+            Some(Msg::Elsewhere | Msg::Keys(_)) => panic!("only the cancel is pressed"),
+            None => Took::Nothing,
         }
     }
 
-    fn armed(key: &str) -> Press {
-        Press {
-            armed: true,
-            ..press(key)
-        }
-    }
-
-    /// Any key a person can press: letters, the named keys, and text of its own.
-    fn key() -> impl Strategy<Value = String> {
-        prop_oneof![
-            "[a-zA-Z0-9/?;' ]",
-            prop::sample::select(vec![
-                "Enter",
-                "Escape",
-                "Tab",
-                "ArrowDown",
-                "F5",
-                "Backspace",
-                "é",
-                "ك"
-            ])
-            .prop_map(str::to_owned),
-            ".{0,3}",
-        ]
-    }
-
-    proptest! {
-        /// A focused field keeps every key but Escape, whatever was pressed before; a modified key
-        /// is the browser's but the palette's chord, in a field or not.
-        #[test]
-        fn a_field_keeps_its_keys(k in key(), was in any::<bool>(), modified in any::<bool>(), on in any::<bool>()) {
-            let here = on.then(|| Route::parse("#/secretary/default"));
-            let p = Press { key: k.clone(), typing: true, armed: was, modified, here };
-            let want = match (modified, k.as_str()) {
-                (true, "k" | "K") => Some(Action::Palette),
-                (false, "Escape") => Some(Action::Escape),
-                (true | false, _) => None,
-            };
-            prop_assert_eq!(action(&p), want);
-        }
-
-        /// An armed prefix takes the key: a destination's, or nothing, never the unprefixed key's.
-        #[test]
-        fn an_armed_prefix_swallows_the_key(k in key()) {
-            let taken = matches!(action(&armed(&k)), None | Some(Action::Go { .. }));
-            prop_assert!(taken, "{} after g", k);
-        }
-    }
-
-    /// `g` then a key reaches exactly the destinations that have one, in the list's order, and every
-    /// place of the bar is among them.
+    /// A person who types after `g` closes nothing: the next key is taken whatever it is.
     #[test]
-    fn the_g_table_and_the_bar_name_the_same_places_in_the_same_order() {
-        let keyed: Vec<String> = destination::all()
-            .into_iter()
-            .filter(|d| d.key.is_some())
-            .map(|d| d.route.href())
-            .collect();
-        let reached: Vec<String> = ('a'..='z')
-            .filter_map(|k| match action(&armed(&k.to_string())) {
-                Some(Action::Go { href }) => Some((k, href)),
-                Some(_) | None => None,
-            })
-            .map(|(k, href)| {
-                let d = destination::all()
-                    .into_iter()
-                    .find(|d| d.key == Some(k))
-                    .expect("a key goes to its own destination");
-                assert_eq!(d.route.href(), href);
-                href
-            })
-            .collect();
-        let mut ordered = reached.clone();
-        ordered.sort_by_key(|h| keyed.iter().position(|k| k == h));
-        assert_eq!(ordered, keyed);
-        let upper = action(&armed("B"));
-        assert_eq!(
-            upper,
-            action(&armed("b")),
-            "a prefixed key is read in either case"
-        );
-    }
-
-    /// The sheet is prose beside a table: every key it advertises does something.
-    #[test]
-    fn every_key_the_sheet_advertises_does_something() {
-        for row in shortcuts() {
-            for keys in row.keys.split(" / ") {
-                let did = if let Some(k) = keys.strip_prefix("g ") {
-                    action(&armed(k))
-                } else if keys.contains('⌘') || keys.contains("Ctrl") {
-                    let k = keys
-                        .chars()
-                        .last()
-                        .expect("a chord")
-                        .to_lowercase()
-                        .to_string();
-                    action(&Press {
-                        modified: true,
-                        ..press(&k)
-                    })
-                } else {
-                    action(&press(keys))
-                };
-                assert!(did.is_some(), "{keys} is advertised and does nothing");
-            }
-        }
+    fn the_wait_after_g_swallows_the_next_key() {
+        let mut keyboard = Keyboard::default();
+        assert_eq!(press(&mut keyboard, 'g'), Took::Nothing);
+        assert_eq!(press(&mut keyboard, 'x'), Took::Nothing);
+        assert_eq!(press(&mut keyboard, 'x'), Took::Cancel);
     }
 }
