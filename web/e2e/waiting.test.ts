@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, suite, WRITE_BASE, freshConversation } from "./harness";
+import { SCROLLER, PHONE, suite, WRITE_BASE, freshConversation } from "./harness";
 
 const app = await suite("waiting");
 
@@ -83,10 +83,11 @@ app.scene("a conversation on its way shows turns above the composer, at the bott
     await app.page.evaluate(`location.hash = "#/secretary/${id}"`);
     await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder.ph-turns") !== null && document.querySelector("#compose") !== null`, { timeout: 8000 });
     await app.page.waitFor(`getComputedStyle(document.querySelector(".transcriptcontent .placeholder")).visibility === "visible"`, { timeout: 8000 });
-    // Read at the document's end, in the task that scrolls there: the sticky composer covers the placeholder at the top
+    // Read at the page's end, in the task that scrolls there: the sticky composer covers the placeholder at the top
     // of a page taller than the window, and a sync's bar can make the page that tall at any moment while requests are held.
     const at = await app.page.evaluate<{ placeholder: number; composer: number; height: number }>(`(() => {
-      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      const pane = ${SCROLLER};
+      pane.scrollTo({ top: pane.scrollHeight, behavior: "instant" });
       return {
         placeholder: document.querySelector(".transcriptcontent .placeholder").getBoundingClientRect().bottom,
         composer: document.querySelector(".compose").getBoundingClientRect().top,
@@ -111,7 +112,6 @@ app.scene("the conversations have one field above them, and no placeholder is cu
     assert.deepEqual(await app.page.evaluate<string[]>(cutPlaceholders), [], `${size[0]} px`);
     await app.page.evaluate(`location.hash = "#/secretary/default"`);
     await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
-    if (size === WIDE) await app.page.waitFor(`document.querySelector(".prosopon-tile .conversations .chathead input") !== null`, { timeout: 8000 });
     assert.deepEqual(await app.page.evaluate<string[]>(cutPlaceholders), [], `${size[0]} px`);
   }
 });

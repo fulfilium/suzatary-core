@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
+import { SCROLLER, newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
 
 const app = await suite("lines")
 
@@ -108,7 +108,7 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
   await app.page.click(".turnheld[data-who=model] .turnerase .act-erase")
   await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnerase .act-erase.confirming") !== null`, { timeout: 5000 })
   // The list opens below the two buttons, so neither moves under a finger.
-  const buttons = `JSON.stringify([...document.querySelectorAll(".turnheld[data-who=model] .turnerase .act")].map((b) => { const r = b.getBoundingClientRect(); return [r.x + window.scrollX, r.y + window.scrollY, r.width, r.height]; }))`
+  const buttons = `JSON.stringify([...document.querySelectorAll(".turnheld[data-who=model] .turnerase .act")].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y + ${SCROLLER}.scrollTop, r.width, r.height]; }))`
   const before = await app.page.evaluate<string>(buttons)
   await app.page.click(".turnheld[data-who=model] .eraselist > .prosopon-fold")
   await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .eraselist .erasepart") !== null`, { timeout: 5000 })
