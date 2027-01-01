@@ -465,7 +465,9 @@ export class Page {
       here.origin === there.origin && here.pathname === there.pathname && here.search === there.search &&
       there.hash !== "" && current !== target;
     if (sameDocument) {
-      await this.evaluate(`(() => { location.hash = ${JSON.stringify(there.hash)}; return true; })()`);
+      // The app answers the change with the address of the page it leads to, which need not be the one asked for.
+      await this.evaluate(`new Promise((done) => { addEventListener("hashchange", () => done(true), { once: true }); location.hash = ${JSON.stringify(there.hash)}; })`);
+      await this.waitFor(Page.STARTED, { timeout: 20000 });
     } else {
       // ⚠️ A cross-origin load goes through `about:blank` first, which tears the outgoing document and its event
       // streams down, so the per-host connection pool cannot fill with connections no page will release.
@@ -476,10 +478,10 @@ export class Page {
       const result = await this.command("Page.navigate", { url: target });
       const problem = result["errorText"];
       if (typeof problem === "string") throw new Error(`navigate ${target}: ${problem}`);
+      await this.waitFor(`location.href.replace(/(#[^?~]*).*/, "$1") === ${JSON.stringify(target.replace(/(#[^?~]*).*/, "$1"))} && document.readyState === "complete" && ${Page.STARTED}`, {
+        timeout: 20000,
+      });
     }
-    await this.waitFor(`location.href.replace(/(#[^?~]*).*/, "$1") === ${JSON.stringify(target.replace(/(#[^?~]*).*/, "$1"))} && document.readyState === "complete" && ${Page.STARTED}`, {
-      timeout: 20000,
-    });
   }
 
   /** A real reload. */

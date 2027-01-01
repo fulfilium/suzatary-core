@@ -418,7 +418,7 @@ pub(crate) fn view<M: Clone + 'static>(
         Filter::Topics => Kind::Topic,
         Filter::Reviews => Kind::Review,
     };
-    let listed = latest(&all, want);
+    let listed = latest(all, want);
     let reviews = all.iter().filter(|r| r.kind == Kind::Review).count();
     let filters = choice(
         "Which conversations",

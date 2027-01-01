@@ -2542,9 +2542,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },
+  // Home stands over the windows on a phone alone: beside them it is in every picture.
   {
     name: "home",
     hash: "#/",
+    phoneOnly: true,
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
       await page.click(HOME);
@@ -2939,7 +2941,8 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   await app.resize(size);
   await app.page.colorScheme(theme);
   let taken = 0;
-  // The shot before. What it opened goes on running in its windows, so after an act the next shot opens in a new document.
+  // The shot before. Its windows go on running as the act left them: the shot's own undo puts them back, and where there
+  // is none, or where a width shows more than one window, the next shot opens in a new document.
   let last: Shot | undefined;
   for (const shot of SHOTS) {
     // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
@@ -2951,7 +2954,7 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (resized && label !== "phone") continue;
     if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
     if (shot.base === WRITE_BASE) await app.trust();
-    if (last?.act !== undefined) await nothingOpen(app.page);
+    if (last?.act !== undefined && (last.undo === undefined || label !== "phone")) await nothingOpen(app.page);
     last = shot;
     await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
     if (!(await routed(app.page, shot.ready))) {
