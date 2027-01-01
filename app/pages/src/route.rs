@@ -434,7 +434,6 @@ impl tiles::Page for Page {
             Page::Today | Page::Briefing { .. } => Kind::Briefing,
             Page::Briefings => Kind::Briefings,
             Page::Calendar => Kind::Calendar,
-            // The list takes the whole conversation's place, so no two composers stand in one way.
             Page::Secretary | Page::Conversations => Kind::Secretary,
             Page::Conversation { .. } => Kind::Conversation,
             Page::Talk { .. } => Kind::Talk,
@@ -445,18 +444,38 @@ impl tiles::Page for Page {
         }
     }
 
-    /// A list reads well from a list's width; a page read as a column needs the column's; a
-    /// talk about a thing, the width of a window's panel.
     fn shape(&self) -> Shape {
-        let least = match self {
-            Page::Talk { .. } => measure::BESIDE,
+        let least = match self.breadth() {
+            Breadth::Panel => measure::BESIDE,
+            Breadth::List => measure::LIST,
+            Breadth::Column => measure::COLUMN,
+        };
+        Shape::Flows { least: Px(least) }
+    }
+
+    /// Beside a column a list takes a third of the room and a talk three tenths, so the list beside both keeps its
+    /// place from the least room that holds all three.
+    fn share(&self) -> Share {
+        let weight = match self.breadth() {
+            Breadth::Panel => 6,
+            Breadth::List => 7,
+            Breadth::Column => 14,
+        };
+        Share::of(weight).unwrap_or(Share::ONE)
+    }
+}
+
+impl Page {
+    fn breadth(&self) -> Breadth {
+        match self {
+            Page::Talk { .. } => Breadth::Panel,
             Page::Todos
             | Page::Typst
             | Page::Inbox
             | Page::Mail
             | Page::Briefings
             | Page::Calendar
-            | Page::Conversations => measure::LIST,
+            | Page::Conversations => Breadth::List,
             Page::Todo { .. }
             | Page::Message { .. }
             | Page::Thread { .. }
@@ -467,21 +486,19 @@ impl tiles::Page for Page {
             | Page::Memory
             | Page::Settings
             | Page::About
-            | Page::Unknown { .. } => measure::COLUMN,
-        };
-        Shape::Flows { least: Px(least) }
+            | Page::Unknown { .. } => Breadth::Column,
+        }
     }
+}
 
-    /// A list takes a third of the room beside a page read as a column. A talk takes three tenths
-    /// beside one, so the list beside that page keeps its place from the least room that holds all three.
-    fn share(&self) -> Share {
-        let weight = match self.shape() {
-            Shape::Flows { least } if least == Px(measure::COLUMN) => 14,
-            Shape::Flows { least } if least == Px(measure::BESIDE) => 6,
-            Shape::Flows { .. } | Shape::Paged { .. } => 7,
-        };
-        Share::of(weight).unwrap_or(Share::ONE)
-    }
+/// How wide a page reads well.
+#[derive(Clone, Copy)]
+enum Breadth {
+    /// A talk about a thing.
+    Panel,
+    List,
+    /// Running text.
+    Column,
 }
 
 impl Home for Page {

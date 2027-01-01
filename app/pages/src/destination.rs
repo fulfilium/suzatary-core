@@ -69,8 +69,8 @@ pub(crate) fn word(page: &Page) -> String {
         | Page::Calendar
         | Page::Secretary
         | Page::Settings
-        | Page::About
-        | Page::Unknown { .. } => of(page).label,
+        | Page::About => of(page).label,
+        Page::Unknown { .. } => "No such page",
     }
     .to_owned()
 }
