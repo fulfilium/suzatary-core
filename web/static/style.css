@@ -1778,6 +1778,7 @@ footer {
 .settingschoices {
   display: grid;
   gap: var(--s-apart);
+  margin-block-end: var(--s-apart);
 }
 
 .settingschoice {

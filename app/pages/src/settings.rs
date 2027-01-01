@@ -534,8 +534,9 @@ impl Program for Settings {
             Reading::Val { v } => Some(shown(m, v)),
             Reading::Loading | Reading::Error { .. } => None,
         };
-        let choices = m.shell.as_ref().map(choices);
-        let parts = choices.into_iter().chain(overview);
+        // Stands empty until the shell is heard, so its words arriving redraw nothing below them.
+        let choices = view! { Div "settingschoices" [m.shell.as_ref().map(choices)] };
+        let parts = [choices].into_iter().chain(overview);
         chrome::page(c, status, parts.chain([m.cards.shared().foot()]).collect())
     }
 }
@@ -1480,7 +1481,7 @@ fn elsewhere(m: &Model, facts: &Facts) -> Node<Msg> {
 }
 
 /// What this tab shows, and how: no record of the box's holds either.
-fn choices(facts: &Facts) -> Node<Msg> {
+fn choices(facts: &Facts) -> Vec<Node<Msg>> {
     let chain = (facts.served.len() > 1).then(|| {
         let served = facts.served.iter();
         choice(
@@ -1505,8 +1506,7 @@ fn choices(facts: &Facts) -> Node<Msg> {
         view! { Div "settingschoice" [said, choice] }
     };
     let chain = chain.map(|c| titled("Which list", c));
-    let theme = titled("Theme", theme);
-    view! { Div "settingschoices" [chain, theme] }
+    chain.into_iter().chain([titled("Theme", theme)]).collect()
 }
 
 fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
