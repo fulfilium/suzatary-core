@@ -64,7 +64,7 @@ fn press(desk: &Desk, does: &Does) -> Option<Press> {
         }),
         Does::Turns(link) => {
             let link = Route::parse(link);
-            let link = Some(link.href()).filter(|_| link.page() == focused(desk))?;
+            let link = (link.page() == focused(desk)).then(|| link.href())?;
             Some(Press::Link {
                 from,
                 link: address(&link),
