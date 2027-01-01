@@ -1403,18 +1403,6 @@ dl.facts dd {
   scroll-padding-bottom: calc(var(--tap) + var(--s-with) + var(--s-apart));
 }
 
-
-/* In a window short enough for a keyboard to fill it, the bar leaves the foot: while a text field or
-   the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
-   (`main.ts`), so the press never brings the bar back and moves the composer. */
-@media (max-width: 61.99rem) and (max-height: 36rem) {
-  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
-    #bar {
-      display: none;
-    }
-  }
-}
-
 /* The row at the foot, over what scrolls under it. */
 #bar {
   background: var(--sheet);
@@ -1434,6 +1422,23 @@ body:has(#view.prosopon-tiled) {
   /* A page keeps the gutter beside Home that it has at the other edge. */
   body:has(#view) {
     padding-inline-start: calc(var(--home-width) + var(--gutter));
+  }
+}
+
+/* In a window short enough for a keyboard to fill it, the bar leaves the foot: while a text field or
+   the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
+   (`main.ts`), so the press never brings the bar back and moves the composer.
+   The window over a phone's keyboard is wider than high, so Home's room at the side goes with the bar that holds it. */
+@media (max-width: 61.99rem) and (max-height: 36rem) {
+  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
+    #bar {
+      display: none;
+    }
+
+    body:has(#view) {
+      --home-stands: over;
+      padding-inline-start: var(--gutter);
+    }
   }
 }
 

@@ -302,6 +302,8 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.page.type("#compose", "one\ntwo\nthree\nfour\nfive");
   const send = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".composesend", true));
   assert.ok(send.button && send.inWindow, `Send at 330 px tall: ${JSON.stringify(send)}`);
+  const [left, right] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".compose").getBoundingClientRect(); return [r.left, innerWidth - r.right]; })()`);
+  assert.ok(left <= right + 1, `the composer starts ${left} px in and ends ${right} px before the edge: Home keeps room beside it`);
   const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   // Typing moved the composer, and a press on what has just moved does nothing. One raw press: a second aim would hide a miss.
   await new Promise((done) => setTimeout(done, stay.WINDOW_MS));
