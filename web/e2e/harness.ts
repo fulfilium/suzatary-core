@@ -1182,7 +1182,8 @@ const IN_THE_WINDOW = `(() => {
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
  * top to the pixel (a pile button also its left and width, a control of the strip or the line at the bottom all three), except those in `gone`, which the
- * scene's own tap removed, and no layout shift lacks an input. The strip's middle may change its own words inside its box.
+ * scene's own tap removed, and no layout shift lacks an input. The strip's middle may change its own words inside its box,
+ * and the names over the windows stand below a sentence that hangs from it, so × is never covered.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
   await page.evaluate(`(() => {
@@ -1190,7 +1191,7 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
     window.__shifts = [];
     const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
     const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
-    const says = (n) => n instanceof Element && n.matches("${NEWS} *");
+    const says = (n) => n instanceof Element && n.matches("${NEWS} *, .prosopon-tilelines, .prosopon-names");
     window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0 && !(e.sources.length > 0 && e.sources.every((s) => says(s.node)))).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
     window.__shifter.observe({ type: "layout-shift" });
     return true;
