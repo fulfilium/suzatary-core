@@ -111,6 +111,7 @@ export class SecretaryPage extends Page {}
 export class ConversationPage extends Page {}
 export class ConversationsPage extends Page {}
 export class StripPage extends Page {}
+export class BarPage extends Page {}
 /** An address nothing is routed at (`app/pages/src/unknown.rs`). */
 export class UnknownPage extends Page {}
 /** A todo's page (`app/pages/src/todo.rs`). */
@@ -133,4 +134,6 @@ export class Desk {
   drawing(): string;
   asked(page: string): string;
   shown(): string;
+  beside(): string;
+  knows(index: string): void;
 }

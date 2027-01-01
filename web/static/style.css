@@ -33,8 +33,6 @@
 
   /* The strip's height before it is drawn, so its coming moves nothing. */
   --strip: calc(var(--tap) + 2 * var(--s-near));
-  /* The phone's tab bar, above the home indicator. */
-  --tabbar: max(var(--tap), 3.5rem);
 }
 
 .pie {
@@ -359,109 +357,12 @@ footer {
   white-space: pre-wrap;
 }
 
-/* THE BAR at a phone's foot (web/src/shell/nav.ts). */
-.tabbar {
-  display: flex;
-  border-top: 1px solid var(--rule);
-  background: var(--raised);
-}
-
-.tab {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: var(--tabbar);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3em; /* em: beside a glyph */
-  padding: var(--s-1h) 0 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--note);
-  text-decoration: none;
-  font: var(--t-control);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* Ellipsis for a word too wide; the taller line box keeps descenders unclipped. */
-.tab > .tablabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.4;
-}
-
-.tab.active {
-  color: var(--act);
-  font-weight: 600;
-}
-
-/* On the screen in another window, without the focus. */
-.tab.shown > .tablabel,
-.morelink.shown {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-}
-
-/* The diamond stands over the word, outside its slot, so the word keeps the whole slot. */
-.tab > .diamond {
-  position: absolute;
-  top: var(--s-near);
-  left: 50%;
-  margin: 0;
-  translate: -50% 0;
-}
-
-/* What waits on the owner, beside the Inbox's word. Absent at zero; the link's
-   own name carries it in words. */
-.tabbadge {
-  font: var(--t-note);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--act);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Navigation is underlined only under the pointer. */
-@media (hover: hover) {
-  .tab:hover,
-  .morelink:hover {
-    color: var(--act);
-  }
-
-  .tab:hover .tablabel,
-  .morelink:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.18em;
-  }
-}
-
 /* ONE GRID FOR EVERY PAGE AT 62rem AND UP. Everything under the strip
    starts at the window's gutter and runs to the window's edge. The widths are at
    the end of this file, after every base rule they override. */
 @media (min-width: 62rem) {
   body {
     padding-bottom: var(--s-section);
-  }
-
-  /* The same words across the top, the sheet dropping from "More". */
-  .tabbar {
-    position: relative;
-    gap: var(--s-6);
-    background: none;
-    border: 0;
-    padding: 0;
-  }
-
-  .tab {
-    flex: none;
-    min-height: var(--tap);
-    padding: 0;
   }
 }
 
@@ -1511,7 +1412,7 @@ dl.facts dd {
    (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
   html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
-    .tabbar {
+    #bar {
       display: none;
     }
   }
@@ -1891,85 +1792,20 @@ footer {
   gap: var(--s-with);
 }
 
-/* --- the More sheet ------------------------------------------------------- */
-/* Six destinations, five slots: the sixth is a sheet above the bar, since a sixth tab
-   would be under the 44 px target. It carries no hash. */
-
-.moresheet > .prosopon-sheet {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: max(var(--s-apart), env(safe-area-inset-bottom));
+/* What this tab shows, above what the box holds. */
+.settingschoices {
+  display: grid;
+  gap: var(--s-apart);
 }
 
-/* WHICH LIST, above the destinations. A chain is
-   not a destination — it is which store every destination is about — so it is a
-   row at the top of this sheet rather than a sixth tab or a control pinned over
-   one page. Absent entirely on a deployment serving one chain. */
-.chainrow {
-  padding: var(--s-with) var(--s-3);
-  border-bottom: 1px solid var(--rule);
-  background: var(--ground);
+.settingschoice {
+  display: grid;
+  gap: var(--s-near);
 }
 
-.morelink {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: var(--tap);
-  padding: 0 var(--s-apart);
-  color: var(--ink);
-  text-decoration: none;
-  font: var(--t-control);
-}
-
-.morelink + .morelink {
-  border-top: 1px solid var(--rule);
-}
-
-.morelink.active {
-  color: var(--act);
-  font-weight: 600;
-}
-
-/* The app's own pages, under a rule and a small heading. */
-.moreapp {
-  border-top: 2px solid var(--rule);
-}
-
-.morehead {
-  margin: 0;
-  padding: var(--s-with) var(--s-apart) 0;
+.settingschoicesaid {
   color: var(--note);
   font: var(--t-note);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.moreapp .morelink + .morelink {
-  border-top: 1px solid var(--rule);
-}
-
-.themelabel {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--s-3) 0 var(--s-apart);
-  color: var(--note);
-  font: var(--t-note);
-}
-
-/* Light, dark or the machine's own choice (web/src/app/theme.ts). */
-.themerow {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  padding: var(--s-with) var(--s-3) var(--s-with) 0;
-  border-top: 1px solid var(--rule);
-  background: var(--ground);
-}
-
-.themerow .prosopon-choice {
-  flex: 1;
 }
 
 @container prosopon-tile (min-width: 62rem) {
@@ -5062,23 +4898,6 @@ h1[tabindex="-1"]:focus {
   height: auto;
   background: #fff;
   color: #000;
-}
-
-/* The More sheet's rows that open a sheet over the page, set like its links. */
-.moreopen {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--tap);
-  padding: 0 var(--s-apart);
-  border: 0;
-  border-top: 1px solid var(--rule);
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  font: var(--t-control);
-  text-align: left;
-  cursor: pointer;
 }
 
 /* A Typst field whose text differs from what it opened on is marked by the colour of a border it always has, so the text does not move. */

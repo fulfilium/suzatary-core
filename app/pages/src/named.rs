@@ -128,19 +128,23 @@ impl Known {
     /// The fold the tab shows (`Local::Fold`), each todo by its headline.
     pub(crate) fn hear_titles(&mut self, reading: Reading<Answer>) {
         if let Reading::Val { v } = read::<Option<Folded>>(reading) {
-            self.titles = v.map_or_else(Titles::new, |f| {
-                f.entries
-                    .iter()
-                    .map(|e| {
-                        let titled = Titled {
-                            title: headline(e),
-                            state: e.state,
-                        };
-                        (e.todo.clone(), titled)
-                    })
-                    .collect()
-            });
+            self.hear_fold(v.as_ref());
         }
+    }
+
+    pub(crate) fn hear_fold(&mut self, fold: Option<&Folded>) {
+        self.titles = fold.map_or_else(Titles::new, |f| {
+            f.entries
+                .iter()
+                .map(|e| {
+                    let titled = Titled {
+                        title: headline(e),
+                        state: e.state,
+                    };
+                    (e.todo.clone(), titled)
+                })
+                .collect()
+        });
     }
 
     /// `of` is the reference's text, as `Hold::Subject` holds it.

@@ -443,6 +443,8 @@ pub enum Local {
     Route,
     /// What the shell tells of this device and its line to the box (`Facts`).
     Shell,
+    /// What the bar draws of the desktop (`desk::Beside`), `null` before the desk has read an address.
+    Desk,
 }
 
 /// The window's chrome: the bar across the top, or at the foot.
@@ -497,6 +499,8 @@ pub(crate) struct LocalAnswers {
     rested: crate::restore::Resting,
     route: crate::strip::Route,
     shell: Option<crate::facts::Facts>,
+    #[ts(type = "unknown")]
+    desk: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

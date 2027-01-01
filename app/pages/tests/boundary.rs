@@ -36,6 +36,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::conversation::Flags>();
     d.visit::<suzatary_pages::conversations::Flags>();
     d.visit::<suzatary_pages::strip::Flags>();
+    d.visit::<suzatary_pages::bar::Flags>();
     d.visit::<suzatary_pages::part::Part>();
     d.visit::<suzatary_base::thirty::Days>();
     d.visit::<message::At>();

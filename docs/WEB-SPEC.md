@@ -11,8 +11,10 @@ checks, and the vectors. A new law is a new test, not a sentence here.
 ## 1. Where to start
 
 - **The shell**: `app.App` (`web/src/app/app.ts`), one pure `app.step` over
-  the closed `app.Event`; `chrome.painter` (`web/src/shell/chrome.ts`)
-  paints what stands around the page.
+  the closed `app.Event`. Two programs stand around the windows: the strip
+  over them (`app/pages/src/strip.rs`), and under them the bar
+  (`app/pages/src/bar.rs`), which is Home and the line of what can be done with
+  the page in focus. What they ask of the shell is one `StripPress`.
 - **The desktop**: the desk (`app/pages/src/desk.rs`) is the library's desktop
   of windows over `Page`, and what each open page was last asked to show.
   `Route` (`app/pages/src/route.rs`) is the one grammar of links, and

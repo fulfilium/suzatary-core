@@ -17,7 +17,6 @@ const arms: { [K in app.Event["type"]]: (r: Rng) => Extract<app.Event, { type: K
   Unreached: () => ({ type: "Unreached" }),
   Keyed: r => ({ type: "Keyed", key: r.pick<app.Key>([{ type: "Unchecked" }, { type: "Trusted" }, { type: "Untrusted" }, { type: "Revoked" }, { type: "Unsupported", e: "no Ed25519" }]) }),
   Waiting: r => ({ type: "Waiting", waiting: { count: r.int(9) - 3 + r.pick([0, 0.5]), unplaced: {} } }),
-  More: r => ({ type: "More", open: r.bool() }),
   Opened: () => ({ type: "Opened" }),
   Heard: r => ({ type: "Heard", heads: r.pick([["a1"], ["b2"], ["a1", "c3"]]) }),
   GaveUp: () => ({ type: "GaveUp" }),
@@ -71,13 +70,6 @@ test("law: said twice is said once — every arm is idempotent, and a repeat ret
       const once = app.step(walk(r), e)
       assert.equal(app.step(once, e), once, tag)
     }
-  })
-})
-
-test("law: only More moves the sheet, so an answer landing after More was pressed leaves it open", () => {
-  forAll(300, r => {
-    const open = app.step(walk(r), { type: "More", open: true })
-    for (const tag of TAGS.filter(t => t !== "More")) assert.equal(app.step(open, arms[tag](r)).more, true, tag)
   })
 })
 

@@ -1,14 +1,19 @@
 //! The app's desktop: a `tileshost::Stage` of its pages, and how each open page was last asked to be
 //! read.
 
+use std::collections::BTreeMap;
+
+use components::{Listed, Opened};
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Measures, Px, Saved, Size};
+use tiles::{Address, Measures, Px, Saved, Size, application};
 use tileshost::{
-    Answer, Drawing, Dressed, Followed, Front, HomeStands, Press, Rules, Stage, Step, Touch,
+    Answer, Drawing, Dressed, Followed, Front, HomeStands, Press, Rules, Stage, Standing, Step,
+    Touch,
 };
 use ts_rs::TS;
 
-use crate::destination::{self, Bar, Standing, Tab};
+use crate::destination;
 use crate::measure;
 use crate::route::{Fold, Page, Route};
 
@@ -35,7 +40,37 @@ const RULES: Rules = Rules {
 pub struct Desk {
     stage: Stage<Page>,
     asks: Asks,
-    width: Px,
+    index: Index,
+}
+
+/// What the pages are called, and the things each list shows, in its order. A page is named by its `Address`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "DeskIndex")]
+pub struct Index {
+    pub(crate) names: BTreeMap<String, String>,
+    pub(crate) lists: BTreeMap<String, Vec<String>>,
+}
+
+impl Index {
+    fn name(&self, page: &Page) -> String {
+        let known = self.names.get(&page.print()).cloned();
+        known.unwrap_or_else(|| destination::word(page))
+    }
+
+    fn things(&self, list: &Page) -> Vec<Page> {
+        let things = self.lists.get(&list.print());
+        let things = things.into_iter().flatten();
+        things.filter_map(|print| Page::parse(print)).collect()
+    }
+}
+
+/// What the bar draws of the desktop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson)]
+pub struct Beside {
+    pub(crate) line: Standing,
+    /// The page in focus.
+    pub(crate) at: String,
+    pub(crate) open: Vec<Opened>,
 }
 
 /// What the device keeps of a desk.
@@ -142,16 +177,10 @@ impl Dressed for Page {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "DeskShown")]
 pub struct Shown {
-    pub(crate) bar: Bar,
     /// The page in focus, as it is read.
     pub here: Face,
     /// That page's own `href`.
     pub focused: String,
-}
-
-/// The tabs the bar holds at `w`, a place left for More.
-const fn holds(w: Px) -> usize {
-    (w.0 / measure::TAB).saturating_sub(1) as usize
 }
 
 impl Desk {
@@ -163,7 +192,7 @@ impl Desk {
         let mut desk = Desk {
             stage: Stage::restored(desktop, &Page::Todos, RULES),
             asks: asks.unwrap_or_default(),
-            width: Px(0),
+            index: Index::default(),
         };
         desk.lets_go();
         desk
@@ -196,7 +225,6 @@ impl Desk {
     }
 
     pub fn room(&mut self, size: Size, home: HomeStands) {
-        self.width = size.w;
         self.stage.room(size, home);
     }
 
@@ -244,7 +272,43 @@ impl Desk {
 
     #[must_use]
     pub fn drawing(&self) -> Drawing<Face> {
-        self.stage.drawing()
+        let mut drawing = self.stage.drawing();
+        let windows = drawing.windows.iter_mut();
+        let drawn = windows.flat_map(|w| {
+            let names = w.names.iter_mut().map(|n| &mut n.leaf);
+            names.chain(w.pages.iter_mut().map(|p| &mut p.leaf))
+        });
+        let open = drawing.open.iter_mut().map(|n| &mut n.leaf);
+        let out = drawing.out.iter_mut().map(|o| &mut o.leaf);
+        for leaf in drawn.chain(open).chain(out) {
+            leaf.label = self.index.name(&leaf.route.page());
+        }
+        drawing
+    }
+
+    pub fn knows(&mut self, index: Index) {
+        self.index = index;
+    }
+
+    #[must_use]
+    pub fn beside(&self) -> Beside {
+        let desktop = self.stage.desktop();
+        let drawing = self.stage.drawing();
+        let pages = drawing.open.iter().map(|name| name.leaf.route.page());
+        let open = pages.map(|page| Opened {
+            under: application(&page).leaf().href,
+            page: Listed {
+                name: self.index.name(&page),
+                href: page.leaf().href,
+            },
+        });
+        Beside {
+            line: self
+                .stage
+                .standing(|list| self.index.things(list), |page| self.index.name(page)),
+            at: desktop.focused().print(),
+            open: open.collect(),
+        }
     }
 
     /// How the page at `address` is read.
@@ -256,26 +320,7 @@ impl Desk {
     #[must_use]
     pub fn shown(&self) -> Shown {
         let focused = self.stage.desktop().focused();
-        let drawing = self.drawing();
-        let drawn = drawing.windows.iter().flat_map(|w| &w.pages);
-        let drawn: Vec<_> = drawn
-            .map(|p| destination::of(&p.leaf.route.page()))
-            .collect();
-        let here = destination::of(focused);
-        let tab = |d: destination::Destination| {
-            let stands = if d == here {
-                Standing::Focused
-            } else if drawn.contains(&d) {
-                Standing::Shown
-            } else {
-                Standing::Away
-            };
-            Tab::of(d, stands)
-        };
-        let mut shown: Vec<_> = destination::all().into_iter().map(tab).collect();
-        let more = shown.split_off(holds(self.width).min(shown.len()));
         Shown {
-            bar: Bar { shown, more },
             here: Face::of(self.asks.asked(focused).route),
             focused: focused.leaf().href,
         }

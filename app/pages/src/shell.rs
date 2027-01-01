@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 use suzatary_base::reference::Reference;
 use ts_rs::TS;
 
-use crate::destination::Bar;
 use crate::login::{self, Login};
-use crate::nav::{Nav, Standing};
 use crate::outbox::{self, Stepped};
 use crate::route::Route;
 use crate::subject;
@@ -15,10 +13,6 @@ use crate::subject;
 #[serde(tag = "type")]
 #[ts(rename = "ShellAsk")]
 pub enum Ask {
-    Nav {
-        bar: Bar,
-        standing: Standing,
-    },
     Outbox(outbox::Asked),
     Login(login::Asked),
     /// What the secretary beside `route` is about.
@@ -35,7 +29,6 @@ pub enum Ask {
 #[serde(untagged)]
 #[ts(rename = "ShellAnswer")]
 pub enum Answered {
-    Nav(Nav),
     Outbox(Stepped),
     Login(Login),
     Subject(#[ts(type = "string | null")] Option<Reference>),
@@ -44,7 +37,6 @@ pub enum Answered {
 #[must_use]
 pub fn answer(a: Ask) -> Answered {
     match a {
-        Ask::Nav { bar, standing } => Answered::Nav(Nav::of(&bar, standing)),
         Ask::Outbox(asked) => Answered::Outbox(outbox::step(asked)),
         Ask::Login(asked) => Answered::Login(login::of(asked)),
         Ask::Subject {

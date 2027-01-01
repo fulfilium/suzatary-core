@@ -111,6 +111,10 @@ fn walk() -> impl Strategy<Value = Vec<Does>> {
     prop::collection::vec(does(), 0..10)
 }
 
+pub(super) fn desks() -> impl Strategy<Value = Desk> {
+    walk().prop_map(|walk| walked(&walk))
+}
+
 /// A page the link says no more about is read as itself.
 fn plain(desk: &Desk, page: &Page) -> Asked {
     let asked = desk.asked(&page.print());

@@ -1,4 +1,4 @@
-//! The strip over every page: the bar's applications, what is so elsewhere, and the ways to a page beside this one.
+//! The strip over every page: what is so elsewhere.
 //! It reads the place and the readings the app holds, and no page tells it anything.
 
 use prodrome_json::FromJson;
@@ -10,20 +10,20 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::conversation::talked_in;
+use crate::desk::Index;
 use crate::elsewhere::{Elsewhere, Heard, Kind, Thing, Way};
 use crate::facts::Facts;
 use crate::layers::Sheeted;
 use crate::places::Place;
 use crate::runtime::{self, AppEffect, Context, Listening, Local, Register};
+use crate::settings::Theme;
 use crate::waiting::{CHAINS, Readings, Waiting, Watched, Where, open};
 use components::stack::Named;
 use components::topline::{News, Topline};
-use components::{Back, Bar, Fold, Go, button, row};
+use components::{Back, Fold, Go, button, row};
 use prosopon::{Never, Slot, read, watch};
 
 const QUIET: &str = "Up to date";
-
-const ASK: &str = "Ask about this";
 
 /// What the panel says where nothing is elsewhere.
 pub(crate) const NOTHING: &str = "Up to date. This device has everything the box has.";
@@ -97,16 +97,39 @@ pub enum Hold {
 }
 viewtree::kinded!(Hold: Rows, Route, Answering, Heard, Shell);
 
-/// What the shell does for the strip. Each is an act the app has outside the strip too.
+/// What the shell does for the strip, the bar and Settings.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "StripPress")]
 pub(crate) enum Press {
-    LetGo { held: String },
-    LetGoWith { copy: String },
-    Reset { copy: String },
+    LetGo {
+        held: String,
+    },
+    LetGoWith {
+        copy: String,
+    },
+    Reset {
+        copy: String,
+    },
     Reload,
     Dismiss,
+    /// A press on the desktop.
+    Desktop {
+        press: tileshost::Press,
+    },
+    /// What the bar knows of the pages, for the desk to name them by.
+    Knows {
+        index: Index,
+    },
+    /// The palette of the page in focus.
+    Search,
+    /// The chain the app shows.
+    Chain {
+        chain: String,
+    },
+    Theme {
+        theme: Theme,
+    },
 }
 
 pub(crate) type Effect = runtime::Effect<Never>;
@@ -501,14 +524,6 @@ fn panel(m: &Model) -> Node<Msg> {
     }) }
 }
 
-/// The bar asks about the page in focus.
-fn bar(facts: Option<&Facts>) -> Bar<Msg> {
-    match facts.and_then(|f| f.about.as_deref()) {
-        Some(about) => Back::Nowhere.beside(ASK, Go::Link(Place::Ask(about).href())),
-        None => Back::Nowhere.into(),
-    }
-}
-
 #[derive(Debug)]
 pub enum Strip {}
 
@@ -650,9 +665,7 @@ impl Program for Strip {
             Panel::Shut => Fold::Shut,
             Panel::Open { .. } => Fold::Open,
         };
-        Topline::new(Sheeted::Strip.id(), news, fold, Msg::Flip)
-            .with_tabs(view! { Div "tabslot" [] })
-            .alone(bar(m.facts.as_ref()), || panel(m))
+        Topline::new(Sheeted::Strip.id(), news, fold, Msg::Flip).alone(Back::Nowhere, || panel(m))
     }
 }
 
@@ -689,6 +702,9 @@ mod tests {
         Facts {
             place: place.to_owned(),
             about: None,
+            chain: "life".to_owned(),
+            served: Vec::new(),
+            theme: Theme::Auto,
             talks: Vec::new(),
             link: Link::Connected,
             held: e.rows().cloned().collect(),

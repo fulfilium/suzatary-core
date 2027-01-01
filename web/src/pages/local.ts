@@ -279,6 +279,8 @@ export namespace local {
 
   const shellRead = reading.held((): Answer<"Shell"> => facts.now(), facts.watch)
 
+  const deskRead = reading.held((): Answer<"Desk"> => facts.stand(), facts.standing)
+
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
@@ -344,6 +346,7 @@ export namespace local {
     Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
     Shell: () => printed(shellRead),
+    Desk: () => printed(deskRead),
   }
 
   // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once, and
@@ -358,6 +361,7 @@ export namespace local {
     Ui: "Outside",
     Kept: "Outside",
     Shell: "Outside",
+    Desk: "Outside",
     Proposals: "Outside",
     Decisions: "Outside",
     Conversations: "Outside",

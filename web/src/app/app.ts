@@ -15,7 +15,6 @@ export namespace app {
     served: readonly string[]
     zone: time.Zone
     waiting: WaitingPayload | null
-    more: boolean
     stream: Stream
     build: shell.Line
     // `Undeleted`: a wipe finishing at load failed again, so this page stays sealed and writes nothing.
@@ -46,7 +45,6 @@ export namespace app {
     | { type: "Unreached" }
     | { type: "Keyed"; key: Key }
     | { type: "Waiting"; waiting: WaitingPayload }
-    | { type: "More"; open: boolean }
     | { type: "Opened" }
     | { type: "Heard"; heads: heads.Heads }
     | { type: "GaveUp" }
@@ -63,7 +61,6 @@ export namespace app {
     served: [],
     zone,
     waiting: null,
-    more: false,
     stream: QUIET,
     build: NO_LINE,
     held: { type: "Kept" },
@@ -126,8 +123,6 @@ export namespace app {
         const w = { ...e.waiting, count: counted(e.waiting.count) }
         return data.same(a.waiting, w) ? a : { ...a, waiting: w }
       }
-      case "More":
-        return e.open === a.more ? a : { ...a, more: e.open }
       case "Opened":
         return linked(a, { type: "Connected" })
       case "Heard":

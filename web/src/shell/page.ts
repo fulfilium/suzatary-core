@@ -10,20 +10,18 @@ export namespace page {
   const body = (): Node[] => [
     // The first thing Tab reaches: nine pages of navigation before the content is a page nobody reaches with a keyboard.
     el("a", { class: "skip", href: "#view" }, "Skip to the page"),
-    // The bar over every page (`app/pages/src/strip.rs`), drawn once its program has loaded; the bar of words stands in it
-    // on a wide screen and at the foot on a phone (`app/pages/src/destination.rs`).
+    // The bar over every page (`app/pages/src/strip.rs`), drawn once its program has loaded.
     el("div", { id: "strip" }),
-    el("nav", { id: "tabbar", class: "tabbar", "aria-label": "sections" }),
     // The cache is honest only if the page says it is showing one (`shell/stale.ts`).
     bar("stale", "stalebar"),
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
     bar("toast", names.of("toast"), "notice"),
     // tabindex=-1 so the router can put the keyboard here when a page has no heading of its own (`prosopon/focus.ts`).
     el("main", { id: "view", tabindex: "-1" }),
+    // Home and the line of what can be done (`app/pages/src/bar.rs`).
+    el("div", { id: "bar", "data-foot": "bar" }),
     // What a page draws as the window's (a sheet, a scrim), above every tile (`prosopon/tiles.ts`).
     el("div", { id: "layers" }),
-    // The More sheet, which is a sheet of the stack and so stands outside the tab bar (`shell/nav.ts`).
-    el("div", { id: "morelayer" }),
   ]
 
   // This build's stylesheets, beside its `app.js`; settled once each has loaded or failed, so the body is drawn styled.

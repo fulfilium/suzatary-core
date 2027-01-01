@@ -88,6 +88,23 @@ impl Desk {
         written(&self.0.asked(address))
     }
 
+    /// What the bar draws, as it reads it.
+    ///
+    /// # Errors
+    /// Never: it is plain data.
+    pub fn beside(&self) -> Result<String, JsError> {
+        written(&self.0.beside())
+    }
+
+    /// A `DeskIndex` in.
+    ///
+    /// # Errors
+    /// Where `index` is none.
+    pub fn knows(&mut self, index: &str) -> Result<(), JsError> {
+        self.0.knows(read(index)?);
+        Ok(())
+    }
+
     /// The `DeskShown`.
     ///
     /// # Errors

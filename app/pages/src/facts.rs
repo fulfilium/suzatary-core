@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::elsewhere::{Kind, Thing, Way};
 use crate::link::Link;
 use crate::places::Place;
-use crate::settings::Section;
+use crate::settings::{Section, Theme};
 
 /// Read as one value, so no reader sees half of a change.
 #[derive(Debug, Clone, FromJson, TS)]
@@ -16,6 +16,11 @@ pub(crate) struct Facts {
     pub(crate) place: String,
     /// The reference the page in focus is about, none for a page of many things.
     pub(crate) about: Option<String>,
+    /// The open chain.
+    pub(crate) chain: String,
+    /// Every chain the box serves.
+    pub(crate) served: Vec<String>,
+    pub(crate) theme: Theme,
     /// The reference each talk on the screen is about.
     pub(crate) talks: Vec<String>,
     pub(crate) link: Link,
@@ -294,6 +299,9 @@ mod tests {
             let facts = Facts {
                 place: "#/".to_owned(),
                 about: None,
+                chain: "life".to_owned(),
+                served: Vec::new(),
+                theme: Theme::Auto,
                 talks: Vec::new(),
                 link: Link::Connected,
                 held: by_key(held, |t| t.key.clone()),

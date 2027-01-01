@@ -23,14 +23,8 @@ fn thing() -> impl Strategy<Value = Value> {
 pub fn facts() -> impl Strategy<Value = Value> {
     (
         prop::sample::select(vec!["#life", "#mail"]),
-        prop::sample::select(vec![
-            json!({ "type": "Here" }),
-            json!({ "type": "Offered" }),
-        ]),
-        prop::sample::select(vec![
-            json!([]),
-            json!([{ "label": "Inbox", "to": "#/inbox" }, { "label": "Mail", "to": "#/mail" }]),
-        ]),
+        prop::sample::select(vec![Value::Null, json!("todo:life/x")]),
+        prop::sample::select(vec![json!(["life"]), json!(["life", "upkeep"])]),
         prop::sample::select(vec![json!([]), json!(["todo:life/x"])]),
         prop::sample::select(vec![
             json!({ "type": "Quiet" }),
@@ -40,9 +34,10 @@ pub fn facts() -> impl Strategy<Value = Value> {
         prop::collection::vec(thing(), 0..4),
         prop::option::of(words()),
     )
-        .prop_map(|(place, secretary, beside, talks, link, held, unsigning)| {
+        .prop_map(|(place, about, served, talks, link, held, unsigning)| {
             json!({
-                "place": place, "secretary": secretary, "beside": beside, "talks": talks,
+                "place": place, "about": about, "chain": "life", "served": served, "theme": "auto",
+                "talks": talks,
                 "link": link, "held": held,
                 "syncing": [], "left": [], "unsigning": unsigning,
                 "build": { "type": "Ready", "version": "2.3.0" },

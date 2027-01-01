@@ -9,6 +9,7 @@ pub mod about;
 mod actions;
 pub mod answer;
 mod asked;
+pub mod bar;
 pub mod briefing;
 pub mod briefings;
 pub mod calendar;
@@ -48,7 +49,6 @@ mod measure;
 pub mod memory;
 pub mod message;
 mod named;
-mod nav;
 mod needs;
 pub mod onscreen;
 mod outbox;
@@ -134,6 +134,7 @@ hosted!(
     secretary::Secretary = "secretary.json",
     conversations::Conversations,
     strip::Strip = "strip.json",
+    bar::Bar,
     todo::Todo,
     typstlist::Typst,
     message::Message,
@@ -202,6 +203,8 @@ viewtree::export_element!(ConversationPage = keyed::Offering<shared::Sharing<con
 viewtree::export_element!(ConversationsPage = keyed::Offering<conversations::Conversations>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(StripPage = strip::Strip);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(BarPage = bar::Bar);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(UnknownPage = keyed::Offering<unknown::Unknown>);
 #[cfg(target_arch = "wasm32")]

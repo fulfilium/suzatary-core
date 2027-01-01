@@ -2,7 +2,6 @@ import { me, waitingCount } from "./wire/api";
 import storesync from "./stores/storesync";
 import app from "./app/app";
 import time from "./app/time";
-import chrome from "./shell/chrome";
 import beacon from "./app/beacon";
 import pushtoken from "./app/pushtoken";
 import portal from "./app/portal";
@@ -23,28 +22,26 @@ import program from "./pages/program";
 import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
+import { strike } from "./prosopon/press";
 import { aside, toast } from "./view/toast";
 import hosts from "./shell/hosts";
-import nav from "./shell/nav";
 import tiles from "./prosopon/tiles";
 import spec from "./shell/spec";
 import pages from "./pages/table";
-import width from "./shell/width";
 import floor from "./prosopon/floor";
 import address from "./shell/address";
 import tab from "./app/tab";
 import site from "./app/site";
 import registers from "./app/registers";
 import device from "./app/device";
-import data from "./algebra/data";
 import newbuild from "./app/newbuild";
 import stale from "./shell/stale";
 import facts from "./shell/facts";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
-import { hearTheme, restoreTheme, theme } from "./app/theme";
+import { hearTheme, restoreTheme, setTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
-import type { DeskLeaf, DeskShown, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, UnsentOutbox } from "./wire/generated/pages";
+import type { DeskLeaf, DeskShown, Login, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload, StoreName } from "./wire/generated/wire";
 import type { BarLine } from "./wire/generated/core";
 import { percent } from "./view/format";
@@ -99,13 +96,6 @@ const host = tiles.install(byId("view"), byId("layers"), spec.of(() => views, {
 
 const onscreenNow = (): readonly DeskLeaf[] => host.pages().flatMap(({ leaf, at }) => (at === "Drawn" || at === "Focus" ? [leaf] : []));
 
-// The tabs stand at the foot only on a phone, so only there are they a thing of the foot.
-const footed = (): void => {
-  if (width.now() === "Phone") byId("tabbar").dataset.foot = "bar";
-  else delete byId("tabbar").dataset.foot;
-};
-footed();
-width.hear(footed);
 // A page that names itself once its reading lands.
 new MutationObserver(() => {
   for (const e of byId("view").querySelectorAll<HTMLElement>("[data-about][data-for]")) named.set(e.dataset.for ?? "", e.dataset.about ?? "");
@@ -148,18 +138,28 @@ const pressedOn = (p: StripPress): void => {
       return builds.acts.reload();
     case "Dismiss":
       return builds.acts.dismiss();
+    case "Desktop":
+      return void host.press(p.press);
+    case "Knows":
+      current?.knows(p.index);
+      // The names over the windows are drawn again with what the pages are now called.
+      return arrived(false);
+    case "Search":
+      return void strike("k", true);
+    case "Chain":
+      return app.dispatch({ type: "Pinned", chain: p.chain });
+    case "Theme":
+      setTheme(p.theme);
+      return repaint(app.now());
   }
 };
 facts.presses(pressedOn);
 
-const paint = chrome.painter({
-  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch),
-  stale: stale.install(byId("stale"), refetchFold),
-});
+const paintStale = stale.install(byId("stale"), refetchFold);
 
 // The page in focus as the windows were last drawn.
 let focused: string | null = null;
-// The keyboard goes to the page that came in focus, unless a control of a page or of the strip has it. In its own task,
+// The keyboard goes to the page that came in focus, unless a control of a page, of the strip or of the bar has it. In its own task,
 // since focusing the heading lays the page out.
 const refocus = (): void => {
   const was = focused;
@@ -168,7 +168,7 @@ const refocus = (): void => {
   setTimeout(() => {
     const at = document.activeElement;
     pressed = byId("strip").contains(at) ? at : null;
-    if (pressed === null && !byId("view").contains(at)) focusPage();
+    if (pressed === null && !byId("view").contains(at) && !byId("bar").contains(at)) focusPage();
   }, 0);
 };
 const focusPage = (): void => {
@@ -310,7 +310,7 @@ function switched(): void {
   askWhoAndWhere();
 }
 
-// The chrome's rules are the views module's: nothing is painted before it has loaded, and its load repaints.
+// The shell's rules are the views module's: nothing is painted before it has loaded, and its load repaints.
 let glue: desk.Asks | null = null;
 void views.then((viewsGlue) => {
   glue = viewsGlue;
@@ -318,19 +318,6 @@ void views.then((viewsGlue) => {
   tell();
 });
 const streamOf = (l: app.Link): StreamLink => (l.type === "Named" ? { type: "Named", heads: [...l.heads] } : l);
-const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => ({
-  nav: desk.ask<NavView>(g, {
-    type: "Nav",
-    bar: current?.shown().bar ?? { shown: [], more: [] },
-    standing: {
-      waiting: a.waiting?.count ?? 0,
-      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, here: name === a.chain })),
-      open: a.more,
-      theme: theme(),
-    },
-  }),
-  stale: banner(streamOf(a.stream.link), a.zone),
-});
 // What the outbox last worded of the writes this device holds: none until it has been asked.
 let unsentThings: readonly StripThing[] | null = null;
 // The stores' copies on their way, as the worker last said them.
@@ -346,6 +333,9 @@ const factsOf = (d: desk.T, a: app.App, held: readonly StripThing[]): StripFacts
   return {
     place: d.shown().focused,
     about: about(),
+    chain: a.chain,
+    served: [...a.served],
+    theme: theme(),
     talks: onscreenNow().flatMap(({ route }) => (route.type === "talk" ? [route.about] : [])),
     link: streamOf(a.stream.link),
     held: [...held],
@@ -357,18 +347,18 @@ const factsOf = (d: desk.T, a: app.App, held: readonly StripThing[]): StripFacts
 };
 const repaint = (a: app.App): void => {
   if (glue === null) return;
-  paint(chromeOf(glue, a));
-  if (unsentThings !== null && current !== null) facts.told(factsOf(current, a, unsentThings));
+  paintStale(banner(streamOf(a.stream.link), a.zone));
+  if (current === null) return;
+  facts.stands(current.beside());
+  if (unsentThings !== null) facts.told(factsOf(current, a, unsentThings));
 };
 
 // Where the shell's own parts stand: over every window, always drawn.
 const outside: program.Placed = { shown: () => "Drawn", hear: () => () => {}, go: host.open };
-// The strip stands over every page and its host is there from the first paint; the bar of words, which the shell paints,
-// moves into the strip's own place for it once that is drawn.
-void program.mount("StripPage", {}, { box: () => byId("strip"), lane: "Shell", placed: outside }).then((draw) => {
-  draw(byId("strip"));
-  byId("strip").querySelector(".tabslot")?.append(byId("tabbar"));
-});
+const stands = (page: "StripPage" | "BarPage", at: string): void =>
+  void program.mount(page, {}, { box: () => byId(at), lane: "Shell", placed: outside }).then((draw) => draw(byId(at)));
+stands("StripPage", "strip");
+stands("BarPage", "bar");
 
 let drawn: app.App | null = null;
 
@@ -380,9 +370,8 @@ shellAsksAfter(program.firstDrawn.then(() => new Promise<void>((done) => idle(do
 foldWhere(() => (current?.shown().here.fold === "Shown" ? "Page" : "Shell"));
 
 // The desk read an address or took a press. The box's fold, which carries what it rendered, is asked for beside a page's
-// module, not after it (once per tab). Another page closes the sheet of More.
+// module, not after it (once per tab).
 function arrive({ here }: DeskShown): void {
-  if (!data.same(address.here(), here.route)) app.dispatch({ type: "More", open: false });
   address.read.dispatch(here.route);
   beacon.at(here.route);
   if (here.fold === "Shown") void ensureFold().catch(() => {});

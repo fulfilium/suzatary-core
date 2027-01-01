@@ -7,22 +7,9 @@ import type { Theme } from "../wire/generated/pages";
 
 export type { Theme };
 
-export const THEMES: readonly Theme[] = ["auto", "light", "dark"];
-
 /** The root's `data-theme`, absent for `auto`, where the look's stylesheet follows the machine. */
 function attributeFor(theme: Theme): string | null {
   return theme === "auto" ? null : theme;
-}
-
-export function labelFor(theme: Theme): string {
-  switch (theme) {
-    case "auto":
-      return "System";
-    case "light":
-      return "Light";
-    case "dark":
-      return "Dark";
-  }
 }
 
 const chosen = tab.cell(registers.theme);

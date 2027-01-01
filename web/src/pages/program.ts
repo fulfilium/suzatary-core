@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt } from "../wire/generated/pages"
+import type { Offered, Sub, BarFlags, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt } from "../wire/generated/pages"
 import type { Given, Nothing } from "../wire/generated/prosopon"
 import type { Answer, At, Fetching, Handle, Source as Shared, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
@@ -170,6 +170,7 @@ export namespace program {
     readonly ConversationPage: Omit<ConversationFlags, "context">
     readonly ConversationsPage: Omit<ConversationsFlags, "context" | "now">
     readonly StripPage: Omit<StripFlags, "context">
+    readonly BarPage: Omit<BarFlags, "context">
     readonly TodoPage: Omit<TodoFlags, "context" | "now">
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
