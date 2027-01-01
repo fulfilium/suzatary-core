@@ -1,7 +1,8 @@
 //! The todo chains a tab holds, as the set every row and proposal is priced through
 //! (`suzatary_signatures::chain_set`), each chain's reading folded once until the chain is held
-//! again. A chain's own rows are priced through the chains they name and no other. A chain whose objects or policy do not read is held as that failure, so it moves
-//! nothing that does not refer into it and never refuses an act.
+//! again. A chain's own rows are priced through the chains they name and no other. A chain whose
+//! objects or policy do not read is held as that failure, so it moves nothing that does not refer
+//! into it and never refuses an act.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
