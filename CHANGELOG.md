@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.63] - 2027-01-01
+
+- Completes `anyalphabet`: You can add a todo in any alphabet
+
+### Changed
+- What a key does is said once: the keys, the `?` sheet and the palette are read from one list, so they cannot disagree.
+- The line above a list kept on the device says when the list is from, and shows only when the box is out of reach or did not answer.
+
+### Fixed
+- Opening the app shows your list in the order you left it, with its goal lines.
+- A todo written in Greek, Arabic or any other script is added like any other. It was refused for want of an id, on a page that had no field for one.
+
 ## [2.2.62] - 2027-01-01
 
 - Completes `conversationshowscene`: The check of new messages in a conversation passes every time
