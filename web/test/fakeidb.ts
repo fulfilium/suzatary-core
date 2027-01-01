@@ -29,6 +29,8 @@ export type Fake = {
   lose: () => boolean
   // The keys whose writes are refused while it answers true.
   failing: (key: string) => boolean
+  // What a readonly transaction on the database `name` also waits for before it begins.
+  slow: (name: string) => Promise<void> | null
   // What the store `store` of the database `name` holds, as committed.
   readonly rows: (name: string, store: string) => ReadonlyMap<string, unknown>
   // Every committed row of every store of every database, each as `<database>/<store>/<key>` and its value, printed.
@@ -59,6 +61,7 @@ export const fakeIndexedDB = (): Fake => {
     read: () => read,
     failing: () => false,
     lose: () => false,
+    slow: () => null,
     rows: (name, store) => dbs.get(name)?.stores.get(store) ?? new Map(),
     printed: () => [...dbs].flatMap(([name, d]) => [...d.stores].flatMap(([store, rows]) => [...rows].map(([k, v]) => `${name}/${store}/${k} ${JSON.stringify(v, hexed)}`))),
   }
@@ -75,6 +78,8 @@ export const fakeIndexedDB = (): Fake => {
       const blockers = d.open.filter(t => (t.writes || writes) && t.names.some(n => names.includes(n))).map(t => t.done)
       let release = (): void => {}
       const mine = { names, writes, done: new Promise<void>(ended => (release = ended)) }
+      const slow = writes ? null : fake.slow(name)
+      if (slow !== null) blockers.push(slow)
       d.open.push(mine)
       const end = (): void => {
         d.open = d.open.filter(t => t !== mine)

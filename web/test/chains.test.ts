@@ -10,6 +10,7 @@ import assert from "node:assert/strict"
 
 import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
+import decisions from "../src/stores/decisions"
 import remote from "../src/stores/remote"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import type { TodoWrite } from "../src/wire/generated/pages"
@@ -47,6 +48,9 @@ let gate: Promise<void> = Promise.resolve()
 let atGate = (): void => {}
 let postGate: Promise<void> = Promise.resolve()
 let atPost = (): void => {}
+// A content request waits on `contentGate`, calling `atContent` first.
+let contentGate: Promise<void> = Promise.resolve()
+let atContent = (): void => {}
 // Once the box took a post, before its receipt goes: what the box's stream names then, while `takenGate` holds the receipt.
 let atTaken = (): void => {}
 let takenGate: Promise<void> = Promise.resolve()
@@ -64,7 +68,11 @@ Object.assign(globalThis, {
   fetch: async (input: string | URL, init?: RequestInit): Promise<Response> => {
     if (down) return new Response("", { status: 503 })
     const url = new URL(String(input), "http://box")
-    if (url.pathname === "/api/life/content") return json(chainContentOf(url.searchParams.get("hashes") ?? "", held))
+    if (url.pathname === "/api/life/content") {
+      atContent()
+      await contentGate
+      return json(chainContentOf(url.searchParams.get("hashes") ?? "", held))
+    }
     if (url.pathname !== "/api/life/objects" && url.pathname !== "/api/life/skeleton") return new Response("", { status: 404 })
     const method = init?.method ?? "GET"
     asked.push(method)
@@ -193,6 +201,43 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
     }
     await settled()
   })
+})
+
+test("a list whose held acts are being read when another tab's object enters reads the chain once it has the object, never as unheld", async () => {
+  const device = fakeIndexedDB()
+  held = [...start]
+  down = false
+  const [one, other] = [await tab(), await tab()]
+  await one.ask({ type: "Exchange", chain: "life" })
+  await other.ask({ type: "Exchange", chain: "life" })
+  // The box takes the other tab's object before `one` hears of it.
+  await act(other, 9700)
+  await other.ask({ type: "Exchange", chain: "life" })
+  let answer = (): void => {}
+  const slow = new Promise<void>(go => (answer = go))
+  const reading = new Promise<void>(go => {
+    device.slow = name => {
+      if (name !== decisions.DB) return null
+      device.slow = () => null
+      go()
+      return slow
+    }
+  })
+  const listed = read(one)
+  await reading
+  let serve = (): void => {}
+  contentGate = new Promise(go => (serve = go))
+  const asking = new Promise<void>(go => (atContent = go))
+  const exchanged = one.ask({ type: "Exchange", chain: "life" })
+  // `one` names the object and lacks its literal.
+  await asking
+  answer()
+  // Time for the list to answer before the literal does.
+  await Promise.race([listed, new Promise(go => setTimeout(go, 200))])
+  serve()
+  assert.equal(await listed, cold())
+  await exchanged
+  await settled()
 })
 
 // The orders of `tokens` in which each pair `[a, b]` of `after` has `a` first.
