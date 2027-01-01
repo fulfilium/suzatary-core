@@ -311,7 +311,6 @@ pub enum Msg {
     Retry,
     /// The keyboard's cursor put on a row or a line.
     Cursor(String),
-    /// The keyboard's cursor comes onto the page, at one end of it.
     Enter(End),
     /// The row under the cursor, opened in place.
     Open(Spot),
