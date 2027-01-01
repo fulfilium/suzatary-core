@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.61] - 2027-01-01
+
+- Completes `donebeforesent`: A todo you finished says it is on its way until it has arrived
+
+### Changed
+- The morning briefs, the mail, the watches and the memory are drawn as the same kind of list. A watch's button reads "Stop watching", and a remembered fact says where it was said without naming an id.
+- The Inbox sorts its cards with less work: the time each was asked is read once for each card, not at every comparison.
+- The Inbox's first card comes sooner, because the page no longer copies its store at each message before a card is drawn.
+
+### Fixed
+- A list no longer comes up empty, as not on this device, when another tab's change arrives just as the list is read.
+- The browser check of the date on a list shown without a connection no longer fails by chance.
+- A todo you mark done says "on its way" until your box has it. It could say "Done" with a time while the box had not answered.
+
 ## [2.2.60] - 2026-12-31
 
 ### Changed
