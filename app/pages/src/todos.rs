@@ -28,6 +28,7 @@ use viewtree::Attr::{
 use viewtree::kit::Reading;
 use viewtree::{Answer, Node, Program, view};
 
+use self::keys::End;
 use self::late::Late;
 pub use self::late::{Closing, LateMsg};
 pub use self::rows::Spot;
@@ -310,6 +311,8 @@ pub enum Msg {
     Retry,
     /// The keyboard's cursor put on a row or a line.
     Cursor(String),
+    /// The keyboard's cursor comes onto the page, at one end of it.
+    Enter(End),
     /// The row under the cursor, opened in place.
     Open(Spot),
     Close,
@@ -670,6 +673,7 @@ impl Model {
             }
             Msg::Retry => self.retry(),
             Msg::Cursor(key) => self.cursor_to(key),
+            Msg::Enter(end) => self.enter(end),
             Msg::Open(spot) => self.open_row(Some(spot)),
             Msg::Close => self.open_row(None),
             Msg::Raise => self.raise(),
@@ -1147,6 +1151,15 @@ impl Model {
     fn cursor_to(&mut self, k: String) -> Vec<Fx> {
         self.cursor.clone_from(&k);
         vec![Effect::Focus { field: k }]
+    }
+
+    fn enter(&mut self, end: End) -> Vec<Fx> {
+        let mut stops = self.stops().into_iter();
+        let to = match end {
+            End::First => stops.next(),
+            End::Last => stops.next_back(),
+        };
+        to.map_or_else(Vec::new, |(key, _)| self.cursor_to(key))
     }
 
     /// Closes the top thing that is open, or clears the cursor where nothing is.

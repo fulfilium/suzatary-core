@@ -20,17 +20,32 @@ const NO_ROW: &str = "Choose a row first";
 const NO_TODO: &str = "Choose a todo first";
 const READ_ONLY: &str = "This page can only be read";
 
+#[derive(Clone, Copy, Debug)]
+pub enum End {
+    First,
+    Last,
+}
+
 impl Offered for Todos {
     fn offers(m: &Model) -> Offers<Msg> {
-        let stops = m.stops();
+        // The places are ordered at a draw only while the cursor stands in them. A phone has none.
+        let stops = if m.cursor.is_empty() {
+            Vec::new()
+        } else {
+            m.stops()
+        };
         let here = stops.iter().position(|(k, _)| *k == m.cursor);
         let stop = here.map(|i| &stops[i].1);
         let none = m.fold.as_ref().map_or(NOT_READ, |_| NO_TODOS);
-        Model::moving(&stops, here, none)
-            .then(Model::opening(stop))
-            .then(m.making())
-            .then(m.closing(stop))
-            .then(m.closed())
+        if m.cursor.is_empty() {
+            m.entering()
+        } else {
+            Model::moving(&stops, here, none)
+        }
+        .then(Model::opening(stop))
+        .then(m.making())
+        .then(m.closing(stop))
+        .then(m.closed())
     }
 }
 
@@ -47,6 +62,16 @@ impl Model {
             Verb::NEXT => to(here.map_or(Some(0), |i| last.map(|l| (i + 1).min(l)))),
             Verb::PREVIOUS => to(here.map_or(last, |i| Some(i.saturating_sub(1)))),
         ]
+    }
+
+    /// With no cursor yet, the moves bring it onto the page.
+    fn entering(&self) -> Offers<Msg> {
+        let to = |end| match &self.fold {
+            None => Can::not(NOT_READ),
+            Some(_) if self.entries().is_empty() => Can::not(NO_TODOS),
+            Some(_) => Can::now(Msg::Enter(end)),
+        };
+        offers![Verb::NEXT => to(End::First), Verb::PREVIOUS => to(End::Last)]
     }
 
     fn opening(stop: Option<&Stop>) -> Offers<Msg> {
