@@ -127,7 +127,8 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
         let (page, effects) = P::init(flags);
         let model = Model {
             page,
-            keyboard: Keyboard::default(),
+            // No letter acts before the device has said whether letters are keys.
+            keyboard: Keyboard::new(Switch::Off),
             palette: None,
             inset: Inset::NONE,
         };
@@ -318,11 +319,14 @@ fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect
         Input::Held { ask, reading, .. } => {
             match (ask, &mut m.palette) {
                 (Hold::Letters, _) => {
-                    // A register never written reads as no bool, and the letters stay as they are.
-                    if let Reading::Val { v } = read::<bool>(reading)
-                        && Switch::from(v) != m.keyboard.letters()
-                    {
-                        m.keyboard = Keyboard::new(v.into());
+                    let letters = match read::<bool>(reading) {
+                        Reading::Loading => return Vec::new(),
+                        Reading::Val { v } => Switch::from(v),
+                        // A register never written reads as no bool: letters are keys until said otherwise.
+                        Reading::Error { .. } => Switch::On,
+                    };
+                    if letters != m.keyboard.letters() {
+                        m.keyboard = Keyboard::new(letters);
                     }
                 }
                 (Hold::Inset, _) => {

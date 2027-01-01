@@ -15,6 +15,7 @@ const DONE: Verb = Verb::new("Done", &[Char('c')]);
 const CANCEL: Verb = Verb::new("Cancel", &[Char('x')]);
 
 const NO_TODOS: &str = "There are no todos to move to";
+const NOT_READ: &str = "The todos are still loading";
 const NO_ROW: &str = "Choose a row first";
 const NO_TODO: &str = "Choose a todo first";
 const READ_ONLY: &str = "This page can only be read";
@@ -24,7 +25,8 @@ impl Offered for Todos {
         let stops = m.stops();
         let here = stops.iter().position(|(k, _)| *k == m.cursor);
         let stop = here.map(|i| &stops[i].1);
-        Model::moving(&stops, here)
+        let none = m.fold.as_ref().map_or(NOT_READ, |_| NO_TODOS);
+        Model::moving(&stops, here, none)
             .then(Model::opening(stop))
             .then(m.making())
             .then(m.closing(stop))
@@ -33,11 +35,11 @@ impl Offered for Todos {
 }
 
 impl Model {
-    fn moving(stops: &[(String, Stop)], here: Option<usize>) -> Offers<Msg> {
+    fn moving(stops: &[(String, Stop)], here: Option<usize>, none: &str) -> Offers<Msg> {
         let to = |index: Option<usize>| -> Can<Msg> {
             match index.and_then(|i| stops.get(i)) {
                 Some((key, _)) => Can::now(Msg::Cursor(key.clone())),
-                None => Can::not(NO_TODOS),
+                None => Can::not(none),
             }
         };
         let last = stops.len().checked_sub(1);

@@ -86,3 +86,55 @@ impl<P: Offered + crate::shared::Shares<Msg: 'static>> Offered for crate::shared
         P::offers(m).map(crate::shared::Msg::Page)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use components::{Keyboard, Pressed};
+    use viewtree::node::el;
+    use viewtree::{Node, Stroke, Struck, Tag};
+
+    use super::*;
+
+    #[derive(Clone)]
+    enum Msg {
+        Keys(Pressed<Msg>),
+        Cancelled,
+        Elsewhere,
+    }
+
+    /// What the page does with a key.
+    #[derive(Debug, PartialEq)]
+    enum Took {
+        /// It is left to the browser.
+        Not,
+        Nothing,
+        Cancel,
+    }
+
+    fn press(keyboard: &mut Keyboard, key: char) -> Took {
+        let offers = offers![Verb::new("Cancel", &[Char('x')]) => Can::now(Msg::Cancelled)]
+            .then(everywhere(Msg::Elsewhere, |_| Msg::Elsewhere));
+        let page = keyboard.with_sheet(offers, Msg::Keys, |_| el(Tag::Div));
+        let Node::Element(page) = page else {
+            panic!("an element is drawn");
+        };
+        let struck = Struck::once(Stroke::Char(key)).print();
+        let Some(Msg::Keys(pressed)) = page.on[0].answer(struck) else {
+            return Took::Not;
+        };
+        match keyboard.heard(pressed) {
+            Some(Msg::Cancelled) => Took::Cancel,
+            Some(Msg::Elsewhere | Msg::Keys(_)) => panic!("only the cancel is pressed"),
+            None => Took::Nothing,
+        }
+    }
+
+    /// A person who types after `g` closes nothing: the next key is taken whatever it is.
+    #[test]
+    fn the_wait_after_g_swallows_the_next_key() {
+        let mut keyboard = Keyboard::default();
+        assert_eq!(press(&mut keyboard, 'g'), Took::Nothing);
+        assert_eq!(press(&mut keyboard, 'x'), Took::Nothing);
+        assert_eq!(press(&mut keyboard, 'x'), Took::Cancel);
+    }
+}

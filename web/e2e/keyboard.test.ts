@@ -1,5 +1,5 @@
 /**
- * Each page's offers say what a key means (`app/pages/src/keys.rs`); this file checks the meaning is wired in a browser: `j` reaches the
+ * Each page's offers say what a key means (`app/pages/src/todos/keys.rs`, `app/pages/src/keys.rs`); this file checks the meaning is wired in a browser: `j` reaches the
  * list's cursor, `/` lands the caret in the search field, and Ctrl-K opens the palette. The cursor is asserted through
  * `document.activeElement`, because focus is what the app made the cursor (`app/pages/src/todos.rs`), so a test that
  * read a private variable would pass while the ring was elsewhere.

@@ -186,8 +186,8 @@ export namespace program {
   export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed: Placed; readonly layer?: HTMLElement }
   const page_ = (): Element => document.scrollingElement ?? document.documentElement
 
-  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, the
-  // keys it holds, installed again when it is drawn again, and the typed values it sends once more.
+  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application,
+  // and the typed values it sends once more.
   type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly typed: typed.T; readonly holds: inboxpage.Lines }
 
   const { answered } = effects

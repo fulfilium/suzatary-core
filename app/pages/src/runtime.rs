@@ -176,7 +176,6 @@ pub enum AppEffect<A> {
         words: String,
         lasts_ms: u64,
     },
-    /// Let go of the sheet this page is.
     /// Put the box where its page was kept.
     Restore { lands: Lands },
     /// An act of the strip that the shell does.
