@@ -1,9 +1,9 @@
 //! The todo chains a tab holds, as the set every row and proposal is priced through
 //! (`suzatary_signatures::chain_set`), each chain's reading folded once until the chain is held
-//! again. A chain whose objects or policy do not read is held as that failure, so it moves
+//! again. A chain's own rows are priced through the chains they name and no other. A chain whose objects or policy do not read is held as that failure, so it moves
 //! nothing that does not refer into it and never refuses an act.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use prodrome_data::event::Actor;
@@ -16,7 +16,7 @@ use prodrome_wasm_exports::wire::{parse_specs, parse_term};
 use prodrome_wasm_exports::{Replica, SideReplica};
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
-use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
+use suzatary_signatures::chain_set::{ChainSet, Content, Readings, reads};
 use suzatary_signatures::wire::signatures::FailedChain;
 use ts_rs::TS;
 use wasm_bindgen::prelude::*;
@@ -24,7 +24,7 @@ use wasm_bindgen::prelude::*;
 use crate::instant;
 use crate::left_out::{self, LeftObject, Marks};
 use crate::object_rows::Unread;
-use crate::{Event, json, printed, refused};
+use crate::{Event, json, parsed, printed, refused};
 
 /// One chain's readings, made when it is held, or why it did not read.
 type Held = Result<Readings, String>;
@@ -87,6 +87,17 @@ impl Chains {
     /// Hold the chain `name` no more: every reference into it reads `∅`.
     pub fn drop(&mut self, name: &str) {
         self.0.retain(|(held, ..)| held.as_str() != name);
+    }
+
+    /// The chains of `known` (`[name, …]`) that a reading of `chain` at `at` (ISO, or `null` for
+    /// the latest instant its objects stamp) reads, `chain` among them, as far as the chains held
+    /// here say (`suzatary_signatures::chain_set::reads`).
+    pub fn reads(&self, chain: &str, known: &str, at: Option<String>) -> Result<String, JsError> {
+        let name = |text: &str| ChainName::new(text).map_err(|e| refused(e.to_string()));
+        let known: Vec<String> = parsed("known", known)?;
+        let known: BTreeSet<ChainName> = known.iter().map(|k| name(k)).collect::<Result<_, _>>()?;
+        let at = at.map(|at| instant(&at)).transpose()?;
+        json(&reads(&name(chain)?, at, &known, &self.readings()))
     }
 
     /// The set these chains make at `at` (ISO), to link every term of one reading in a chain
@@ -167,10 +178,30 @@ impl Chains {
         answer
     }
 
-    /// The set these chains make at `at`: each chain's kept readings, a failed one as its failure.
-    pub(crate) fn set(&self, at: Datetime) -> ChainSet<'_> {
+    fn readings(&self) -> Vec<&Readings> {
         self.0
             .iter()
+            .filter_map(|(_, held)| held.as_ref().ok())
+            .collect()
+    }
+
+    /// The set these chains make at `at`: each chain's kept readings, a failed one as its failure.
+    pub(crate) fn set(&self, at: Datetime) -> ChainSet<'_> {
+        self.folding(at, |_| true)
+    }
+
+    /// [`Chains::set`] of the chains a reading of `chain` at `at` reads, which prices that chain's
+    /// rows as the set of all of them does.
+    pub(crate) fn set_of(&self, chain: &ChainName, at: Datetime) -> ChainSet<'_> {
+        let held = self.0.iter().map(|(name, _)| name.clone()).collect();
+        let read = reads(chain, Some(at), &held, &self.readings());
+        self.folding(at, |name| read.contains(name))
+    }
+
+    fn folding(&self, at: Datetime, keep: impl Fn(&ChainName) -> bool) -> ChainSet<'_> {
+        self.0
+            .iter()
+            .filter(|(name, _)| keep(name))
             .fold(ChainSet::new(at), |set, (name, held)| match held {
                 Ok(readings) => set.hold(readings),
                 Err(why) => set.fail(name, why.as_str()),
