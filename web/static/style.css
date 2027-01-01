@@ -2018,9 +2018,10 @@ footer {
 
 /* --- the command palette -------------------------------------------------- */
 
-/* A page and its keys (app/pages/src/keyed.rs): the box holds both and shows neither. */
+/* A page and its keys (app/pages/src/keyed.rs). It has a box of its own: the walk for the rows in view
+   (web/src/prosopon/still.ts) passes over an element with none, and then a reading moves rows under the finger. */
 .keyed {
-  display: contents;
+  display: block;
 }
 
 /* What the last key left: the keys that can follow it, or why it did nothing. It floats over the foot of the window,
