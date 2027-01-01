@@ -505,7 +505,7 @@ a {
   text-underline-offset: 0.18em;
 }
 
-/* Navigation is never underlined: rows, crumbs and anything shaped as a button. */
+/* Navigation is never underlined: rows and anything shaped as a button. */
 .turnphoto {
   text-decoration: none;
 }
@@ -1404,7 +1404,7 @@ dl.facts dd {
 }
 
 
-/* In a window short enough for a keyboard to fill it, the bar and the docked handle leave the foot: while a text field or
+/* In a window short enough for a keyboard to fill it, the bar leaves the foot: while a text field or
    the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
    (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
