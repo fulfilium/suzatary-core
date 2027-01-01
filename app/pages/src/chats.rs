@@ -299,9 +299,10 @@ impl List {
     }
 }
 
-/// Listing opens nothing, so the default is pinned before it exists; following it opens it.
-fn unopened() -> ConversationRow {
-    ConversationRow {
+/// The default's row where nothing has opened it: listing opens nothing, and following the row does.
+pub(crate) fn unopened(all: &[ConversationRow]) -> Option<ConversationRow> {
+    let opened = all.iter().any(|r| r.kind == Kind::Default);
+    (!opened).then(|| ConversationRow {
         id: "default".to_owned(),
         kind: Kind::Default,
         opened: String::new(),
@@ -314,7 +315,7 @@ fn unopened() -> ConversationRow {
             standing: 0,
             unplaced: Vec::new(),
         },
-    }
+    })
 }
 
 /// A row stands where the skeleton puts it, whatever of its words the device holds: they fill
@@ -406,14 +407,8 @@ pub(crate) fn view<M: Clone + 'static>(
         }
         Reading::Val { v } => v,
     };
-    let pinned: Vec<ConversationRow> = {
-        let d: Vec<ConversationRow> = all
-            .iter()
-            .filter(|r| r.kind == Kind::Default)
-            .cloned()
-            .collect();
-        if d.is_empty() { vec![unopened()] } else { d }
-    };
+    let defaults = all.iter().filter(|r| r.kind == Kind::Default).cloned();
+    let pinned = defaults.chain(unopened(all));
     let want = match l.filter {
         Filter::Topics => Kind::Topic,
         Filter::Reviews => Kind::Review,
@@ -431,7 +426,7 @@ pub(crate) fn view<M: Clone + 'static>(
     );
     let older = listed.len().saturating_sub(l.shown);
     view! { Div "chatsections" [
-        rows(pinned.iter().map(|r| row(r, current, offsets, today))),
+        rows(pinned.map(|r| row(&r, current, offsets, today))),
         filters,
         components::rows(listed.iter().take(l.shown).map(|r| row(r, current, offsets, today))).answered(
             Answered::In,

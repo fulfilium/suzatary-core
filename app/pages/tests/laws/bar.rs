@@ -5,8 +5,9 @@ use suzatary_pages::desk::{Desk, Posted};
 use suzatary_topics::wire::topics::{ConversationRow, ConversationsPayload, RowWords};
 use tiles::Address as _;
 use tileshost::{Beside, Desk as _};
+use viewtree::Program as _;
 
-use super::desk::desks;
+use super::desk::{arrives, desks};
 use super::strip::facts;
 use crate::cards::*;
 use crate::common::*;
@@ -47,6 +48,40 @@ fn msg() -> impl Strategy<Value = Msg> {
         2 => held(Hold::Fold, list_fold()).prop_map(host),
         1 => held(Hold::Talks, talks().prop_map(|rows| printed(&ConversationsPayload { conversations: rows }))).prop_map(host),
     ]
+}
+
+/// What the bar tells the desk a page is called, once it holds the desk and the conversations.
+fn called(at: &str, conversations: Vec<ConversationRow>) -> Value {
+    let (mut bar, _) = Bar::init(Flags {
+        context: context(true),
+    });
+    let mut desk = Desk::open(None, "/");
+    arrives(&mut desk, at);
+    let beside = printed(&Beside::of(&desk));
+    let talks = printed(&ConversationsPayload { conversations });
+    Bar::update(&mut bar, host(settled(Hold::Desk, &beside)));
+    let told = Bar::update(&mut bar, host(settled(Hold::Talks, &talks)));
+    printed(&told)[0]["press"]["index"]["names"][at].clone()
+}
+
+#[test]
+fn an_open_conversation_of_any_kind_is_called_by_its_title() {
+    let review = ConversationRow {
+        id: "week".to_owned(),
+        kind: Kind::Review,
+        opened: String::new(),
+        turns: 2,
+        last_at: String::new(),
+        answer: AnswerState::Settled,
+        words: RowWords::Read {
+            title: "The week's review".to_owned(),
+            last: String::new(),
+            standing: 1,
+            unplaced: Vec::new(),
+        },
+    };
+    assert_eq!(called("/secretary/week", vec![review]), "The week's review");
+    assert_eq!(called("/secretary/default", Vec::new()), "Secretary");
 }
 
 proptest! {

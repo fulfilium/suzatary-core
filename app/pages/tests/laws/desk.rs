@@ -76,7 +76,7 @@ fn press(desk: &Desk, does: &Does) -> Option<Press> {
     }
 }
 
-fn arrives(desk: &mut Desk, address: &str) {
+pub(super) fn arrives(desk: &mut Desk, address: &str) {
     desk.stage_mut().arrives(address, None, Front::Windows);
     let address = address.to_owned();
     desk.posted(Posted::Arrived { address });

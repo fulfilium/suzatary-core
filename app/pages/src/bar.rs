@@ -21,8 +21,8 @@ use viewtree::node::el;
 use viewtree::{Node, Program, Tag};
 
 use crate::actions::Actions;
-use crate::chats::latest;
-use crate::chats::named;
+use crate::chats::{latest, named, unopened};
+use crate::chrome::counted;
 use crate::desk::Index;
 use crate::destination;
 use crate::facts::Facts;
@@ -87,7 +87,7 @@ pub struct Model {
     fold: Option<Folded>,
     /// The open chain's todos that wait on nothing, the most urgent first.
     todos: Vec<Listed>,
-    /// The latest first.
+    /// Of every kind, for their names.
     talks: Option<Vec<ConversationRow>>,
     waiting: Readings,
     known: Known,
@@ -164,12 +164,17 @@ impl Model {
         }
     }
 
+    /// The conversations Home offers and the arrows walk, the latest first.
+    fn topics(&self) -> Option<Vec<&ConversationRow>> {
+        Some(latest(self.talks.as_ref()?, Kind::Topic))
+    }
+
     fn index(&self) -> Index {
         let print = |listed: &Listed| Route::parse(&listed.href).page().print();
         let todos = self.todos.iter().map(|t| (print(t), t.name.clone()));
         let open = self.opened();
         let open = open.filter_map(|page| Some((page.print(), self.name(&page)?)));
-        let talks = self.talks.iter().flatten();
+        let talks = self.topics().into_iter().flatten();
         let talks = talks.map(|row| Page::Conversation { id: row.id.clone() }.print());
         Index {
             names: todos.chain(open).collect(),
@@ -214,8 +219,9 @@ impl Model {
             }
             Hold::Talks => {
                 if let Reading::Val { v } = read::<ConversationsPayload>(reading) {
-                    let talks = latest(&v.conversations, Kind::Topic);
-                    self.talks = Some(talks.into_iter().cloned().collect());
+                    let mut talks = v.conversations;
+                    talks.extend(unopened(&talks));
+                    self.talks = Some(talks);
                 }
             }
             Hold::Letters => {
@@ -230,7 +236,7 @@ impl Model {
 
     fn todos(&self) -> Panel {
         let count = self.fold.as_ref().map(|_| self.todos.len());
-        things(count, "open", self.todos.iter().cloned())
+        things(count, |n| format!("{n} open"), self.todos.iter().cloned())
     }
 
     fn asked(&self) -> Panel {
@@ -242,18 +248,21 @@ impl Model {
             name: w.asked(),
             href: card_href(w.key()),
         });
-        things(count, "waiting", asked)
+        things(count, |n| format!("{n} waiting"), asked)
     }
 
     fn talks(&self) -> Panel {
-        let latest = self.talks.iter().flatten().filter_map(|row| {
+        let topics = self.topics();
+        let count = topics.as_ref().map(Vec::len);
+        let listed = topics.into_iter().flatten().filter_map(|row| {
             let id = row.id.clone();
             Some(Listed {
                 name: title(row)?.to_owned(),
                 href: Route::from(Page::Conversation { id }).href(),
             })
         });
-        things(self.talks.as_ref().map(Vec::len), "conversations", latest)
+        let said = |n| counted(n, "conversation", "conversations");
+        things(count, said, listed)
     }
 
     fn applications(&self) -> Vec<Application> {
@@ -296,11 +305,15 @@ impl Model {
 }
 
 /// The first of an application's things, and how many there are where that is read.
-fn things(count: Option<usize>, said: &str, all: impl Iterator<Item = Listed>) -> Panel {
+fn things(
+    count: Option<usize>,
+    said: impl FnOnce(usize) -> String,
+    all: impl Iterator<Item = Listed>,
+) -> Panel {
     Panel::Things {
         count: Count {
             shown: count.map_or_else(String::new, |n| n.to_string()),
-            said: count.map_or_else(String::new, |n| format!("{n} {said}")),
+            said: count.map_or_else(String::new, said),
         },
         things: all.take(FEW).collect(),
     }
