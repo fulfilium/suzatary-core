@@ -19,7 +19,6 @@ import storesync from "../stores/storesync"
 import inboxpage from "../stores/inboxpage"
 import readings from "../stores/readings"
 import facts from "../shell/facts"
-import subject from "../shell/subject"
 import data from "../algebra/data"
 import last from "../algebra/last"
 import reading from "../algebra/reading"
@@ -280,8 +279,6 @@ export namespace local {
 
   const shellRead = reading.held((): Answer<"Shell"> => facts.now(), facts.watch)
 
-  const subjectRead = reading.held((): Answer<"Subject"> => subject.now(), subject.hear)
-
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
@@ -347,7 +344,6 @@ export namespace local {
     Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
     Shell: () => printed(shellRead),
-    Subject: () => printed(subjectRead),
   }
 
   // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once, and
@@ -358,7 +354,6 @@ export namespace local {
     Inset: "Person",
     Chrome: "Person",
     Route: "Person",
-    Subject: "Person",
     Rested: "Outside",
     Ui: "Outside",
     Kept: "Outside",

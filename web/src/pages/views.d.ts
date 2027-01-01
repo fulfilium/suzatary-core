@@ -120,15 +120,17 @@ export class TodosPage extends Page {}
 /** The list drawn by Typst (`app/pages/src/typstlist.rs`). */
 export class TypstPage extends Page {}
 
-/** The tiles of the app's pages (`app/pages/src/desk.rs`), the one application, as `viewtree::export_application!` makes
- * it: its flags are `DeskFlags`, its inputs `DeskSaid`, its effects `Navigate`s. */
-export class Desk extends Page {
-  /** JSON of the address, `#` first: it moved, by any cause. */
-  changed(url: string): Uint8Array;
-  /** JSON of `Requested`: a link followed or an open asked. */
-  requested(request: string): Uint8Array;
-  /** The line between the tiles keyed `before` and `after` taken where JSON of a `Pull` says, and kept. */
-  pull(before: number, after: number, by: string): Uint8Array;
-  /** JSON of the `Shown` while that line is held there: nothing is kept. */
-  pulling(before: number, after: number, by: string): string;
+/** The desk of the app's pages (`app/pages/src/door.rs`), which says what each text is the JSON of. */
+export class Desk {
+  constructor(kept?: string);
+  free(): void;
+  kept(): string;
+  arrives(address: string, before: string | undefined, front: string): string;
+  room(w: number, h: number, stands: string): void;
+  pressed(press: string): string;
+  followed(from: string, link: string): string;
+  touched(touch: string): string;
+  drawing(): string;
+  asked(page: string): string;
+  shown(): string;
 }

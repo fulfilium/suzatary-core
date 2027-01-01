@@ -3,27 +3,24 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Home, Page, Px, Shape, Share};
+use tiles::{Address, Home, Px, Shape, Share};
 use ts_rs::TS;
 
 use crate::destination;
 use crate::measure;
-use crate::places::page_of;
 use crate::settings::Section;
 
-/// `spelled` with a page's own `~` as `%7E` where it would start the desk's tree (`tiles::parse`).
-fn untreed(spelled: String) -> String {
-    ["-", "*", "%3E"].iter().fold(spelled, |s, mark| {
-        s.replace(&format!("~{mark}"), &format!("%7E{mark}"))
-    })
+/// An address of the desktop is a page's and then `~` and the windows, so no page's own holds a `~`.
+fn whole(spelled: &str) -> String {
+    spelled.replace('~', "%7E")
 }
 
 fn component(s: &str) -> String {
-    untreed(prosopon::component(s))
+    whole(&prosopon::component(s))
 }
 
 fn search(fields: &[(&str, &str)]) -> String {
-    untreed(prosopon::search(fields))
+    whole(&prosopon::search(fields))
 }
 
 /// Every string reads as one; `print` gives the hash back.
@@ -39,7 +36,7 @@ pub enum Route {
     Todo {
         id: String,
     },
-    /// The Typst list, with the todo it has open (`""` for none).
+    /// The Typst list, with the row it has open (`""` for none).
     Typst {
         open: String,
     },
@@ -81,8 +78,6 @@ pub enum Route {
         #[ts(type = "number | null")]
         at: Option<u64>,
     },
-    /// The secretary about the page the person is on, which the desk says (`desk::Shown`).
-    Aside,
     /// The talk about one thing, by its reference's text.
     Talk {
         about: String,
@@ -93,11 +88,13 @@ pub enum Route {
     },
 }
 
+/// The date that names today's briefing in an address.
+const TODAY: &str = "today";
+
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
 const SAFE: u64 = (1 << 53) - 1;
 
-/// A link to a page of the focused one's kind takes its place, even an application's first page
-/// (`tiles::Act::Link`), so what is opened from a first page is of another kind.
+/// Pages of one kind have their line at one place, whichever window they stand in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Todos,
@@ -114,7 +111,6 @@ pub enum Kind {
     Secretary,
     Conversation,
     Memory,
-    Aside,
     Talk,
     Unknown,
 }
@@ -175,11 +171,9 @@ impl Route {
 
     /// A hash without its `#`.
     fn read(bare: &str) -> Route {
-        let unknown = || Route::Unknown {
-            hash: bare.to_owned(),
-        };
-        let whole = bare.strip_prefix('/').unwrap_or(bare);
-        let (path, query) = whole.split_once('?').unwrap_or((whole, ""));
+        let unknown = || Route::Unknown { hash: whole(bare) };
+        let said = bare.strip_prefix('/').unwrap_or(bare);
+        let (path, query) = said.split_once('?').unwrap_or((said, ""));
         let q = params(query);
         let field = |n: &str| q.get(n).cloned().unwrap_or_default();
         let (head, rest) = path.split_once('/').unwrap_or((path, ""));
@@ -221,8 +215,9 @@ impl Route {
                 }),
             },
             "conversations" if rest.is_empty() => Some(Route::Conversations),
-            "aside" if rest.is_empty() => Some(Route::Aside),
-            "aside" => decode(rest).map(|about| Route::Talk { about }),
+            // A talk is about one thing. The address of none was the secretary beside the page in focus.
+            "aside" if rest.is_empty() => Some(Route::Secretary { topics: Vec::new() }),
+            "aside" => id(rest).map(|about| Route::Talk { about }),
             "about" if rest.is_empty() => Some(Route::About),
             "settings" if rest.is_empty() => Some(Route::Settings {
                 at: match q.get("at").map(String::as_str) {
@@ -269,7 +264,6 @@ impl Route {
                     ("at", &at.map(|a| a.to_string()).unwrap_or_default()),
                 ])
             ),
-            Route::Aside => "#/aside".to_owned(),
             Route::Talk { about } => format!("#/aside/{}", component(about)),
             Route::About => "#/about".to_owned(),
             Route::Settings { at } => format!("#/settings{}", search(&[("at", at.word())])),
@@ -280,106 +274,174 @@ impl Route {
             Route::Unknown { hash } => format!("#{hash}"),
         }
     }
-
-    /// The applications a button opens: the bar's, in its order, then the strip's.
-    #[must_use]
-    pub fn applications() -> Vec<Route> {
-        crate::destination::all()
-            .into_iter()
-            .map(|d| d.route)
-            .chain([Route::Aside])
-            .collect()
-    }
 }
 
-/// Whether a route's page draws the shell's fold of the open chain: its rows, or the titles of
-/// the todos it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub(crate) enum Fold {
     Shown,
     Unshown,
 }
 
-impl Route {
-    /// The page a tile of this route mounts, `#` first. A page stays mounted over its own routes: the list
-    /// with the add sheet up, the Typst list with a todo open.
-    #[must_use]
-    pub fn page(&self) -> String {
-        match self {
-            Route::Todos | Route::Add { .. } => Route::Todos.href(),
-            Route::Typst { .. } => Route::Typst {
-                open: String::new(),
-            }
-            .href(),
-            Route::Todo { .. }
-            | Route::Inbox { .. }
-            | Route::Mail { .. }
-            | Route::Message { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Briefings
-            | Route::Briefing { .. }
-            | Route::Calendar { .. }
-            | Route::Secretary { .. }
-            | Route::Memory
-            | Route::Conversations
-            | Route::Conversation { .. }
-            | Route::Aside
-            | Route::Talk { .. }
-            | Route::Unknown { .. } => self.href(),
-        }
-    }
+/// A page of the desktop, where each stands once. Where in it a link looks is the link's alone to say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Page {
+    Todos,
+    Typst,
+    Todo {
+        id: String,
+    },
+    Inbox,
+    Mail,
+    Message {
+        id: String,
+    },
+    Thread {
+        id: String,
+    },
+    /// The briefing of the day it is, another one each day.
+    Today,
+    /// The briefing of one day, the same one whenever it is read.
+    Briefing {
+        date: String,
+    },
+    Briefings,
+    Calendar,
+    Secretary,
+    Conversations,
+    Conversation {
+        id: String,
+    },
+    /// What was said about one thing, which is a part of a conversation about more.
+    Talk {
+        about: String,
+    },
+    Memory,
+    Settings,
+    About,
+    Unknown {
+        hash: String,
+    },
+}
 
-    pub(crate) fn fold(&self) -> Fold {
+impl Route {
+    /// The page this link leads to. What else it says is how that page is read.
+    #[must_use]
+    pub fn page(&self) -> Page {
         match self {
-            Route::Todos
-            | Route::Add { .. }
-            | Route::Inbox { .. }
-            | Route::Todo { .. }
-            | Route::Typst { .. }
-            | Route::Message { .. }
-            | Route::Conversation { .. }
-            | Route::Aside
-            | Route::Talk { .. } => Fold::Shown,
-            Route::Mail { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Memory
-            | Route::Briefings
-            | Route::Briefing { .. }
-            | Route::Calendar { .. }
-            | Route::Secretary { .. }
-            | Route::Conversations
-            | Route::Unknown { .. } => Fold::Unshown,
+            Route::Todos | Route::Add { .. } => Page::Todos,
+            Route::Typst { .. } => Page::Typst,
+            Route::Todo { id } => Page::Todo { id: id.clone() },
+            Route::Inbox { .. } => Page::Inbox,
+            Route::Mail { .. } => Page::Mail,
+            Route::Message { id } => Page::Message { id: id.clone() },
+            Route::Thread { id } => Page::Thread { id: id.clone() },
+            Route::Briefing { date } if date == TODAY => Page::Today,
+            Route::Briefing { date } => Page::Briefing { date: date.clone() },
+            Route::Briefings => Page::Briefings,
+            Route::Calendar { .. } => Page::Calendar,
+            Route::Secretary { .. } => Page::Secretary,
+            Route::Conversations => Page::Conversations,
+            Route::Conversation { id, .. } => Page::Conversation { id: id.clone() },
+            Route::Talk { about } => Page::Talk {
+                about: about.clone(),
+            },
+            Route::Memory => Page::Memory,
+            Route::Settings { .. } => Page::Settings,
+            Route::About => Page::About,
+            Route::Unknown { hash } => Page::Unknown { hash: hash.clone() },
         }
     }
 }
 
-impl Page for Route {
+/// The link that says no more than its page.
+impl From<Page> for Route {
+    fn from(page: Page) -> Route {
+        match page {
+            Page::Todos => Route::Todos,
+            Page::Typst => Route::Typst {
+                open: String::new(),
+            },
+            Page::Todo { id } => Route::Todo { id },
+            Page::Inbox => Route::Inbox { open: None },
+            Page::Mail => Route::Mail {
+                query: String::new(),
+                account: String::new(),
+            },
+            Page::Message { id } => Route::Message { id },
+            Page::Thread { id } => Route::Thread { id },
+            Page::Today => Route::Briefing {
+                date: TODAY.to_owned(),
+            },
+            Page::Briefing { date } => Route::Briefing { date },
+            Page::Briefings => Route::Briefings,
+            Page::Calendar => Route::Calendar {
+                date: String::new(),
+            },
+            Page::Secretary => Route::Secretary { topics: Vec::new() },
+            Page::Conversations => Route::Conversations,
+            Page::Conversation { id } => Route::Conversation {
+                id,
+                focus: false,
+                at: None,
+            },
+            Page::Talk { about } => Route::Talk { about },
+            Page::Memory => Route::Memory,
+            Page::Settings => Route::Settings { at: Section::Top },
+            Page::About => Route::About,
+            Page::Unknown { hash } => Route::Unknown { hash },
+        }
+    }
+}
+
+impl Page {
+    /// Whether the page reads the fold of the open chain.
+    pub(crate) const fn fold(&self) -> Fold {
+        match self {
+            Page::Todos
+            | Page::Typst
+            | Page::Todo { .. }
+            | Page::Inbox
+            | Page::Message { .. }
+            | Page::Conversation { .. }
+            | Page::Talk { .. } => Fold::Shown,
+            Page::Mail
+            | Page::Thread { .. }
+            | Page::Today
+            | Page::Briefing { .. }
+            | Page::Briefings
+            | Page::Calendar
+            | Page::Secretary
+            | Page::Conversations
+            | Page::Memory
+            | Page::Settings
+            | Page::About
+            | Page::Unknown { .. } => Fold::Unshown,
+        }
+    }
+}
+
+impl tiles::Page for Page {
     type Kind = Kind;
 
     fn kind(&self) -> Kind {
         match self {
-            Route::Todos | Route::Add { .. } => Kind::Todos,
-            Route::Typst { .. } => Kind::Typst,
-            Route::Todo { .. } => Kind::Todo,
-            Route::Inbox { .. } => Kind::Inbox,
-            Route::Mail { .. } => Kind::Mail,
-            Route::Message { .. } | Route::Thread { .. } => Kind::Message,
-            Route::About => Kind::About,
-            Route::Settings { .. } => Kind::Settings,
-            Route::Briefing { .. } => Kind::Briefing,
-            Route::Briefings => Kind::Briefings,
-            Route::Calendar { .. } => Kind::Calendar,
+            Page::Todos => Kind::Todos,
+            Page::Typst => Kind::Typst,
+            Page::Todo { .. } => Kind::Todo,
+            Page::Inbox => Kind::Inbox,
+            Page::Mail => Kind::Mail,
+            Page::Message { .. } | Page::Thread { .. } => Kind::Message,
+            Page::Today | Page::Briefing { .. } => Kind::Briefing,
+            Page::Briefings => Kind::Briefings,
+            Page::Calendar => Kind::Calendar,
             // The list takes the whole conversation's place, so no two composers stand in one way.
-            Route::Secretary { .. } | Route::Conversations => Kind::Secretary,
-            Route::Conversation { .. } => Kind::Conversation,
-            Route::Memory => Kind::Memory,
-            Route::Aside => Kind::Aside,
-            Route::Talk { .. } => Kind::Talk,
-            Route::Unknown { .. } => Kind::Unknown,
+            Page::Secretary | Page::Conversations => Kind::Secretary,
+            Page::Conversation { .. } => Kind::Conversation,
+            Page::Talk { .. } => Kind::Talk,
+            Page::Memory => Kind::Memory,
+            Page::Settings => Kind::Settings,
+            Page::About => Kind::About,
+            Page::Unknown { .. } => Kind::Unknown,
         }
     }
 
@@ -387,25 +449,25 @@ impl Page for Route {
     /// secretary beside a page, the width of a window's panel.
     fn shape(&self) -> Shape {
         let least = match self {
-            Route::Aside | Route::Talk { .. } => measure::BESIDE,
-            Route::Todos
-            | Route::Add { .. }
-            | Route::Typst { .. }
-            | Route::Inbox { .. }
-            | Route::Mail { .. }
-            | Route::Briefings
-            | Route::Calendar { .. }
-            | Route::Conversations => measure::LIST,
-            Route::Todo { .. }
-            | Route::Message { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Briefing { .. }
-            | Route::Secretary { .. }
-            | Route::Memory
-            | Route::Conversation { .. }
-            | Route::Unknown { .. } => measure::COLUMN,
+            Page::Talk { .. } => measure::BESIDE,
+            Page::Todos
+            | Page::Typst
+            | Page::Inbox
+            | Page::Mail
+            | Page::Briefings
+            | Page::Calendar
+            | Page::Conversations => measure::LIST,
+            Page::Todo { .. }
+            | Page::Message { .. }
+            | Page::Thread { .. }
+            | Page::Today
+            | Page::Briefing { .. }
+            | Page::Secretary
+            | Page::Conversation { .. }
+            | Page::Memory
+            | Page::Settings
+            | Page::About
+            | Page::Unknown { .. } => measure::COLUMN,
         };
         Shape::Flows { least: Px(least) }
     }
@@ -420,50 +482,40 @@ impl Page for Route {
         };
         Share::of(weight).unwrap_or(Share::ONE)
     }
-
-    fn opens(&self) -> Shape {
-        Shape::Flows {
-            least: Px(measure::COLUMN),
-        }
-    }
 }
 
-impl Home for Route {
-    /// The page this one is opened from; an application's first page answers itself.
-    fn home(&self) -> Route {
+impl Home for Page {
+    fn home(&self) -> Page {
         match self {
-            Route::Briefing { date } if date != destination::TODAY => Route::Briefings,
-            Route::Conversation { .. } => Route::Conversations,
-            Route::Talk { about } => page_of(about).map_or(Route::Aside, |h| Route::parse(&h)),
-            Route::Aside => Route::Aside,
-            Route::Todos
-            | Route::Add { .. }
-            | Route::Todo { .. }
-            | Route::Typst { .. }
-            | Route::Inbox { .. }
-            | Route::Mail { .. }
-            | Route::Message { .. }
-            | Route::Thread { .. }
-            | Route::About
-            | Route::Settings { .. }
-            | Route::Briefings
-            | Route::Briefing { .. }
-            | Route::Calendar { .. }
-            | Route::Secretary { .. }
-            | Route::Conversations
-            | Route::Memory
-            | Route::Unknown { .. } => destination::of(self).route,
+            Page::Briefing { .. } => Page::Briefings,
+            Page::Conversation { .. } | Page::Talk { .. } => Page::Conversations,
+            Page::Todos
+            | Page::Typst
+            | Page::Todo { .. }
+            | Page::Inbox
+            | Page::Mail
+            | Page::Message { .. }
+            | Page::Thread { .. }
+            | Page::Today
+            | Page::Briefings
+            | Page::Calendar
+            | Page::Secretary
+            | Page::Conversations
+            | Page::Memory
+            | Page::Settings
+            | Page::About
+            | Page::Unknown { .. } => destination::of(self).page,
         }
     }
 }
 
-impl Address for Route {
+impl Address for Page {
     fn print(&self) -> String {
-        let href = self.href();
+        let href = Route::from(self.clone()).href();
         href.strip_prefix('#').unwrap_or(&href).to_owned()
     }
 
-    fn parse(s: &str) -> Option<Route> {
-        Some(Route::read(s))
+    fn parse(s: &str) -> Option<Page> {
+        Some(Route::parse(s).page())
     }
 }

@@ -173,7 +173,7 @@
  },
  {
   "hash": "#/todo/x~|!(|(%2F,2*))",
-  "href": "#/todo/x~%7C!(%7C(%2F%2C2*))"
+  "href": "#/todo/x%7E%7C!(%7C(%2F%2C2*))"
  },
  {
   "hash": "#/todo/a|b!c",
@@ -233,7 +233,7 @@
  },
  {
   "hash": "%ZZ~&",
-  "href": "#%ZZ~&"
+  "href": "#%ZZ%7E&"
  },
  {
   "hash": "#/mail/",
@@ -317,7 +317,7 @@
  },
  {
   "hash": "#/secretary?topics=%25ZZ%25%25E2%2580%2594%2C~%2F%2C&focus=1%ZZ%2F",
-  "href": "#/secretary?topics=%25ZZ%25%25E2%2580%2594%2C~%2F"
+  "href": "#/secretary?topics=%25ZZ%25%25E2%2580%2594%2C%7E%2F"
  },
  {
   "hash": "#/calendar/%25E2%2580%2594!%2F",
@@ -493,7 +493,7 @@
  },
  {
   "hash": "~(%+1",
-  "href": "#~(%+1"
+  "href": "#%7E(%+1"
  },
  {
   "hash": "=",
@@ -505,7 +505,7 @@
  },
  {
   "hash": "#/typst/~",
-  "href": "#/typst/~"
+  "href": "#/typst/%7E"
  },
  {
   "hash": "#/mail/thread/%25-1%2C",
@@ -593,7 +593,7 @@
  },
  {
   "hash": "#—%-1~",
-  "href": "#—%-1~"
+  "href": "#—%-1%7E"
  },
  {
   "hash": "#/secretary?topics=!%25%2B1%26%2C*",
@@ -673,7 +673,7 @@
  },
  {
   "hash": "#/secretary?ref=%25ZZ&topics=''~&focus=1(",
-  "href": "#/secretary?topics=''~"
+  "href": "#/secretary?topics=''%7E"
  },
  {
   "hash": "#/typst/-fnew",
@@ -688,12 +688,16 @@
   "href": "#/i"
  },
  {
+  "hash": "#/todo/x~%7C!(%7C(%2F%2C2*))",
+  "href": "#/todo/x%7E%7C!(%7C(%2F%2C2*))"
+ },
+ {
   "hash": "#/aside",
-  "href": "#/aside"
+  "href": "#/secretary"
  },
  {
   "hash": "#/aside/",
-  "href": "#/aside"
+  "href": "#/secretary"
  },
  {
   "hash": "#/aside/todo%3Alife%2Fx",
@@ -705,6 +709,6 @@
  },
  {
   "hash": "#/aside?x=1",
-  "href": "#/aside"
+  "href": "#/secretary"
  }
 ]

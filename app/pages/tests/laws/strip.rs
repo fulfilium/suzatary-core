@@ -76,7 +76,6 @@ fn strip_msg() -> impl Strategy<Value = strip::Msg> {
         .prop_map(host),
         3 => Just(strip::Msg::Flip),
         1 => Just(strip::Msg::Keep),
-        1 => Just(strip::Msg::Beside),
         1 => Just(strip::Msg::Reset("chain/life".to_owned())),
     ]
 }

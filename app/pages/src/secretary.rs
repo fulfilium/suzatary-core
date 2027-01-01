@@ -832,7 +832,7 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
                         .map(|t| if t == from { to.clone() } else { t.clone() })
                         .collect(),
                 );
-                vec![Effect::Replace {
+                vec![Effect::Go {
                     href: Place::Secretary(&chosen).href(),
                 }]
             }

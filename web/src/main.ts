@@ -36,15 +36,15 @@ import tab from "./app/tab";
 import site from "./app/site";
 import registers from "./app/registers";
 import device from "./app/device";
+import data from "./algebra/data";
 import newbuild from "./app/newbuild";
 import stale from "./shell/stale";
 import facts from "./shell/facts";
-import subject from "./shell/subject";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import onscreen, { banner, store, wake } from "./app/store";
-import type { DeskLeaf, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, UnsentOutbox } from "./wire/generated/pages";
+import type { DeskLeaf, DeskShown, Login, NavView, OutboxStepped, StreamLink, StripFacts, StripLeft, StripPress, StripThing, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload, StoreName } from "./wire/generated/wire";
 import type { BarLine } from "./wire/generated/core";
 import { percent } from "./view/format";
@@ -73,26 +73,31 @@ floor.watch();
 
 // The reference each page drawn so far names itself by, by its address (`data-about` beside `data-for`): a message names its row's hash, whatever id its address used.
 const named = new Map<string, string>();
-// The desk the host last arrived at an address with.
+// The desk, once it has read an address.
 let current: desk.T | null = null;
-// The secretary's application hears what the page last in focus is about.
-const about = (): void => subject.say(current?.subject(app.now().chain, named.get(current.shown().about.href) ?? null) ?? null);
+// The reference the page in focus is about, none for a page of many things.
+const about = (): string | null => {
+  if (glue === null || current === null) return null;
+  const { here, focused } = current.shown();
+  return desk.ask<string | null>(glue, { type: "Subject", route: here.route, chain: app.now().chain, named: named.get(focused) ?? null });
+};
 const desks = tab.cell(registers.desk);
-const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), () => views, {
+const host = tiles.install(byId("view"), byId("layers"), spec.of(() => views, {
   kept: () => desks.get(),
+  stepped: (d) => {
+    current = d;
+    desks.set(d.kept());
+    arrive(d.shown());
+  },
   moved: () => {
-    about();
-    // The window can move before the desk stands, and the desk still has to read what the device kept.
-    if (current !== null) desks.set(current.shown().kept);
+    if (current !== null) desks.set(current.kept());
+    refocus();
     repaint(app.now());
   },
-  arrived: (d) => {
-    current = d;
-    about();
-    arrive(d.shown().here);
-  },
-  close: (app) => current?.close(app),
+  unloaded,
 }));
+
+const onscreenNow = (): readonly DeskLeaf[] => host.pages().flatMap(({ leaf, at }) => (at === "Drawn" || at === "Focus" ? [leaf] : []));
 
 // The tabs stand at the foot only on a phone, so only there are they a thing of the foot.
 const footed = (): void => {
@@ -104,7 +109,7 @@ width.hear(footed);
 // A page that names itself once its reading lands.
 new MutationObserver(() => {
   for (const e of byId("view").querySelectorAll<HTMLElement>("[data-about][data-for]")) named.set(e.dataset.for ?? "", e.dataset.about ?? "");
-  about();
+  repaint(app.now());
 }).observe(byId("view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["data-about", "data-for"] });
 
 // In a window short enough for a keyboard to fill it (the media query of `style.css` that hides the bar), a press on Send
@@ -152,25 +157,23 @@ const paint = chrome.painter({
   stale: stale.install(byId("stale"), refetchFold),
 });
 
-// Only the newest navigation draws; a page loaded after a later one is dropped.
-let latest = 0;
-
-async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean, turn: number): Promise<void> {
-  const view = byId("view");
-  const made = await host.go(app.address(a), fresh, again);
-  if (turn !== latest || !heard) return;
-  // The keyboard goes to a page drawn anew, and where the press took its own control away (a pane closed) to the page
-  // in focus. In its own task, since focusing the heading lays the page out; a page that took the focus keeps it.
+// The page in focus as the windows were last drawn.
+let focused: string | null = null;
+// The keyboard goes to the page that came in focus, unless a control of a page or of the strip has it. In its own task,
+// since focusing the heading lays the page out.
+const refocus = (): void => {
+  const was = focused;
+  focused = current?.shown().focused ?? null;
+  if (was === null || was === focused) return;
   setTimeout(() => {
     const at = document.activeElement;
-    if (at === document.body || (made.length > 0 && !view.contains(at))) focusPage();
-    else pressed = byId("strip").contains(at) ? at : null;
+    pressed = byId("strip").contains(at) ? at : null;
+    if (pressed === null && !byId("view").contains(at)) focusPage();
   }, 0);
-}
-
+};
 const focusPage = (): void => {
   const view = byId("view");
-  focus.heading(view.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(current?.shown().focused ?? "")}"]`) ?? view);
+  focus.heading(view.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(focused ?? "")}"]`) ?? view);
 };
 // The strip's control that kept the focus when the page stood: the strip paints after the page, and may take it away.
 let pressed: Element | null = null;
@@ -180,28 +183,21 @@ new MutationObserver(() => {
   if (document.activeElement === document.body) focusPage();
 }).observe(byId("strip"), { subtree: true, childList: true });
 
-// A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
-// may keep a module's failed load for the document's life.
-function go(a: app.App, fresh: boolean, heard: boolean, again = false): void {
-  const turn = ++latest;
-  void mount(a, fresh, heard, again, turn).catch((error: unknown) => {
-    if (turn !== latest) return;
-    console.warn("the page did not load", error);
-    void builds.lost().then((l) => {
-      if (turn !== latest) return;
-      host.failed(
-        l.type === "Moved"
-          ? el("p", { class: "problem" }, "Suzatary was updated: opening this page in the new version.")
-          : el(
-              "p",
-              { class: "problem" },
-              "This page could not be loaded. ",
-              el("button", { type: "button", class: "retry", onclick: builds.acts.reload }, "Reload"),
-            ),
+// What stands for a page whose code would not load (`newbuild.lost`); its Reload is a reload, as a browser may keep a
+// module's failed load for the document's life.
+async function unloaded(): Promise<HTMLElement> {
+  return (await builds.lost()).type === "Moved"
+    ? el("p", { class: "problem" }, "Suzatary was updated: opening this page in the new version.")
+    : el(
+        "p",
+        { class: "problem" },
+        "This page could not be loaded. ",
+        el("button", { type: "button", class: "retry", onclick: builds.acts.reload }, "Reload"),
       );
-    });
-  });
 }
+
+// The desk is the views module's: where that module would not load there is none to arrive at, and the view says so.
+const arrived = (fresh: boolean): void => void host.arrive(fresh).catch(async () => byId("view").replaceChildren(await unloaded()));
 
 let events: stream.T | null = null;
 
@@ -346,13 +342,11 @@ const leftThings = (chain: string): StripLeft[] =>
     if (n.type === "Reset") return { type: "Unread", copy: n.copy, words: n.words, drops, reset: resetting.has(n.copy) ? "running" : "offered" };
     return { ...n, words: unsent().refused.find((r) => r.name === n.name)?.words ?? null, drops };
   });
-const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
-  const shown = current?.shown();
+const factsOf = (d: desk.T, a: app.App, held: readonly StripThing[]): StripFacts => {
   return {
-    place: app.address(a),
-    secretary: shown?.secretary ?? { type: "Here" },
-    beside: [...(shown?.beside ?? [])],
-    talks: host.drawn().flatMap((l) => (l.route.type === "aside" ? [subject.now()] : l.route.type === "talk" ? [l.route.about] : [])),
+    place: d.shown().focused,
+    about: about(),
+    talks: onscreenNow().flatMap(({ route }) => (route.type === "talk" ? [route.about] : [])),
     link: streamOf(a.stream.link),
     held: [...held],
     syncing: lines.map((l) => ({ of: l.of, words: l.type === "Syncing" ? `${l.said} · ${percent(l.done / l.needed)}` : l.said })),
@@ -364,12 +358,14 @@ const factsOf = (a: app.App, held: readonly StripThing[]): StripFacts => {
 const repaint = (a: app.App): void => {
   if (glue === null) return;
   paint(chromeOf(glue, a));
-  if (unsentThings !== null) facts.told(factsOf(a, unsentThings));
+  if (unsentThings !== null && current !== null) facts.told(factsOf(current, a, unsentThings));
 };
 
+// Where the shell's own parts stand: over every window, always drawn.
+const outside: program.Placed = { shown: () => "Drawn", hear: () => () => {}, go: host.open };
 // The strip stands over every page and its host is there from the first paint; the bar of words, which the shell paints,
 // moves into the strip's own place for it once that is drawn.
-void program.mount("StripPage", {}, { box: () => byId("strip"), lane: "Shell", placed: host.over }).then((draw) => {
+void program.mount("StripPage", {}, { box: () => byId("strip"), lane: "Shell", placed: outside }).then((draw) => {
   draw(byId("strip"));
   byId("strip").querySelector(".tabslot")?.append(byId("tabbar"));
 });
@@ -383,9 +379,10 @@ shellAsksAfter(program.firstDrawn.then(() => new Promise<void>((done) => idle(do
 // Before the desk has read the address no page waits on the fold, so it is the shell's to ask.
 foldWhere(() => (current?.shown().here.fold === "Shown" ? "Page" : "Shell"));
 
-// The desk read an address. The box's fold, which carries what it rendered, is asked for beside a page's module, not
-// after it (once per tab).
-function arrive(here: DeskLeaf): void {
+// The desk read an address or took a press. The box's fold, which carries what it rendered, is asked for beside a page's
+// module, not after it (once per tab). Another page closes the sheet of More.
+function arrive({ here }: DeskShown): void {
+  if (!data.same(address.here(), here.route)) app.dispatch({ type: "More", open: false });
   address.read.dispatch(here.route);
   beacon.at(here.route);
   if (here.fold === "Shown") void ensureFold().catch(() => {});
@@ -402,13 +399,12 @@ function draw(a: app.App): void {
   }
   repaint(a);
   if (was === null) {
-    go(a, true, false);
+    arrived(false);
     idle(() => void time.date(a.zone, time.now()));
-  } else if (moved || app.address(was) !== app.address(a))
-    go(a, moved, true, !moved && a.again);
+  } else if (moved) arrived(true);
   // The served chains land after the first paint, and the list is titled by them, wherever the list is drawn.
   else if (was.served.join(" ") !== a.served.join(" ")) {
-    if (host.drawn().some((l) => pages.lists(l.route))) go(a, true, false, true);
+    if (onscreenNow().some((l) => pages.lists(l.route))) arrived(true);
     else host.forget((l) => pages.lists(l.route));
   }
 }
@@ -460,11 +456,7 @@ hosts.layersOn();
 tab.install();
 // The grouping and the filter the Todos page once kept on this device: nothing reads them, so their keys go.
 for (const gone of ["todos.by", "todos.filter"]) tab.cell(registers.kept, gone).set(null);
-// The first route may pin another chain than the remembered one the replica was loaded with.
-const loaded = app.now();
-app.dispatch({ type: "Replace", to: address.install(host.request) });
-address.settle();
-if (app.now().chain !== loaded.chain) forgetChainReplica();
+address.outside(host.open);
 // Before the first route, so the first paint is the last fold seen, in the right colours.
 restoreTheme();
 restoreFold();
@@ -486,7 +478,7 @@ bfcache.across(window, {
   open: () => {
     closeStores = storesync.listen(heardStore);
     connect();
-    go(app.now(), true, false, true);
+    arrived(true);
   },
 });
 const builds = newbuild.install((line) => app.dispatch({ type: "Build", line }));

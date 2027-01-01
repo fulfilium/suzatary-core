@@ -48,32 +48,20 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::todos::Flags>();
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Shown>();
-    d.visit::<suzatary_pages::desk::Opening>();
-    d.visit::<suzatary_pages::desk::Said>();
+    d.visit::<suzatary_pages::desk::Asked>();
     d.visit::<suzatary_pages::shell::Ask>();
     suzatary_pages::boundary(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();
-    d.visit::<viewtree::Navigate<String>>();
-    d.visit::<viewtree::Requested<String, suzatary_pages::desk::Origin>>();
-    let hosted = {
-        let mut h = Declarations::default();
-        h.visit::<tileshost::Drawing<()>>();
-        h.out
-    };
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
     out.push_str("import type { At, Verdicts } from \"./viewtree\"\n");
     out.push_str("import type * as prosopon from \"./prosopon\"\n");
-    out.push_str("import type { Drawing, Opens } from \"./tileshost\"\n");
     out.push_str("\nexport ");
     out.push_str(suzatary_api::wire::SPEC_NODE);
     out.push('\n');
-    d.out.retain(|decl| {
-        !viewtree::contract::declares(decl)
-            && !prosopon::contract::declares(decl)
-            && !viewtree::contract::declares_in(&hosted, decl)
-    });
+    d.out
+        .retain(|decl| !viewtree::contract::declares(decl) && !prosopon::contract::declares(decl));
     exported(&mut out, d.out);
     out.push_str(APPLICATION);
     out.push_str(&suzatary_pages::verdict::typescript());
@@ -139,7 +127,6 @@ fn a_refused_act_says_so_and_may_be_tapped_again() {
             reach: Reach::Writes,
             offsets: Vec::new(),
             keys: suzatary_pages::runtime::Keys::Touch,
-            opens: suzatary_pages::runtime::Opens::Over,
             clock: None,
             actor: None,
         },

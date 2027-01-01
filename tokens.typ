@@ -60,8 +60,8 @@
   // The lengths the layout reads: a thumb's
   // target, the divider, the body's gutter on each side, the window's edge (the bar across the
   // top from it, at the foot below it), the least width a list and a page read as a column each
-  // read well at, the secretary beside a page, a tab's width (the bar shows as many
-  // destinations as the room holds of them), the height of the row of crumbs over a page, and the
+  // read well at, a talk, a tab's width (the bar shows as many
+  // destinations as the room holds of them), the height of the names over a window, and the
   // reading column's measure. The tiles ask the room they stand in and the chrome asks the window:
   // two questions, no length ties them.
   space: space,
@@ -73,8 +73,8 @@
     list: 20em,
     column: 30em,
     beside: 22em,
-    crumb: 4em,
-    crumbs: 3em,
+    tab: 4em,
+    names: 3em,
     reading: 50em,
   ),
 )

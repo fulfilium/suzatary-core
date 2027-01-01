@@ -149,18 +149,15 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
 }
 
 fn at() -> impl Strategy<Value = conversation::At> {
-    let about = || ABOUT.to_owned();
     prop::sample::select(vec![
         conversation::At::Page {
             id: "talk".to_owned(),
             focus: true,
             at: None,
         },
-        conversation::At::Talk { about: about() },
-        conversation::At::Aside {
-            about: about().parse().ok(),
+        conversation::At::Talk {
+            about: ABOUT.to_owned(),
         },
-        conversation::At::Aside { about: None },
     ])
 }
 

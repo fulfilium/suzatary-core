@@ -1,21 +1,17 @@
-//! The places the bar offers, in its order: the one list the bar, the sheet, the crumbs and `g` read.
+//! The places the bar offers, in its order: the one list the bar, the sheet and `g` read.
 
 use components::{Can, Offers, Verb, offers};
 use serde::{Deserialize, Serialize};
+use tiles::Page as _;
 use ts_rs::TS;
 
-use tiles::Page;
 use viewtree::Stroke::Char;
 
-use crate::route::{Kind, Route};
-use crate::settings::Section;
-
-/// The date that names today's briefing in an address.
-pub(crate) const TODAY: &str = "today";
+use crate::route::{Kind, Page, Route};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Destination {
-    pub(crate) route: Route,
+    pub(crate) page: Page,
     pub(crate) label: &'static str,
     pub(crate) part: Part,
 }
@@ -32,39 +28,16 @@ pub(crate) enum Part {
 /// In the bar's order. Briefing is today's briefing.
 #[must_use]
 pub(crate) fn all() -> [Destination; 8] {
-    let at = |route, label, part| Destination { route, label, part };
+    let at = |page, label, part| Destination { page, label, part };
     [
-        at(Route::Todos, "Todos", Part::Places),
-        at(Route::Inbox { open: None }, "Inbox", Part::Places),
-        at(
-            Route::Secretary { topics: Vec::new() },
-            "Secretary",
-            Part::Places,
-        ),
-        at(
-            Route::Briefing {
-                date: TODAY.to_owned(),
-            },
-            "Briefing",
-            Part::Places,
-        ),
-        at(
-            Route::Mail {
-                query: String::new(),
-                account: String::new(),
-            },
-            "Mail",
-            Part::Places,
-        ),
-        at(
-            Route::Calendar {
-                date: String::new(),
-            },
-            "Calendar",
-            Part::Places,
-        ),
-        at(Route::Settings { at: Section::Top }, "Settings", Part::App),
-        at(Route::About, "About", Part::App),
+        at(Page::Todos, "Todos", Part::Places),
+        at(Page::Inbox, "Inbox", Part::Places),
+        at(Page::Secretary, "Secretary", Part::Places),
+        at(Page::Today, "Briefing", Part::Places),
+        at(Page::Mail, "Mail", Part::Places),
+        at(Page::Calendar, "Calendar", Part::Places),
+        at(Page::Settings, "Settings", Part::App),
+        at(Page::About, "About", Part::App),
     ]
 }
 
@@ -78,11 +51,11 @@ const MAIL: Verb = Verb::new("Mail", &[Char('m')]);
 pub(crate) fn go_to<M: Clone + 'static>(go: impl Fn(Route) -> M) -> Offers<M> {
     let [todos, inbox, secretary, briefing, mail, ..] = all();
     offers![
-        TODOS => Can::now(go(todos.route)),
-        INBOX => Can::now(go(inbox.route)),
-        SECRETARY => Can::now(go(secretary.route)),
-        BRIEFING => Can::now(go(briefing.route)),
-        MAIL => Can::now(go(mail.route)),
+        TODOS => Can::now(go(todos.page.into())),
+        INBOX => Can::now(go(inbox.page.into())),
+        SECRETARY => Can::now(go(secretary.page.into())),
+        BRIEFING => Can::now(go(briefing.page.into())),
+        MAIL => Can::now(go(mail.page.into())),
     ]
 }
 
@@ -97,27 +70,28 @@ pub(crate) struct Bar {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) struct Tab {
     pub(crate) label: String,
-    /// `#` first: the application's first page, whose press opens the application as the person left it.
+    /// `#` first: the application's first page, whose press goes to it.
     pub(crate) href: String,
     pub(crate) route: Route,
     pub(crate) part: Part,
     pub(crate) stands: Standing,
 }
 
-/// The destination whose first page is `first`, as the bar draws it.
-#[must_use]
-pub(crate) fn tab(first: &Route, stands: Standing) -> Tab {
-    let d = of(first);
-    Tab {
-        label: d.label.to_owned(),
-        href: first.href(),
-        route: d.route,
-        part: d.part,
-        stands,
+impl Tab {
+    #[must_use]
+    pub(crate) fn of(d: Destination, stands: Standing) -> Tab {
+        let route = Route::from(d.page);
+        Tab {
+            label: d.label.to_owned(),
+            href: route.href(),
+            route,
+            part: d.part,
+            stands,
+        }
     }
 }
 
-/// Where a destination stands: in the focused pane, in another pane on the screen, or on neither.
+/// Where a destination stands: with the page in focus, elsewhere on the screen, or on neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "TabStanding")]
 pub(crate) enum Standing {
@@ -126,39 +100,37 @@ pub(crate) enum Standing {
     Away,
 }
 
-/// The word a crumb names a page by: a page of its own kind by what it is, a day's briefing by its
+/// The word a page is named by over its window: a page of its own kind by what it is, a day's briefing by its
 /// date, an application's first page by the bar's word.
 #[must_use]
-pub(crate) fn word(route: &Route) -> String {
-    match route {
-        Route::Todo { .. } => "Todo",
-        Route::Typst { .. } => "Typst",
-        Route::Message { .. } => "Message",
-        Route::Thread { .. } => "Thread",
-        Route::Briefing { date } if date != TODAY => date,
-        Route::Briefings => "Earlier briefings",
-        Route::Conversation { .. } => "Conversation",
-        Route::Conversations => "Conversations",
-        Route::Memory => "Memory",
-        Route::Aside => "Secretary",
-        Route::Talk { .. } => "Talk",
-        Route::Todos
-        | Route::Add { .. }
-        | Route::Inbox { .. }
-        | Route::Mail { .. }
-        | Route::About
-        | Route::Settings { .. }
-        | Route::Briefing { .. }
-        | Route::Calendar { .. }
-        | Route::Secretary { .. }
-        | Route::Unknown { .. } => of(route).label,
+pub(crate) fn word(page: &Page) -> String {
+    match page {
+        Page::Todo { .. } => "Todo",
+        Page::Typst => "Typst",
+        Page::Message { .. } => "Message",
+        Page::Thread { .. } => "Thread",
+        Page::Briefing { date } => date,
+        Page::Briefings => "Earlier briefings",
+        Page::Conversation { .. } => "Conversation",
+        Page::Conversations => "Conversations",
+        Page::Memory => "Memory",
+        Page::Talk { .. } => "Talk",
+        Page::Todos
+        | Page::Inbox
+        | Page::Mail
+        | Page::Today
+        | Page::Calendar
+        | Page::Secretary
+        | Page::Settings
+        | Page::About
+        | Page::Unknown { .. } => of(page).label,
     }
     .to_owned()
 }
 
 /// The destination a page belongs to by what it is, whatever way led to it.
 #[must_use]
-pub(crate) fn of(route: &Route) -> Destination {
+pub(crate) fn of(page: &Page) -> Destination {
     let [
         todos,
         inbox,
@@ -169,10 +141,10 @@ pub(crate) fn of(route: &Route) -> Destination {
         settings,
         about,
     ] = all();
-    match route.kind() {
+    match page.kind() {
         Kind::Todos | Kind::Typst | Kind::Todo | Kind::Unknown => todos,
         Kind::Inbox => inbox,
-        Kind::Secretary | Kind::Conversation | Kind::Memory | Kind::Aside | Kind::Talk => secretary,
+        Kind::Secretary | Kind::Conversation | Kind::Memory | Kind::Talk => secretary,
         Kind::Briefing | Kind::Briefings => briefing,
         Kind::Mail | Kind::Message => mail,
         Kind::Calendar => calendar,
@@ -194,7 +166,8 @@ mod tests {
     #[test]
     fn every_destination_is_a_route_that_parses() {
         for d in all() {
-            assert_eq!(Route::parse(&d.route.href()), d.route, "{}", d.label);
+            let route = Route::from(d.page);
+            assert_eq!(Route::parse(&route.href()), route, "{}", d.label);
         }
         let rank = |p: &Part| match p {
             Part::Places => 0,
@@ -231,7 +204,7 @@ mod tests {
         let places: Vec<(String, Route)> = all()
             .into_iter()
             .take(reached.len())
-            .map(|d| (d.label.to_owned(), d.route))
+            .map(|d| (d.label.to_owned(), d.page.into()))
             .collect();
         assert_eq!(reached, places);
     }

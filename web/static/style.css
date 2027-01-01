@@ -336,13 +336,6 @@ footer {
   }
 }
 
-/* The bar's tabs, and beside them the press that puts an application in a pane of its own. */
-.tabsbeside {
-  display: flex;
-  align-items: center;
-  gap: var(--s-6);
-}
-
 /* The panel's things, most urgent first; a line between two, and none under the last. */
 .elsewhere {
   padding-block: var(--s-3);
@@ -406,7 +399,7 @@ footer {
   font-weight: 600;
 }
 
-/* On the screen in another pane, without the focus. */
+/* On the screen in another window, without the focus. */
 .tab.shown > .tablabel,
 .morelink.shown {
   text-decoration: underline;
@@ -1610,28 +1603,9 @@ footer {
   max-width: none;
 }
 
-/* The row's crumbs start where the page under them does. */
-.prosopon-crumbs {
-  padding-inline: var(--s-near);
-}
-
-/* The link that closes a pane (`web/src/shell/spec.ts`), pinned at the head of the pane's first page. */
-.tilehead {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  justify-content: flex-end;
-  background: var(--ground);
-}
-
-.prosopon-tile:has(> .tilehead) {
-  --tilehead: var(--tap);
-}
-
 /* The tile scrolls itself, so what pins inside it pins to the tile. */
 .prosopon-tiled .actrow {
-  top: var(--tilehead, 0px);
+  top: 0;
   margin-top: 0;
 }
 
@@ -4307,7 +4281,7 @@ h1[tabindex="-1"]:focus {
    measured off this row too: pinned at `--head`, it would push itself down the page. */
 .prosopon-tiled .panelheader {
   position: sticky;
-  top: var(--tilehead, 0px);
+  top: 0;
   z-index: 2;
 }
 

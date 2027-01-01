@@ -1,82 +1,94 @@
 // What the app tells the framework's tiles host (`../prosopon/tiles`): its circuit is the desk and its pages are the table's.
 
-import type { DeskLeaf } from "../wire/generated/pages"
+import type { DeskAsked, DeskLeaf } from "../wire/generated/pages"
 import type { tiles } from "../prosopon/tiles"
 import desk from "./desk"
 import pages from "../pages/table"
 import address from "./address"
-import tokens from "../view/tokens"
-import names from "../prosopon/names"
-import { el } from "../view/dom"
+import data from "../algebra/data"
 
 export namespace spec {
   type Around = {
-    // The desk as this device last kept it.
+    // The desktop as this device last kept it.
     readonly kept: () => string | null
+    // The desk arrived at an address or took a press, before anything is drawn for it, also where nothing will be.
+    readonly stepped: (desk: desk.T) => void
+    // The windows were drawn.
     readonly moved: () => void
-    readonly arrived: (desk: desk.T) => void
-    readonly close: desk.T["close"]
+    readonly unloaded: () => Promise<HTMLElement>
   }
 
-  // The link that closes the pane whose first page stands in `root`: at its head while another pane stands beside it. Its
-  // address is the desk without the pane, for a tab of its own; the press names the pane to the desk.
-  const closing = (root: HTMLElement, place: tiles.Place<DeskLeaf>, close: desk.T["close"]): (() => void) => {
-    const link = el("a", { class: names.of("button") })
-    link.addEventListener("click", e => {
-      const closes = place.closes()
-      if (address.followed(e) === null || closes === null) return
-      e.preventDefault()
-      close(closes.app.href)
-    })
-    const head = el("div", { class: "tilehead" }, link)
-    const draw = (): void => {
-      const closes = place.closes()
-      if (closes === null) return head.remove()
-      link.textContent = `Close ${closes.app.label}`
-      link.setAttribute("href", closes.to)
-      if (!head.isConnected) root.prepend(head)
-    }
-    draw()
-    return place.hear(draw)
-  }
-
-  export const of = (view: HTMLElement, module: () => Promise<desk.Glue>, around: Around): tiles.Spec<DeskLeaf, desk.T> => {
+  export const of = (module: () => Promise<desk.Glue>, around: Around): tiles.Spec<DeskLeaf, desk.T> => {
     let glue: desk.Glue | null = null
+    // The pages on the screen or behind it: each looks again how it is read after every step, also one that moved nothing.
+    const mounted = new Set<(d: desk.T) => void>()
+    const begun = async (): Promise<desk.T> => {
+      glue = await module()
+      const d = desk.start(glue, around.kept())
+      const after = <A extends readonly unknown[], R>(step: (...a: A) => R) => (...a: A): R => {
+        const stepped = step(...a)
+        around.stepped(d)
+        mounted.forEach(look => look(d))
+        return stepped
+      }
+      return { ...d, arrives: after(d.arrives), pressed: after(d.pressed) }
+    }
+    let current: desk.T | null = null
+    const asked = (page: string): DeskAsked => {
+      if (current === null) throw new Error("a page is loaded only once the desk stands")
+      return current.asked(page)
+    }
     return {
-      start: async (url, room) => {
-        glue = await module()
-        return desk.start(glue, { url, ...room, kept: around.kept() }, view, address.navigate)
+      start: async () => {
+        current = await begun()
+        return current
       },
-      arrived: around.arrived,
       moved: around.moved,
       kept: json => {
         if (glue === null) throw new Error("the desk keeps pages only once it has started")
         return glue.running_kept(json)
       },
-      load: async (leaf, mount) => {
-        const draw = await pages.load(leaf.route, { box: mount.box, placed: mount.place, layer: mount.layer })
+      load: async (leaf, { box, place, layer }) => {
+        const load = (a: DeskAsked): ReturnType<typeof pages.load> => pages.load(a.route, { box, placed: place, layer })
+        const page = place.page()
+        let was = asked(page)
+        let draw = await load(was)
         return root => {
           root.dataset["leaf"] = leaf.href
-          const page = draw(root)
-          const unhear = closing(root, mount.place, around.close)
-          return { destroy: () => (unhear(), page.destroy()) }
+          const unhear = address.hearOpens(root, (href, e) => {
+            e.preventDefault()
+            place.go(address.written(href))
+          })
+          let drawn = draw(root)
+          const look = (d: desk.T): void => {
+            const now = d.asked(page)
+            if (data.same(now, was)) return
+            was = now
+            if (pages.hears(now.route)) return
+            void Promise.resolve(load(now)).then(next => {
+              if (was !== now || !mounted.has(look)) return
+              drawn.destroy()
+              drawn = next(root)
+            })
+          }
+          mounted.add(look)
+          // What was asked while the page's code came.
+          if (current !== null) look(current)
+          return {
+            destroy: () => {
+              mounted.delete(look)
+              unhear()
+              drawn.destroy()
+            },
+          }
         }
       },
-      crumbs: row => row.crumbs.map(c => el("a", { href: c.to, "aria-current": c.at === "Drawn" ? "page" : null }, c.leaf.label)),
-      links: (on, open) => {
-        on.addEventListener("click", e => {
-          const href = address.followed(e)
-          if (href === null) return
-          e.preventDefault()
-          open(href, e)
-        })
-        address.hearOpens(on, (href, e) => {
-          e.preventDefault()
-          open(href, e)
-        })
-      },
-      tap: tokens.measure.tap,
-      words: { crumbs: "Where this page stands", divider: "Resize the tiles either side" },
+      unloaded: around.unloaded,
+      name: leaf => leaf.label,
+      address: () => address.written(window.location.hash) || "/",
+      url: to => `#${to}`,
+      fragment: address.written,
+      words: { names: "Where this is", close: name => `Close ${name}`, line: "Resize the windows" },
     }
   }
 }

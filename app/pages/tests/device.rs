@@ -49,7 +49,6 @@ fn on(signing: &serde_json::Value) -> Model {
             reach: Reach::Writes,
             offsets: Vec::new(),
             keys: suzatary_pages::runtime::Keys::Touch,
-            opens: suzatary_pages::runtime::Opens::Over,
             clock: None,
             actor: None,
         },

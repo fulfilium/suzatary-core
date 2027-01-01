@@ -5,12 +5,14 @@
 //! exist in bookmarks, notifications and older builds. As in the generated half of `hashes.json`,
 //! a link whose text or route spells a letter or a byte past ASCII as an escape is left out: the
 //! published tree refuses a file of many, and `hashes.json`'s hand-written cases hold them. The
-//! links with a `ref=`, which no page reads any more, are in `hashes.json`: each opens its page.
+//! links with a `ref=`, which no page reads any more, the links with a bare `~` (an address of the
+//! desktop ends its page there, so it prints as `%7E`) and `#/aside` (the secretary's own page) are
+//! in `hashes.json`: each opens its page.
 
 use proptest::prelude::*;
-use suzatary_pages::route::Route;
+use suzatary_pages::route::{Page, Route};
 use suzatary_pages::settings::Section;
-use tiles::{Address, Home, Policy, Px, Viewport};
+use tiles::{Address, Home, application};
 
 /// A word with bytes that need escaping, and some that are malformed escapes.
 fn word() -> impl Strategy<Value = String> {
@@ -18,7 +20,7 @@ fn word() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 0..4).prop_map(|p| p.concat())
 }
 
-/// Every variant, by `variant`'s exhaustive match.
+/// Every variant; `every_variant_is_drawn` stops compiling where one is added and not drawn here.
 fn route() -> impl Strategy<Value = Route> {
     let w = word;
     let words = || prop::collection::vec(word(), 0..3);
@@ -44,16 +46,25 @@ fn route() -> impl Strategy<Value = Route> {
         Just(Route::Conversations),
         (w(), any::<bool>(), prop::option::of(0..=(1u64 << 53) - 1))
             .prop_map(|(id, focus, at)| Route::Conversation { id, focus, at }),
-        Just(Route::Aside),
         w().prop_map(|about| Route::Talk { about }),
         w().prop_map(|hash| Route::Unknown { hash }),
+    ]
+}
+
+/// A route's print, the same print cut or extended, or a string of its own.
+pub(super) fn hash() -> impl Strategy<Value = String> {
+    prop_oneof![
+        route().prop_map(|r| r.href()),
+        (route(), word()).prop_map(|(r, w)| format!("{}{w}", r.href())),
+        (route(), 0usize..12).prop_map(|(r, n)| r.href().chars().take(n).collect()),
+        word(),
     ]
 }
 
 /// A variant added to `Route` stops this match from compiling: the reminder to draw it in `route`.
 #[test]
 fn every_variant_is_drawn() {
-    let variant = |r: &Route| match r {
+    let _ = |r: &Route| match r {
         Route::Todos
         | Route::Add { .. }
         | Route::Todo { .. }
@@ -71,26 +82,9 @@ fn every_variant_is_drawn() {
         | Route::Memory
         | Route::Conversations
         | Route::Conversation { .. }
-        | Route::Aside
         | Route::Talk { .. }
         | Route::Unknown { .. } => (),
     };
-    Route::applications().iter().for_each(variant);
-}
-
-/// A route's print, the same print cut or extended, or a string of its own.
-pub(super) fn hash() -> impl Strategy<Value = String> {
-    prop_oneof![
-        route().prop_map(|r| r.href()),
-        (route(), word()).prop_map(|(r, w)| format!("{}{w}", r.href())),
-        (route(), 0usize..12).prop_map(|(r, n)| r.href().chars().take(n).collect()),
-        word(),
-    ]
-}
-
-/// Any room, down to nothing tall: height takes no tile away.
-pub(super) fn viewport() -> impl Strategy<Value = Viewport> {
-    (200u32..2400, 0u32..1600).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
 }
 
 #[derive(serde::Deserialize)]
@@ -128,7 +122,7 @@ struct Link {
 fn every_link_that_exists_reads_and_prints_as_it_did() {
     let links: Vec<Link> =
         serde_json::from_str(include_str!("../links.json")).expect("links.json is a list of links");
-    assert!(links.len() > 190);
+    assert!(links.len() > 180);
     let moved: Vec<(String, String, serde_json::Value)> = links
         .into_iter()
         .filter_map(|l| {
@@ -172,13 +166,6 @@ fn spells(s: &str) -> bool {
     })
 }
 
-/// A hash with a `~` before `|`, `-` or `>` is read as an address with a tree, damaged or not, and
-/// stands for its head when the tree does not read; one that ends with `~*` is a tree of one page.
-/// A route prints none of these: it spells such a `~` as `%7E`.
-fn bare(h: &str) -> bool {
-    !(["~|", "~-", "~>"].iter().any(|tree| h.contains(tree)) || h.ends_with("~*"))
-}
-
 proptest! {
     /// A card or setup step is one place, and its address opens that card on a cold load: the
     /// route it parses to names the same id, whichever of an object name's characters it holds.
@@ -193,35 +180,27 @@ proptest! {
 
 proptest! {
     /// `print` is a section of `parse`: a route parsed from any hash prints as a hash that parses
-    /// back to it, so every link the app writes reads as the page it names, to the desk also, whatever
-    /// `~` stands in the words of the page.
+    /// back to it, and holds no `~`, where an address of the desktop ends its page.
     #[test]
     fn a_printed_route_parses_back(h in hash()) {
         let r = Route::parse(&h);
         prop_assert_eq!(Route::parse(&r.href()), r.clone());
-        prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r.clone()));
-        if !matches!(r, Route::Unknown { .. }) {
-            let desk = tiles::parse(&r.print(), &tiles::Desk::new(&Route::Todos, Policy::default()));
-            prop_assert_eq!(desk.focused().page(), &r);
-        }
+        prop_assert!(!r.href().contains('~'));
     }
 
-    /// A bare hash focuses its route, and the desk prints as the same bare hash.
+    /// A page's plain link leads to it, and its print reads back as it.
     #[test]
-    fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
-        let r = Route::parse(&h);
-        let desk = tiles::parse(h.trim_start_matches('#'), &tiles::Desk::new(&Route::Todos, Policy::default()));
-        prop_assert_eq!(desk.focused().page(), &r);
-        prop_assert_eq!(tiles::print(&desk), r.print());
+    fn a_page_s_plain_link_leads_to_it(h in hash()) {
+        let page = Route::parse(&h).page();
+        prop_assert_eq!(Route::from(page.clone()).page(), page.clone());
+        prop_assert_eq!(Page::parse(&page.print()), Some(page));
     }
 
-    /// Every route's `home` chain ends at an application, in as many steps as a path holds pages after
-    /// its first.
+    /// Every page's `home` chain ends at a page that is its own home.
     #[test]
     fn every_chain_ends_at_an_application(h in hash()) {
-        let r = Route::parse(&h);
-        let ends = (0..Policy::default().more().get()).fold(r.clone(), |at, _| at.home());
-        prop_assert!(Route::applications().contains(&ends), "{:?} ends at {:?}", r, ends);
+        let first = application(&Route::parse(&h).page());
+        prop_assert_eq!(first.home(), first);
     }
 }
 

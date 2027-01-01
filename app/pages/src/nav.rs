@@ -58,7 +58,7 @@ pub(crate) struct Nav {
     more: More,
 }
 
-/// What the sheet's state and the tab hold, beside the desk's bar.
+/// What the sheet's state and the tab hold, beside which tab the page stands in.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(rename = "NavStanding")]
 pub(crate) struct Standing {

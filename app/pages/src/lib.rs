@@ -21,6 +21,8 @@ pub mod conversations;
 pub mod desk;
 mod destination;
 mod digest;
+#[cfg(target_arch = "wasm32")]
+mod door;
 mod editing;
 mod elsewhere;
 mod erasure;
@@ -202,42 +204,6 @@ viewtree::export_element!(ConversationsPage = keyed::Offering<conversations::Con
 viewtree::export_element!(StripPage = strip::Strip);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(UnknownPage = keyed::Offering<unknown::Unknown>);
-#[cfg(target_arch = "wasm32")]
-viewtree::export_application!(Desk = desk::Desk);
-
-/// The desk's lines, beside the application's own door: `by` is JSON of `tileshost.ts`'s `Pull`.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
-impl Desk {
-    /// Moves a line.
-    /// # Errors
-    /// A bad `by`.
-    pub fn pull(
-        &mut self,
-        before: u32,
-        after: u32,
-        by: &str,
-    ) -> Result<Vec<u8>, wasm_bindgen::JsError> {
-        let line = (before.into(), after.into());
-        let by = serde_json::from_str(by)?;
-        Ok(self.host.sent(desk::Msg::Pull { line, by }))
-    }
-
-    /// Draws a held line.
-    /// # Errors
-    /// A bad `by`.
-    pub fn pulling(
-        &self,
-        before: u32,
-        after: u32,
-        by: &str,
-    ) -> Result<String, wasm_bindgen::JsError> {
-        let line = (before.into(), after.into());
-        let by = serde_json::from_str(by)?;
-        Ok(serde_json::to_string(&self.host.model().pulling(line, by))?)
-    }
-}
-
 #[cfg(target_arch = "wasm32")]
 viewtree::export_circuit!(
     Onscreen = onscreen::Fold,

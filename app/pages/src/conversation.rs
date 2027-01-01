@@ -69,11 +69,6 @@ pub enum At {
     },
     /// The talk about the thing `about` names.
     Talk { about: String },
-    /// The secretary about the page a person was in last: `about` is `Local::Subject` as it stands.
-    Aside {
-        #[ts(type = "string | null")]
-        about: Option<Reference>,
-    },
 }
 
 #[derive(Debug, Clone)]
@@ -82,8 +77,6 @@ enum Stands {
     /// The secretary about one thing. About a card it is the card's own conversation, and the card
     /// stands above the talk about it.
     Talk(Option<Reference>),
-    /// The same about the page a person was in last, whatever it comes to be.
-    Aside(Option<Reference>),
 }
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -108,10 +101,9 @@ pub enum Hold {
     Shelf,
     Rested,
     Late,
-    About,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late, About);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -412,7 +404,7 @@ pub enum Conversation {}
 impl Stands {
     fn about(&self) -> Option<&Reference> {
         match self {
-            Stands::Talk(about) | Stands::Aside(about) => about.as_ref(),
+            Stands::Talk(about) => about.as_ref(),
             Stands::Page => None,
         }
     }
@@ -451,29 +443,6 @@ pub(crate) fn talked_in(about: Option<&Reference>) -> String {
 fn panel(about: Option<&Reference>) -> (String, String) {
     let named = about.map(ToString::to_string).unwrap_or_default();
     (format!("panel/{named}"), talked_in(about))
-}
-
-/// The page a person was in last is another: the secretary opens about it as it would by itself, with
-/// the question a person is writing.
-fn hear_about(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
-    match (&m.stands, read::<Option<Reference>>(reading)) {
-        (Stands::Aside(thing), Reading::Val { v: about }) if *thing != about => {
-            let writing = m.composer.clone().turned(about.as_ref());
-            let (next, effects) = Conversation::init(Flags {
-                context: m.context.clone(),
-                at: At::Aside { about },
-            });
-            *m = Model {
-                composer: writing,
-                ..next
-            };
-            effects
-        }
-        (
-            Stands::Aside(_) | Stands::Talk(_) | Stands::Page,
-            Reading::Val { .. } | Reading::Loading | Reading::Error { .. },
-        ) => Vec::new(),
-    }
 }
 
 fn again_window(m: &Model) -> Effect {
@@ -576,12 +545,6 @@ impl Program for Conversation {
                 let (route, id) = panel(about.as_ref());
                 let composer = Composer::of(&id, about.as_ref());
                 (route, id, Stands::Talk(about), composer, false, None)
-            }
-            At::Aside { about } => {
-                let (route, id) = panel(about.as_ref());
-                // One question whatever page it stands beside, so a press on another page loses no word.
-                let composer = Composer::of(DEFAULT.as_str(), None).turned(about.as_ref());
-                (route, id, Stands::Aside(about), composer, false, None)
             }
         };
         let mut m = Model {
@@ -712,10 +675,6 @@ impl Program for Conversation {
             watch(Hold::Uploads, Local::Uploads),
             watch(Hold::Late, Local::Late),
         ])
-        .chain(match m.stands {
-            Stands::Aside(_) => Some(watch(Hold::About, Local::Subject)),
-            Stands::Talk(_) | Stands::Page => None,
-        })
         .collect()
     }
 
@@ -830,7 +789,7 @@ impl Program for Conversation {
         .map(Msg::Composer);
         let foot = m.cards.shared().foot();
         match &m.stands {
-            Stands::Talk(about) | Stands::Aside(about) => {
+            Stands::Talk(about) => {
                 let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
                 let card = card.map(|card| view! { Div "panelcard" [card] });
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
@@ -1145,11 +1104,6 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => m.restore.rested(reading),
-        Input::Held {
-            ask: Hold::About,
-            reading,
-            ..
-        } => hear_about(m, reading),
         Input::Moved { .. } | Input::Kept { .. } | Input::Changed { .. } => Vec::new(),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),

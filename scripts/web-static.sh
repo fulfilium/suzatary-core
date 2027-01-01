@@ -144,11 +144,11 @@ fi
 
 echo "==> no instant is cut to UTC's day"
 
-# Only web/src/shell/address.ts writes `location` or `history`: a page that set the hash itself
-# would write a place the log never held, and back would skip it.
-writers=$(grep -rnE --binary-files=text --include='*.ts' 'location\.(hash|href)[[:space:]]*=[^=]|location\.(replace|assign)\(|history\.(pushState|replaceState|back|forward|go)\(' web/src | grep -v '^web/src/shell/address.ts:' || true)
+# The framework's host (web/src/prosopon/tiles.ts) keeps the browser's history, and web/src/shell/address.ts leaves the
+# document: a page that set the hash itself would write a place the desk never held, and Back would skip it.
+writers=$(grep -rnE --binary-files=text --include='*.ts' 'location\.(hash|href)[[:space:]]*=[^=]|location\.(replace|assign)\(|history\.(pushState|replaceState|back|forward|go)\(' web/src | grep -vE '^web/src/(shell/address[.]ts|prosopon/tiles[.]ts):' || true)
 if [[ -n "$writers" ]]; then
-  echo "web-static.sh: only web/src/shell/address.ts writes the address — call address.navigate or address.back:" >&2
+  echo "web-static.sh: only the framework's host writes the address — ask the desk with its `open`, or leave with address.leave:" >&2
   echo "$writers" >&2
   exit 1
 fi

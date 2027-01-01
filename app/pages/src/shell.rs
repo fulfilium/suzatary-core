@@ -51,6 +51,6 @@ pub fn answer(a: Ask) -> Answered {
             route,
             chain,
             named,
-        } => Answered::Subject(subject::of(&route, &chain, named.as_deref())),
+        } => Answered::Subject(subject::of(&route.page(), &chain, named.as_deref())),
     }
 }

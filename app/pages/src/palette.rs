@@ -196,7 +196,14 @@ impl Find {
     pub(crate) fn open() -> Find {
         let places = destination::all()
             .into_iter()
-            .map(|d| Row::new(d.label, "go", &format!("go {}", d.label), Then::Go(d.route)))
+            .map(|d| {
+                Row::new(
+                    d.label,
+                    "go",
+                    &format!("go {}", d.label),
+                    Then::Go(d.page.into()),
+                )
+            })
             .collect();
         Find {
             stage: Stage::Opening,
