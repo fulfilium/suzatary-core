@@ -12,7 +12,7 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::effect_name::EffectName;
 use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
-use suzatary_base::refusal::{Answered, Refusal};
+use suzatary_base::refusal::{Answered, Refusal, Status};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
 use suzatary_cards::secretary::{connections, consent};
@@ -21,7 +21,7 @@ use suzatary_connect::connect::{Connection, Params, Reach, RoutineId, TemplateId
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::Secrets;
 use suzatary_connect::settings::{Declaration, Help, Verify};
-use suzatary_connect::settings::{Edits, Settable, Settables, Writes};
+use suzatary_connect::settings::{EditError, Edits, Settable, Settables, Writes};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
@@ -43,6 +43,7 @@ use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_inbox::secretary::sign_in::{Sessions, SignInUrl};
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_inbox::secretary::tapped::Tapped;
+use suzatary_inbox::secretary::turn::{Asking, Carried};
 use suzatary_inbox::secretary::{changes, decide, inbox, responded, stamp};
 use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_lines::secretary::spoken::Plain;
@@ -105,6 +106,8 @@ pub struct Cards<'a> {
     pub settables: &'a Settables,
     /// The bundles the release ships, whose setups word a card.
     pub release: &'a Release,
+    /// The program that performs a card, which a mistake of ours is noted of.
+    pub build: &'a str,
 }
 
 /// The chains a standing changeset names, each folded once.
@@ -896,11 +899,11 @@ fn performed(
             then,
         ),
         Prepared::Code { url, code, name } => coded(effectors, url, code, &name, then),
-        Prepared::Connect(connection) => connected(effectors.edits, connection),
+        Prepared::Connect(connection) => connected(cards, effectors.edits, connection),
         Prepared::Disconnect { connection, mail } => {
             disconnected(effectors, cards, connection, mail, then)
         }
-        Prepared::Grant { plugin, origin } => granted(effectors.edits, plugin, origin),
+        Prepared::Grant { plugin, origin } => granted(cards, effectors.edits, plugin, origin),
         Prepared::UnlockStore => store_answers(caps.secretary.secrets, cards.settables),
         Prepared::Erase(keys) => erased(caps, id, keys, tap)?,
         Prepared::Afresh { conversation, turn } => {
@@ -922,26 +925,28 @@ fn performed(
         } => trusted(enrolling, enrolment, &endorsed),
         Prepared::Begin { act, allowing } => {
             // Written before the act: allowing a site is a decision about the site.
-            allowed(effectors.edits, allowing)?;
-            // The tap is the consent, minted by the gate, never from a request field.
-            effectors.performer.begin(
-                id,
-                index,
-                &object.id,
-                &object.asked.proposer,
-                act,
-                Consent::given_by_tap(tap),
-            )
+            match allowed(effectors.edits, allowing) {
+                // The tap is the consent, minted by the gate, never from a request field.
+                Ok(()) => effectors.performer.begin(
+                    id,
+                    index,
+                    &object.id,
+                    &object.asked.proposer,
+                    act,
+                    Consent::given_by_tap(tap),
+                ),
+                Err(failed) => unedited(cards, "nothing was allowed", &failed),
+            }
         }
         Prepared::Remember { held, remembering } => {
-            remembered(&held, caps.secretary.clock, id, index, remembering)
+            remembered(cards, &held, caps.secretary.clock, (id, index), remembering)
         }
         Prepared::Retract { held, node } => {
             match held.retract(node, caps.secretary.clock.now(), tap) {
                 Ok(_) => Performed::Done(Done::Acted {
                     what: "retracted the summary; it is written again from your lines".to_owned(),
                 }),
-                Err(refusal) => Performed::Tried(Tried::of(&refusal)),
+                Err(refusal) => unmade(cards, &refusal),
             }
         }
         Prepared::Decide(draft) => decide::performed(caps.secretary.decides(), draft, tap.who()),
@@ -1306,8 +1311,42 @@ fn secret(
     }
 }
 
+/// A mistake of ours stopped a yes: it is written to the upkeep chain first, so that the card says
+/// it is noted only where it is.
+fn fault(cards: &Cards<'_>, reason: String) -> Performed {
+    let noted = secretary::faults::note(cards.chains, cards.deployment, &reason)
+        .inspect_err(|failed| tracing::warn!(%reason, %failed, "tap: a mistake is not noted"))
+        .ok()
+        .flatten()
+        .map_or_else(String::new, |row| row.to_string());
+    Performed::Tried(Tried::Fault {
+        reason,
+        version: cards.build.to_owned(),
+        noted,
+    })
+}
+
+/// What a refusal of something that stays on this box comes to.
+fn unmade(cards: &Cards<'_>, refused: &Refusal) -> Performed {
+    if refused.status() == Status::Internal {
+        fault(cards, refused.message().to_owned())
+    } else {
+        Performed::Tried(Tried::of(refused))
+    }
+}
+
+/// What an edit of the instance file that wrote nothing comes to. A person wrote none of that
+/// file's tables through a card, so only a connection's own refusal is theirs to read.
+fn unedited(cards: &Cards<'_>, nothing: &str, failed: &EditError) -> Performed {
+    let reason = format!("{nothing}: {failed}");
+    match failed {
+        EditError::Io(_) | EditError::Malformed(_) => fault(cards, reason),
+        EditError::Connection(_) => Performed::Tried(Tried::NotSent { reason }),
+    }
+}
+
 /// Write a connection's table; a refusal wrote nothing, so tapping again is safe.
-fn connected(edits: &dyn Edits, connection: &Connection) -> Performed {
+fn connected(cards: &Cards<'_>, edits: &dyn Edits, connection: &Connection) -> Performed {
     match edits.add_connection(connection) {
         Ok(()) => {
             let worded = connection.worded(&edits.release());
@@ -1315,9 +1354,7 @@ fn connected(edits: &dyn Edits, connection: &Connection) -> Performed {
                 what: format!("connected {}: wrote {}", worded.key(), worded.writes()),
             })
         }
-        Err(failed) => Performed::Tried(Tried::NotSent {
-            reason: format!("nothing was written: {failed}"),
-        }),
+        Err(failed) => unedited(cards, "nothing was written", &failed),
     }
 }
 
@@ -1330,10 +1367,9 @@ fn disconnected(
     then: &mut Option<Then>,
 ) -> Performed {
     let key = connection.key();
-    let Ok(before) = removing.edits.declared() else {
-        return Performed::Tried(Tried::NotSent {
-            reason: "nothing was removed: the instance file does not read".to_owned(),
-        });
+    let before = match removing.edits.declared() {
+        Ok(before) => before,
+        Err(failed) => return unedited(cards, "nothing was removed", &failed),
     };
     let account = connection
         .mail_address()
@@ -1355,9 +1391,7 @@ fn disconnected(
         .filter_map(|name| Settable::mint(&declared, name).ok())
         .collect();
     if let Err(failed) = removing.edits.remove_connection(connection) {
-        return Performed::Tried(Tried::NotSent {
-            reason: format!("nothing was removed: {failed}"),
-        });
+        return unedited(cards, "nothing was removed", &failed);
     }
     let cleared = match removing.edits.declared() {
         Ok(after) => {
@@ -1397,28 +1431,26 @@ fn disconnected(
     Performed::Done(Done::Acted { what })
 }
 
-fn granted(edits: &dyn Edits, plugin: &PluginName, origin: &Origin) -> Performed {
+fn granted(
+    cards: &Cards<'_>,
+    edits: &dyn Edits,
+    plugin: &PluginName,
+    origin: &Origin,
+) -> Performed {
     match edits.add_origin(plugin, origin) {
         Ok(()) => Performed::Done(Done::Acted {
             what: format!("the {plugin} plugin may reach {origin}"),
         }),
-        Err(failed) => Performed::Tried(Tried::NotSent {
-            reason: format!("nothing was written: {failed}"),
-        }),
+        Err(failed) => unedited(cards, "nothing was written", &failed),
     }
 }
 
-fn allowed(edits: &dyn Edits, allowing: Allowing<'_>) -> Result<(), Refusal> {
+fn allowed(edits: &dyn Edits, allowing: Allowing<'_>) -> Result<(), EditError> {
     match allowing {
         Allowing::Once => Ok(()),
-        Allowing::Rule(rule) => edits
-            .allow_web(rule)
-            .map_err(|failed| Refusal::internal(format!("could not allow {rule}: {failed}"))),
+        Allowing::Rule(rule) => edits.allow_web(rule),
         Allowing::Document(path) => {
-            let folder = suzatary_inbox::secretary::acts::folder_of(path);
-            edits
-                .allow_drive(&folder)
-                .map_err(|failed| Refusal::internal(format!("could not allow {folder}: {failed}")))
+            edits.allow_drive(&suzatary_inbox::secretary::acts::folder_of(path))
         }
     }
 }
@@ -1837,10 +1869,10 @@ fn signed_in(
 
 /// Remember a tapped card's words on its authority.
 fn remembered(
+    cards: &Cards<'_>,
     held: &Held<'_>,
     clock: &dyn Clock,
-    id: &ConversationId,
-    index: usize,
+    (id, index): (&ConversationId, usize),
     Remembering {
         text,
         kind,
@@ -1862,7 +1894,7 @@ fn remembered(
                 }
             },
         }),
-        Err(refusal) => Performed::Tried(Tried::of(&refusal)),
+        Err(refusal) => unmade(cards, &refusal),
     }
 }
 
@@ -1891,11 +1923,28 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
             objects: names.iter().map(|name| name.to_hex()).collect(),
             chain: changeset.chain().to_owned(),
         }),
-        Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::of(&refusal)),
-        Err(changes::Unapplied::Appending(refusal)) => Performed::Tried(Tried::Refused {
-            reason: format!("the chain may hold part of it: {}", refusal.message()),
-        }),
+        Err(changes::Unapplied::Refused(refusal)) => unmade(cards, &refusal),
+        Err(changes::Unapplied::Appending(refusal)) => {
+            let message = format!("the chain may hold part of it: {}", refusal.message());
+            unmade(cards, &Refusal::new(refusal.status(), message))
+        }
     }
+}
+
+/// Make a change of todos on the yes it carries, or ask again where its chain holds a later write
+/// to one of its todos. Only a [`Carried`] reaches this, so nothing that leaves the box does.
+pub fn carried(cards: &Cards<'_>, carried: &Carried<'_>) -> Result<Performed, Refusal> {
+    let changes = carried.changes();
+    if let Some(bound) = (cards.chains.iter()).find(|bound| bound.name == changes.chain()) {
+        let sides = bound.caps.chain.sides()?;
+        let writes = (sides.0.iter())
+            .filter_map(suzatary_record::record::Node::event)
+            .map(|event| (event.header.todo.as_str(), event.header.at));
+        if !carried.holds(writes) {
+            return Ok(Asking::Old.into());
+        }
+    }
+    Ok(apply(cards, changes))
 }
 
 /// `POST …/proposals/<n>/dismiss`: answers a proposal no, with a reason.
