@@ -11,6 +11,7 @@ use prodrome_data::event::TodoId;
 use prodrome_data::literal::{Datetime, ProdromeError};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
+use prodrome_term::term::Term;
 use prodrome_todo::event::{EntryState, Header, Word as _};
 use prodrome_todo::payload::Payload as _;
 
@@ -188,16 +189,21 @@ fn shown_object(
             note: note.clone(),
         },
         EventKind::SpecRevised { spec, note } => {
-            if let Some(held) = current.get_mut(&todo) {
-                held.payload.spec = spec.clone();
-            }
+            respec(current, &todo, spec);
             wire::ObjectAct::Respecified {
                 todo: about(current, authored),
                 note: note.clone(),
             }
         }
+        EventKind::GoalRead(read) => {
+            respec(current, &todo, &read.spec);
+            wire::ObjectAct::Respecified {
+                todo: about(current, authored),
+                note: read.note.clone(),
+            }
+        }
         // What doing the todo moves, as it stands after this row; the row before it is not kept.
-        EventKind::EffectsRevised { .. } => wire::ObjectAct::Edited {
+        EventKind::CostRevised(_) => wire::ObjectAct::Edited {
             todo: about(current, authored),
             changes: vec![wire::ProposedChange {
                 field: "moves".to_owned(),
@@ -287,6 +293,13 @@ fn price(record: &Authored) -> String {
     .flatten()
     .collect::<Vec<_>>()
     .join("; ")
+}
+
+/// `todo` holds `spec` from here on.
+fn respec(current: &mut BTreeMap<TodoId, Authored>, todo: &TodoId, spec: &Term) {
+    if let Some(held) = current.get_mut(todo) {
+        held.payload.spec = spec.clone();
+    }
 }
 
 /// What `todo` does for its goals once the row is written, one clause for each line.

@@ -5,7 +5,7 @@ use prodrome_data::event::TodoId;
 use prodrome_data::event::canonical;
 use prodrome_data::policy::Untrusted;
 use prodrome_reading::work::Link;
-use prodrome_todo::event::{mk_cancelled, mk_completed};
+use prodrome_todo::event::mk_completed;
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
@@ -15,11 +15,12 @@ use suzatary_record::level::Level;
 use suzatary_record::moves::{Due, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent, authored_of};
 use suzatary_record::todo::{Cycle, Patch, Price, TodoPatch};
-use suzatary_signatures::believed::Believed;
+use suzatary_signatures::believed::{self, Believed};
 use suzatary_todo::authoring;
 use suzatary_todo::held::Held;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
+use suzatary_todo::work::{self, Cancel};
 
 use crate::routes::todo_id;
 use crate::wire::{
@@ -44,6 +45,21 @@ pub struct Written {
 }
 
 impl Written {
+    /// The write of `events`, which one act on `todo` made.
+    ///
+    /// # Errors
+    /// There is no event: the act changes nothing.
+    pub fn of(todo: &str, events: Vec<TodoEvent>) -> Result<Self, Refusal> {
+        let mut events = events.into_iter();
+        Ok(Self {
+            todo: todo.to_owned(),
+            event: events
+                .next()
+                .ok_or_else(|| Refusal::bad_request("Nothing is changed yet."))?,
+            follows: events.collect(),
+        })
+    }
+
     /// The events in the order they are sealed: the todo's own, then those that follow.
     #[must_use]
     pub fn into_events(self) -> Vec<TodoEvent> {
@@ -135,7 +151,7 @@ pub fn add(
     let believed =
         Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
     let held = Held::of(&believed, todo_id(parent)?)?;
-    let (event, revision) = authoring::build_subtodo(
+    let (child, revision) = authoring::build_subtodo(
         &new_todo,
         &held,
         &believed.stores(),
@@ -144,11 +160,10 @@ pub fn add(
         waits,
         typeset,
     )?;
-    Ok(Written {
-        todo,
-        event,
-        follows: vec![revision],
-    })
+    Written::of(
+        &todo,
+        work::stated_after(sides, child, revision, writing.untrusted)?,
+    )
 }
 
 /// A new situation, and where it stands.
@@ -206,7 +221,7 @@ pub fn add_situation(
         })
         .transpose()?;
     Ok(Written {
-        follows: revision.into_iter().collect(),
+        follows: revision.into_iter().flatten().collect(),
         ..written
     })
 }
@@ -235,17 +250,13 @@ pub fn set_level(
     let before = Held::read(sides, id, at, writing.untrusted)?.stretch(at);
     capped("rationale", why, MAX_RATIONALE_CHARS)?;
     let event = situations::set_level(&before, level, why, at, actor)?;
-    Ok(Written {
-        todo: id.to_owned(),
-        event,
-        follows: Vec::new(),
-    })
+    Written::of(id, work::stated(sides, event, writing.untrusted)?)
 }
 
-/// A todo's moves revised, in one event that states all its effects.
+/// What a todo does for its goals, and its deadline, revised.
 ///
 /// # Errors
-/// The todo or a situation is refused, in the words a person reads (`authoring::revise_effects`).
+/// The todo or a goal is refused, in the words a person reads (`work::revise_moves`).
 pub fn revise_moves(
     sides: &Sides,
     new: &Moving,
@@ -257,18 +268,14 @@ pub fn revise_moves(
         at,
         zone: writing.zone,
     };
-    let event = authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?;
-    Ok(Written {
-        todo: new.todo.clone(),
-        event,
-        follows: Vec::new(),
-    })
+    let events = work::revise_moves(sides, new, moment, actor, writing.untrusted)?;
+    Written::of(&new.todo, events)
 }
 
 /// A todo's own percent as a person set it, through the function `todo update --percent` runs.
 ///
 /// # Errors
-/// The percent is outside 0 to 100, or `authoring::revise_percent` refuses the todo.
+/// The percent is outside 0 to 100, or `work::revise_percent` refuses the todo.
 pub fn percent(
     sides: &Sides,
     todo: &str,
@@ -284,13 +291,8 @@ pub fn percent(
     };
     let level = prodrome_data::level::Level::new(f64::from(percent) / 100.0)
         .map_err(|e| Refusal::bad_request(e.to_string()))?;
-    let event =
-        authoring::revise_percent(sides, todo, level, why, moment, actor, writing.untrusted)?;
-    Ok(Written {
-        todo: todo.to_owned(),
-        event,
-        follows: Vec::new(),
-    })
+    let events = work::revise_percent(sides, todo, level, why, moment, actor, writing.untrusted)?;
+    Written::of(todo, events)
 }
 
 /// A situation's level as a person set it, through the function `situation set` runs.
@@ -358,28 +360,37 @@ pub fn edit(
         },
         ..TodoPatch::default()
     };
-    let mut events = Vec::new();
+    let mut done = Done {
+        sides: sides.clone(),
+        events: Vec::new(),
+    };
     if !patch.is_empty() {
         let update = UpdateTodo {
             todo: todo.clone(),
             patch,
             note: String::new(),
         };
-        events.push(self::update(sides, &update, at, actor, writing, typeset)?.event);
+        let updated = self::update(&done.sides, &update, at, actor, writing, typeset)?;
+        done.then(updated.into_events())?;
     }
     let due = match timing {
         None => Patch::Keep,
         Some(Timing::Due { day }) => Patch::Set(Due::Day(*day)),
-        Some(Timing::Every { .. } | Timing::Never) => Patch::Set(Due::Never),
+        Some(Timing::Never) => Patch::Set(Due::Never),
+        // The repeat is the todo's new function, and it takes the place of a deadline.
+        Some(Timing::Every { .. }) => Patch::Keep,
     };
     match timing {
         Some(Timing::Due { .. } | Timing::Never) => {
-            let held = Held::read(sides, todo_id(todo)?, at, writing.untrusted)?;
-            events.extend(authoring::stop_repeating(&held, now, actor)?);
+            let held = Held::read(&done.sides, todo_id(todo)?, at, writing.untrusted)?;
+            if let Some(event) = authoring::stop_repeating(&held, now, actor)? {
+                let events = work::stated(&done.sides, event, writing.untrusted)?;
+                done.then(events)?;
+            }
         }
         Some(Timing::Every { .. }) | None => {}
     }
-    if timing.is_some() || !goals.is_empty() {
+    if due != Patch::Keep || !goals.is_empty() {
         let moving = Moving {
             todo: todo.clone(),
             edits: goals
@@ -389,20 +400,31 @@ pub fn edit(
             due,
             why: String::new(),
         };
-        let revised = authoring::effects_after(sides, &moving, now, actor, writing.untrusted)?;
-        events.extend(revised);
+        let events = work::moved(&done.sides, &moving, now, actor, writing.untrusted)?;
+        done.then(events)?;
     }
     for Grouped { group, how } in groups {
-        events.push(regroup(sides, group, todo, *how, at, actor, writing)?);
+        let events = regroup(&done.sides, group, todo, *how, at, actor, writing)?;
+        done.then(events)?;
     }
-    let mut events = events.into_iter();
-    Ok(Written {
-        event: events
-            .next()
-            .ok_or_else(|| Refusal::bad_request("Nothing is changed yet."))?,
-        todo: todo.clone(),
-        follows: events.collect(),
-    })
+    Written::of(todo, done.events)
+}
+
+/// The parts of one Save that are made, and the store that they leave for the next part.
+struct Done {
+    sides: Sides,
+    events: Vec<TodoEvent>,
+}
+
+impl Done {
+    fn then(&mut self, events: Vec<TodoEvent>) -> Result<(), Refusal> {
+        for event in events {
+            self.sides = believed::written(&self.sides, &event)
+                .map_err(|e| Refusal::bad_request(e.to_string()))?;
+            self.events.push(event);
+        }
+        Ok(())
+    }
 }
 
 fn move_edit(said: &Gives) -> Result<MoveEdit, Refusal> {
@@ -414,22 +436,24 @@ fn move_edit(said: &Gives) -> Result<MoveEdit, Refusal> {
     Ok(match said {
         Gives::Set {
             goal: id,
+            now,
             done,
             missed,
         } => MoveEdit::Set(Link {
             goal: goal(id)?,
-            done: level(*done)?,
+            now: now.map(level).transpose()?,
+            done: done.map(level).transpose()?,
             missed: missed.map(level).transpose()?,
         }),
         Gives::Drop { goal: id } => MoveEdit::Drop(goal(id)?),
     })
 }
 
-/// How a todo ends: done, or given up.
+/// How a todo ends: done, or given up, and then what becomes of the goals it holds down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
     Completed,
-    Cancelled,
+    Cancelled(Cancel),
 }
 
 /// What ends a todo, and how.
@@ -449,22 +473,23 @@ pub fn end(
     close: &Close<'_>,
     at: Datetime,
     actor: &str,
+    writing: Writing<'_>,
 ) -> Result<Written, Refusal> {
     let Close { todo, how, note } = *close;
     let id = todo_id(todo)?;
     if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
         return Err(Refusal::no_todo(id));
     }
-    let event = match how {
-        Ending::Completed => mk_completed(id, at, actor, note),
-        Ending::Cancelled => mk_cancelled(id, at, actor, note),
-    }
-    .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
-    Ok(Written {
-        todo: id.to_owned(),
-        event,
-        follows: Vec::new(),
-    })
+    let events = match how {
+        Ending::Completed => vec![
+            mk_completed(id, at, actor, note)
+                .map_err(|failed| Refusal::bad_request(failed.to_string()))?,
+        ],
+        Ending::Cancelled(cancel) => {
+            work::cancel(sides, id, cancel, at, actor, writing.untrusted, note)?
+        }
+    };
+    Written::of(id, events)
 }
 
 /// A change to one todo, from a record it already has.
@@ -495,11 +520,7 @@ pub fn update(
         note,
         typeset,
     )?;
-    Ok(Written {
-        todo: id,
-        event,
-        follows: Vec::new(),
-    })
+    Written::of(&id, work::stated(sides, event, writing.untrusted)?)
 }
 
 /// `member` attached to `group` or detached from it, as a revision of the group.
@@ -511,7 +532,7 @@ fn regroup(
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-) -> Result<TodoEvent, Refusal> {
+) -> Result<Vec<TodoEvent>, Refusal> {
     let member = TodoId::new(todo_id(member)?).map_err(|e| Refusal::bad_request(e.to_string()))?;
     let (add, remove) = match how {
         Attachment::Attach => (vec![Edge::to(member)], Vec::new()),
@@ -530,10 +551,10 @@ fn recomposed(
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-) -> Result<TodoEvent, Refusal> {
+) -> Result<Vec<TodoEvent>, Refusal> {
     let believed =
         Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
-    members::recompose(
+    let event = members::recompose(
         &Held::of(&believed, group)?,
         add,
         remove,
@@ -541,7 +562,8 @@ fn recomposed(
         &believed.stores(),
         at,
         actor,
-    )
+    )?;
+    work::stated(sides, event, writing.untrusted)
 }
 
 /// A change's prose within the caps a new todo's has.

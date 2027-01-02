@@ -134,10 +134,11 @@ pub fn heard_from_objects(
             EventKind::Tended { note } => line(event, note, "tended"),
             EventKind::Created { .. }
             | EventKind::SpecRevised { .. }
-            | EventKind::EffectsRevised { .. }
+            | EventKind::CostRevised(_)
+            | EventKind::GoalRead(_)
             | EventKind::EntryRevised(_) => None,
             EventKind::Authored(record)
-                if suzatary_todo::authoring::Reversal::of_note(&record.note).is_some() =>
+                if suzatary_todo::undo::Reversal::of_note(&record.note).is_some() =>
             {
                 None
             }

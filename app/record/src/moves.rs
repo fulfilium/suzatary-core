@@ -5,11 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::{FplError, instant_of};
-use prodrome_data::level::Level;
 use prodrome_fpl::fpl::{Instant, Stores};
-use prodrome_reading::groups::{Moves, Plan, located};
-use prodrome_reading::work::{Function, Link};
-use prodrome_todo::event::Effects;
+use prodrome_reading::course::{Course, courses};
+use prodrome_reading::groups::{Plan, located};
+use prodrome_reading::work::Link;
 use suzatary_base::day::day_text;
 use suzatary_base::zone::Moment;
 
@@ -32,9 +31,9 @@ pub struct Moving {
 /// One change to what a todo does for its goals.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MoveEdit {
-    /// The level of a goal once the todo is done, and its level if the todo misses its deadline.
-    Set(Link<Level>),
-    /// The todo does nothing for the goal.
+    /// The levels of a goal: now, with the todo done, and once the todo has missed its deadline.
+    Set(Link),
+    /// The todo does nothing for the goal, which keeps its level.
     Drop(TodoId),
 }
 
@@ -46,9 +45,9 @@ pub enum Due {
     Never,
 }
 
-/// What each of `todos`, which are rows of `rows`, does for its goals at `now`, by its id: one
-/// reading for each candidate of its effects, so two writers that disagree are both shown, and none
-/// for a todo with no goal and no deadline. The goal that rises most stands first.
+/// What each of `todos`, which are rows of `rows`, does for its goals at `now`, by its id, and none
+/// for a todo with no goal and no deadline. Where two writers left the todo two deadlines, there is
+/// one reading for each. The goal that rises most stands first.
 ///
 /// # Errors
 /// What the plan refuses.
@@ -60,26 +59,57 @@ pub fn shown<'a>(
 ) -> Result<BTreeMap<TodoId, Vec<Work>>, FplError> {
     let at = instant_of(now.at);
     let todos: Vec<&Entry> = todos.into_iter().collect();
-    let mut moved = Plan::moved_with(rows, todos.iter().copied(), at, &Moves::of(rows), stores)?;
+    let mut moved = Plan::moved_with(rows, todos.iter().copied(), at, stores)?;
     Ok(todos
         .into_iter()
         .map(|todo| {
             let goals = moved.remove(&located(todo)).unwrap_or_default();
-            let candidates = todo.reading.effects.iter().zip(goals);
-            let works = candidates.map(|(effects, goals)| Work {
-                due: deadline(todo, effects, at).map(|end| day_text(now.zone.last_day(end))),
-                goals: by_rise(goals.into_iter().map(|(goal, moved)| Does {
+            let work = |ahead: Ahead, due: Option<String>| Work {
+                due,
+                goals: by_rise(goals.iter().map(|(goal, moved)| Does {
                     goal: goal.to_string(),
                     now: moved.now,
                     done: moved.done,
-                    missed: moved.missed.map(Level::get),
-                    left: moved.left,
+                    missed: match ahead {
+                        Ahead::Open => moved.missed,
+                        Ahead::Passed => None,
+                    },
                 })),
-            });
-            let works = works.filter(|work| *work != Work::default()).collect();
-            (todo.key.clone(), works)
+            };
+            let ends = ends(todo, stores);
+            let works = match ends.is_empty() {
+                true => vec![work(Ahead::Open, None)],
+                false => ends
+                    .into_iter()
+                    .map(|end| {
+                        let ahead = if end > at { Ahead::Open } else { Ahead::Passed };
+                        work(ahead, Some(day_text(now.zone.last_day(end))))
+                    })
+                    .collect(),
+            };
+            let works = works.into_iter().filter(|work| *work != Work::default());
+            (todo.key.clone(), works.collect())
         })
         .collect())
+}
+
+/// Whether the deadline of a todo can still be missed. A todo with no deadline that recurs can.
+#[derive(Clone, Copy)]
+enum Ahead {
+    Open,
+    Passed,
+}
+
+/// The deadlines of `todo`, each once: one, none, or one for each writer that disagrees.
+#[must_use]
+pub fn ends(todo: &Entry, stores: &Stores) -> BTreeSet<Instant> {
+    courses(todo, stores)
+        .into_iter()
+        .filter_map(|course| match course {
+            Course::Due(due) => Some(due.end),
+            Course::Recurs { .. } => None,
+        })
+        .collect()
 }
 
 /// What the one todo `id` of `rows` does for its goals at `now`, as [`shown`] says it.
@@ -99,14 +129,6 @@ pub fn shown_of(
         .collect())
 }
 
-fn deadline(todo: &Entry, effects: &Effects, at: Instant) -> Option<Instant> {
-    match (effects, Function::of(todo.spec(), at)) {
-        (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
-        (Effects::Open { .. }, Function::Due(end)) => Some(end),
-        (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
-    }
-}
-
 fn by_rise(goals: impl Iterator<Item = Does>) -> Vec<Does> {
     let mut goals: Vec<Does> = goals.collect();
     let rise = |does: &Does| does.done.unwrap_or(0.0) - does.now.unwrap_or(0.0);
@@ -114,14 +136,12 @@ fn by_rise(goals: impl Iterator<Item = Does>) -> Vec<Does> {
     goals
 }
 
-/// The goals that a todo's effects name, in every candidate.
+/// The goals that the todo holds down while it is open, in every candidate.
 #[must_use]
 pub fn moves_of(entry: &Entry) -> BTreeSet<TodoId> {
     entry
         .reading
-        .effects
-        .iter()
-        .flat_map(Effects::situations)
-        .cloned()
+        .holds_down()
+        .map(|(goal, _)| goal.clone())
         .collect()
 }

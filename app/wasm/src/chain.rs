@@ -200,9 +200,11 @@ fn act_words(event: &suzatary_record::record::TodoEvent) -> String {
         E::Cancelled { .. } => format!("Cancel on “{todo}”"),
         E::Reopened { .. } => format!("Reopen on “{todo}”"),
         E::Tended { .. } => format!("A pass on “{todo}”"),
-        E::SpecRevised { .. } | E::EffectsRevised { .. } | E::EntryRevised(_) | E::Authored(_) => {
-            format!("Edit on “{todo}”")
-        }
+        E::SpecRevised { .. }
+        | E::CostRevised(_)
+        | E::GoalRead(_)
+        | E::EntryRevised(_)
+        | E::Authored(_) => format!("Edit on “{todo}”"),
     }
 }
 

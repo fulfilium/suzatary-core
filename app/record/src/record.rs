@@ -432,7 +432,8 @@ pub fn authored_of(event: &TodoEvent) -> Option<Authored> {
         | EventKind::Reopened { .. }
         | EventKind::Tended { .. }
         | EventKind::SpecRevised { .. }
-        | EventKind::EffectsRevised { .. }
+        | EventKind::CostRevised(_)
+        | EventKind::GoalRead(_)
         | EventKind::EntryRevised(_) => None,
     }
 }

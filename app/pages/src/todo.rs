@@ -51,8 +51,8 @@ use crate::runtime::{
     When, Written, alert, pressed,
 };
 use crate::todoparts::{
-    Acting, NEEDED_FIRST, Read, Standing, Undone, Verb, acts, begin, chips, conflicts, event_word,
-    field_word, headline, is_open, kind, let_go, let_go_answered, markup, said, worded,
+    Acting, NEEDED_FIRST, Read, Standing, Undone, Verb, acts, applicable, begin, chips, conflicts,
+    event_word, field_word, headline, is_open, kind, let_go, let_go_answered, markup, said, worded,
 };
 use crate::zone::{Offset, Today, minute, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
@@ -1152,10 +1152,12 @@ impl Model {
                 Pending::Quiet => idle(),
             }
         });
+        let asks = applicable(e).contains(&Verb::Moot);
         Some(view! { Div "actrow" [
             acts(e, self.context.gate, "", Msg::Run),
             build,
             form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note, None, None),
+            asks.then(|| para("meta", "Cancel leaves its goals where they are. Not needed raises them as if it were done.")),
         ] })
     }
 
@@ -1388,7 +1390,7 @@ impl Model {
 
     fn work(&self, e: &Entry, work: &Work) -> Node<Msg> {
         let due = work.due.as_deref().map(|day| self.day(day));
-        let ahead = work.goals.iter().any(|does| does.left.is_some());
+        let ahead = work.goals.iter().any(|does| does.missed.is_some());
         view! { Div "goalworks" [
             due.as_ref().filter(|_| !ahead).map(|day| told("", format!("Due {day}"))),
             work.goals.iter().map(|does| self.goal(e, does, due.as_deref())).collect::<Vec<_>>(),
@@ -1405,11 +1407,14 @@ impl Model {
             ] }
         };
         let ways = is_open(e).then(|| {
-            let left = due.zip(does.left);
             [
-                Some(level("goaldone", "If you do it".to_owned(), does.done)),
-                left.map(|(day, left)| {
-                    level("goalleft", format!("If you don't, by {day}"), Some(left))
+                Some(level("goaldone", "With this done".to_owned(), does.done)),
+                does.missed.map(|missed| {
+                    let label = due.map_or_else(
+                        || "If nobody does it".to_owned(),
+                        |day| format!("If not done by {day}"),
+                    );
+                    level("goalleft", label, Some(missed))
                 }),
             ]
         });

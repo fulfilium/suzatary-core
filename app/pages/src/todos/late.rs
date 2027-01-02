@@ -187,25 +187,20 @@ impl Model {
         std::iter::once(answers).chain(question).collect()
     }
 
-    /// Where each goal stands if the todo was done on `day`.
+    /// Where each goal stands once the todo is done, whatever the day.
     fn levels_on(&self, what: Closing, day: &str, past: &Past<'_>) -> Vec<Node<Msg>> {
-        let Ok(day) = read(what, day, self.today()) else {
+        if read(what, day, self.today()).is_err() {
             return Vec::new();
-        };
+        }
         match what {
             Closing::NewDate => Vec::new(),
             Closing::Done => past
                 .works
                 .iter()
-                .flat_map(|work| work.goals.iter().map(move |does| (work, does)))
-                .filter_map(|(work, does)| {
-                    let late = work.due.as_deref().is_some_and(|due| day.to_string().as_str() > due);
+                .flat_map(|work| &work.goals)
+                .filter_map(|does| {
                     let name = self.name_of(&does.goal);
-                    Some(if late {
-                        view! { P "latelevel" [format!("{name}: {}, it was late", percent(does.now?))] }
-                    } else {
-                        view! { P "latelevel" [format!("{name}: {}", percent(does.done?))] }
-                    })
+                    Some(view! { P "latelevel" [format!("{name}: {}", percent(does.done?))] })
                 })
                 .collect(),
         }

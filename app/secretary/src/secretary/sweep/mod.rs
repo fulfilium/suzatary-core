@@ -416,6 +416,7 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
     let worded = wording::worded(&events, &chain.policy.untrusted, zone);
     let inbox = suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?;
     let prior = Prior::of(chain.name, inbox.objects(), &worded);
+    let judged = suzatary_todo::one_store::judged(nodes, now, &chain.policy.untrusted);
     let mut open = Vec::new();
     for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
@@ -435,13 +436,7 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
                 Some(level) => (
                     Subject::Situation { level },
                     // Rewriting the words judges nothing, so the mail counts from the judgment.
-                    entry
-                        .reading
-                        .judged
-                        .iter()
-                        .copied()
-                        .max()
-                        .unwrap_or(created),
+                    judged.get(&entry.key).copied().unwrap_or(created),
                 ),
                 // A level a measure writes is the measure's, not the mail's.
                 None => continue,

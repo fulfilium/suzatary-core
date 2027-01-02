@@ -462,7 +462,7 @@ fn items(
     let actor = actor.as_str();
     let _held = writer.locked().context("taking the store's write lock")?;
     let sides = writer.sides().context("reading the plan store")?;
-    let event = Held::read(&sides, release, now, &dir.policy.untrusted)
+    let events = Held::read(&sides, release, now, &dir.policy.untrusted)
         .and_then(|parent| {
             let spec = parent.respec(|spec| {
                 let items = Items::of(spec)
@@ -474,10 +474,13 @@ fn items(
             })?;
             suzatary_todo::authoring::respecified(parent.record(), spec, now, actor, "items")
         })
+        .and_then(|event| suzatary_todo::work::stated(&sides, event, &dir.policy.untrusted))
         .map_err(crate::commands::sentence)?;
-    writer
-        .append(stored(event))
-        .context("appending the revision")?;
+    for event in events {
+        writer
+            .append(stored(event))
+            .context("appending the revision")?;
+    }
     let after = writer.sides().context("re-reading the plan store")?;
     let current = Believed::of(&after, now, &dir.policy.untrusted)
         .context("folding the plan store")?

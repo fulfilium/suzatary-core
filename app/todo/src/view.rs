@@ -64,23 +64,22 @@ pub fn link(name: &Hash, envelope: &Envelope) -> wire::Link {
                 actor: event.header.actor.as_str().to_owned(),
                 at: fpl::iso(fpl::instant_of(event.header.at)),
                 note: note_of(event),
-                reverses: wire::Reverses::from(crate::authoring::Reversal::of_note(&note_of(
-                    event,
-                ))),
+                reverses: wire::Reverses::from(crate::undo::Reversal::of_note(&note_of(event))),
             },
         },
     }
 }
 
-fn note_of(event: &TodoEvent) -> String {
+pub(crate) fn note_of(event: &TodoEvent) -> String {
     match &event.kind {
         EventKind::Created { note, .. }
         | EventKind::Completed { note }
         | EventKind::Cancelled { note }
         | EventKind::Reopened { note }
         | EventKind::Tended { note }
-        | EventKind::SpecRevised { note, .. }
-        | EventKind::EffectsRevised { note, .. } => note.clone(),
+        | EventKind::SpecRevised { note, .. } => note.clone(),
+        EventKind::CostRevised(revised) => revised.note.clone(),
+        EventKind::GoalRead(read) => read.note.clone(),
         EventKind::EntryRevised(revised) => revised.note.clone(),
         EventKind::Authored(payload) => payload.note.clone(),
     }
@@ -384,7 +383,7 @@ pub fn entry<R: Render + ?Sized>(
             .conflicts
             .iter()
             .filter_map(|(kind, names)| match kind {
-                Written::State | Written::Spec | Written::Content | Written::Effects => {
+                Written::State | Written::Spec | Written::Content | Written::Cost(_) => {
                     Some((kind.to_string(), names.iter().map(|n| n.to_hex()).collect()))
                 }
                 Written::Entry(_) => None,

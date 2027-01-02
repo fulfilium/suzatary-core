@@ -49,7 +49,12 @@ pub enum Wrote {
     Reopened,
     Tended,
     SpecRevised,
-    EffectsRevised,
+    /// What the todo leaves of `goal` while it is open.
+    CostRevised {
+        goal: String,
+    },
+    /// The level of a goal, read over the todos that hold it down.
+    GoalRead,
     /// The revision of the entry that this name holds.
     EntryRevised {
         entry: String,
@@ -72,7 +77,8 @@ pub enum Pricing {
 pub enum Register {
     State,
     Spec,
-    Effects,
+    /// One register for each goal that the todo costs something.
+    Cost(String),
     /// One register for each entry, by its name.
     Entry(String),
     Content,
@@ -85,8 +91,8 @@ impl Wrote {
         match self {
             Wrote::Created | Wrote::Tended => Vec::new(),
             Wrote::Completed | Wrote::Cancelled | Wrote::Reopened => vec![Register::State],
-            Wrote::SpecRevised => vec![Register::Spec],
-            Wrote::EffectsRevised => vec![Register::Effects],
+            Wrote::SpecRevised | Wrote::GoalRead => vec![Register::Spec],
+            Wrote::CostRevised { goal } => vec![Register::Cost(goal.clone())],
             Wrote::EntryRevised { entry } => vec![Register::Entry(entry.clone())],
             Wrote::Authored {
                 pricing: Pricing::Priced,
@@ -130,7 +136,10 @@ pub fn header_of(event: &ChainEvent) -> ChainHeader {
         EventKind::Reopened { .. } => Wrote::Reopened,
         EventKind::Tended { .. } => Wrote::Tended,
         EventKind::SpecRevised { .. } => Wrote::SpecRevised,
-        EventKind::EffectsRevised { .. } => Wrote::EffectsRevised,
+        EventKind::CostRevised(revised) => Wrote::CostRevised {
+            goal: revised.goal.to_string(),
+        },
+        EventKind::GoalRead(_) => Wrote::GoalRead,
         EventKind::EntryRevised(revised) => Wrote::EntryRevised {
             entry: revised.entry.id.to_hex(),
         },

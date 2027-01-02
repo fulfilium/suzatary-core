@@ -31,6 +31,7 @@ use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::held::Held;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
+use suzatary_todo::work::{self, Cancel};
 
 /// One chain act; no `Undo`, since the last event may be the owner's. It serialises as the JSON a
 /// model is shown, and never reads from it.
@@ -46,6 +47,13 @@ pub enum Act {
         note: String,
     },
     Cancel {
+        todo: String,
+        /// Why, in a sentence. "" for none.
+        note: String,
+    },
+    /// Close a todo that nobody needs any more, so the goals it holds down rise as if it were done.
+    /// After a `Cancel` they keep their levels.
+    Moot {
         todo: String,
         /// Why, in a sentence. "" for none.
         note: String,
@@ -237,6 +245,7 @@ impl Act {
             | Act::Update(Revision { todo, .. })
             | Act::Complete { todo, .. }
             | Act::Cancel { todo, .. }
+            | Act::Moot { todo, .. }
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
             | Act::Reprice { todo, .. }
@@ -257,6 +266,7 @@ impl Act {
             Act::Update(_) => "update",
             Act::Complete { .. } => "complete",
             Act::Cancel { .. } => "cancel",
+            Act::Moot { .. } => "moot",
             Act::Reopen { .. } => "reopen",
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
@@ -280,6 +290,10 @@ impl Act {
                 note: crate::verb::parse::<Noted>(fields)?.note,
             }),
             "cancel" => Ok(Act::Cancel {
+                todo,
+                note: crate::verb::parse::<Noted>(fields)?.note,
+            }),
+            "moot" => Ok(Act::Moot {
                 todo,
                 note: crate::verb::parse::<Noted>(fields)?.note,
             }),
@@ -336,8 +350,8 @@ impl Act {
                 saying: crate::verb::parse::<Said>(fields)?.saying()?,
             })),
             other => Err(Refusal::bad_request(format!(
-                "no act named {} — an act is one of add, update, complete, cancel, reopen, tend, \
-                 reprice, situation, moves, members, note",
+                "no act named {} — an act is one of add, update, complete, cancel, moot, reopen, \
+                 tend, reprice, situation, moves, members, note",
                 quoted(other)
             ))),
         }
@@ -399,12 +413,13 @@ impl Act {
                 why,
             } => {
                 let moving = moving(todo, moves, due, why)?;
-                authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
-                    .map(|event| vec![event])
+                work::revise_moves(sides, &moving, now, by.actor(), untrusted)
             }
-            Act::Members { group, add, remove } => {
-                regrouped(group, add, remove, sides, building).map(|event| vec![event])
-            }
+            Act::Members { group, add, remove } => work::stated(
+                sides,
+                regrouped(group, add, remove, sides, building)?,
+                untrusted,
+            ),
             Act::Note(Remark { todo, saying }) => entries::revision(
                 sides,
                 untrusted,
@@ -417,9 +432,18 @@ impl Act {
             Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_completed(t, at, by.actor(), n)
             }),
-            Act::Cancel { todo, note } => lifecycle(nodes, todo, note, |t, n| {
-                prodrome_todo::event::mk_cancelled(t, at, by.actor(), n)
-            }),
+            Act::Cancel { todo, note } => {
+                work::cancel(sides, todo, Cancel::Nobody, at, by.actor(), untrusted, note)
+            }
+            Act::Moot { todo, note } => work::cancel(
+                sides,
+                todo,
+                Cancel::NoFault,
+                at,
+                by.actor(),
+                untrusted,
+                note,
+            ),
             Act::Reopen { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_reopened(t, at, by.actor(), n)
             }),
@@ -495,7 +519,7 @@ fn revised(
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
     let waits = Waits::of(chain, sides, building.now.at, building.untrusted)?;
-    authoring::update_todo(
+    let event = authoring::update_todo(
         &Held::read(sides, todo, building.now.at, building.untrusted)?,
         patch,
         building.now,
@@ -503,8 +527,8 @@ fn revised(
         &waits,
         "",
         building.typeset,
-    )
-    .map(|event| vec![event])
+    )?;
+    work::stated(sides, event, building.untrusted)
 }
 
 /// A new todo, and its parent's revision when it names one.
@@ -537,14 +561,15 @@ fn added(
         source: from.source.clone(),
         subtodos: Vec::new(),
     };
-    let mut built = match &from.parent {
-        None => vec![authoring::build_todo(
-            &new,
-            now,
-            by.actor(),
-            &waits,
-            typeset,
-        )?],
+    let dated = |mut event: TodoEvent| {
+        if let (Some(day), EventKind::Authored(child)) = (from.created, &mut event.kind) {
+            child.created = day;
+        }
+        event
+    };
+    match &from.parent {
+        None => authoring::build_todo(&new, now, by.actor(), &waits, typeset)
+            .map(|event| vec![dated(event)]),
         Some(parent) => {
             let believed = Believed::of(sides, at, untrusted)
                 .map_err(|failed| Refusal::internal(failed.to_string()))?;
@@ -557,15 +582,9 @@ fn added(
                 &waits,
                 typeset,
             )?;
-            vec![child, revision]
+            work::stated_after(sides, dated(child), revision, untrusted)
         }
-    };
-    if let (Some(day), Some(EventKind::Authored(child))) =
-        (from.created, built.first_mut().map(|event| &mut event.kind))
-    {
-        child.created = day;
     }
-    Ok(built)
 }
 
 /// A situation a card declares, as the act holds it.
@@ -620,7 +639,7 @@ fn declared(
         building.typeset,
     )?;
     let member = regrouped(component, &[(*situation).to_owned()], &[], sides, building)?;
-    Ok(vec![record, member])
+    work::stated_after(sides, record, member, building.untrusted)
 }
 
 /// The situation `todo` at the level `reprice` names, for the reason `why`.
@@ -633,8 +652,8 @@ fn levelled(
 ) -> Result<Vec<TodoEvent>, Refusal> {
     let at = building.now.at;
     let before = Held::read(sides, todo, at, building.untrusted)?.stretch(at);
-    situations::set_level(&before, &level_of(level)?, why, at, building.by.actor())
-        .map(|event| vec![event])
+    let event = situations::set_level(&before, &level_of(level)?, why, at, building.by.actor())?;
+    work::stated(sides, event, building.untrusted)
 }
 
 #[derive(Clone, Copy)]
@@ -691,8 +710,8 @@ pub struct Changeset {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice, \
-     situation, moves, members or note"
+    "a changeset names at least one act — add, update, complete, cancel, moot, reopen, tend, \
+     reprice, situation, moves, members or note"
 )]
 pub struct NoActs;
 
@@ -802,17 +821,20 @@ fn changed_by(
             moves,
             due,
             why,
-        } => Ok(authoring::effects_after(
-            sides,
-            &moving(todo, moves, due, why)?,
-            building.now,
-            building.by.actor(),
-            building.untrusted,
-        )?
-        .map(|event| vec![event])),
+        } => {
+            let events = work::moved(
+                sides,
+                &moving(todo, moves, due, why)?,
+                building.now,
+                building.by.actor(),
+                building.untrusted,
+            )?;
+            Ok((!events.is_empty()).then_some(events))
+        }
         Act::Add(_)
         | Act::Complete { .. }
         | Act::Cancel { .. }
+        | Act::Moot { .. }
         | Act::Reopen { .. }
         | Act::Tend { .. }
         | Act::Reprice { .. }

@@ -7,12 +7,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_dag::dag::Dag;
-use prodrome_dag::policy::Policy;
 use prodrome_dag::{fold, registers};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
-use prodrome_data::policy::Standing;
-use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl::{self, Instant, Stores};
 use prodrome_reading::groups::{Groups, Located, Plan, located};
 use prodrome_term::term::Term;
@@ -32,7 +29,7 @@ use crate::priced::{self, Objective, Price, Priced, Rows};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_record::role::Role;
-use suzatary_todo::one_store::{self, Top, Unranked};
+use suzatary_todo::one_store::{self, Believing, Top, Unranked};
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
 
@@ -603,20 +600,6 @@ fn urgency(reading: Reading, basis: Basis, refs: &[TodoRef]) -> Urgency {
             price: value,
             by: refs[by].clone(),
         },
-    }
-}
-
-/// A store's policy with every write it does not confirm a claim, content records included:
-/// what the store confirms, and so the only writes a wait is read from.
-struct Believing<'a, P>(&'a P);
-
-impl<E: Schema, P: Policy<E>> Policy<E> for Believing<'_, P> {
-    fn standing(&self, object: &Hash, event: &E) -> Standing {
-        if self.0.confirms(object, event) {
-            Standing::Binds
-        } else {
-            Standing::Claims
-        }
     }
 }
 

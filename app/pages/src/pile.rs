@@ -188,7 +188,7 @@ impl Tap {
     fn shown(&self, e: &Entry) -> bool {
         match self.acting {
             Acting::Verb(Verb::Tend) => e.stream.len() > self.links,
-            Acting::Verb(Verb::Done | Verb::Cancel | Verb::Reopen | Verb::Confirm)
+            Acting::Verb(Verb::Done | Verb::Cancel | Verb::Moot | Verb::Reopen | Verb::Confirm)
             | Acting::Undo(_)
             | Acting::UndoLast
             | Acting::Redo => !is_open(e),

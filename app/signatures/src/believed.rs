@@ -153,6 +153,51 @@ pub fn records(nodes: &[Node], at: Datetime) -> BTreeMap<TodoId, Vec<Authored>> 
         .collect()
 }
 
+/// `sides` once `event` is written over its todo's heads, as an act of several events reads the
+/// store between them: it holds no object, so nothing is hashed twice or kept.
+///
+/// # Errors
+/// The chain holds several histories, or none, or the event is refused by a register.
+pub fn written(sides: &Sides, event: &TodoEvent) -> Result<Sides, ProdromeError> {
+    let (nodes, library) = sides;
+    let mut histories: BTreeSet<_> = nodes.iter().map(Node::genesis).copied().collect();
+    let genesis = match (histories.pop_first(), histories.len()) {
+        (Some(genesis), 0) => genesis,
+        (None, _) => {
+            return Err(ProdromeError::Store(
+                "an act is written to a history, and this chain holds none".to_owned(),
+            ));
+        }
+        (Some(_), others) => {
+            return Err(ProdromeError::Store(format!(
+                "an act is written to one history, and this chain holds {}",
+                others + 1
+            )));
+        }
+    };
+    let deps = registers::deps_for(&registers::fold(nodes), &genesis, event)?;
+    // A legacy history has no genesis object: its changes name its root, which is its first object.
+    let (root, held) = match genesis {
+        Some(genesis) => (genesis, None),
+        None => {
+            let root = mk_sealed(None, event.clone());
+            (seal_hash(&root), Some(root))
+        }
+    };
+    let change = prodrome_data::event::Envelope::Change(mk_change(root, deps, event.clone())?);
+    let name = seal_hash(&change);
+    let objects = held
+        .map(|held| (root, held))
+        .into_iter()
+        .chain([(name, change)]);
+    let node = Dag::from_iter(objects)
+        .node(&name)
+        .ok_or_else(|| ProdromeError::Store("an object just made is not held".to_owned()))?;
+    let mut nodes = nodes.clone();
+    nodes.push(node);
+    Ok((nodes, library.clone()))
+}
+
 /// A history in memory that a preview folds before anything is written; never flushed.
 #[derive(Debug, Clone, Default)]
 pub struct Preview {

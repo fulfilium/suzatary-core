@@ -18,8 +18,10 @@ pub mod rule;
 pub mod shown;
 pub mod template;
 pub mod todos;
+pub mod undo;
 pub mod view;
 pub mod waits;
+pub mod work;
 pub mod wire {
     //! The web's payloads of a todo.
     pub mod todo;

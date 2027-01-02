@@ -12,7 +12,8 @@ use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_record::record::Sides;
-use suzatary_todo::{authoring, view};
+use suzatary_todo::work::Cancel;
+use suzatary_todo::{authoring, undo};
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision};
@@ -81,37 +82,28 @@ fn written(
         }
         TodoWrite::Level { level } => return authored::level(sides, level, at, actor, writing),
         TodoWrite::Lifecycle { todo, kind, note } => {
-            let end = |how| authored::end(sides, &Close { todo, how, note }, at, actor);
+            let end = |how| authored::end(sides, &Close { todo, how, note }, at, actor, writing);
             let bad = |failed: ProdromeError| Refusal::bad_request(failed.to_string());
             match kind {
                 Lifecycle::Completed => return end(Ending::Completed),
-                Lifecycle::Cancelled => return end(Ending::Cancelled),
+                Lifecycle::Cancelled => return end(Ending::Cancelled(Cancel::Nobody)),
+                Lifecycle::Moot => return end(Ending::Cancelled(Cancel::NoFault)),
                 Lifecycle::Tended => (todo, mk_tended(todo, at, actor, note).map_err(bad)?),
                 Lifecycle::Reopened => (todo, mk_reopened(todo, at, actor, note).map_err(bad)?),
             }
         }
-        TodoWrite::Revise { todo, how } => (
-            todo,
-            match how {
+        TodoWrite::Revise { todo, how } => {
+            let events = match how {
                 Revision::Confirm { note } => {
                     authoring::confirm_todo(sides, todo, at, actor, untrusted, note)?
                 }
-                Revision::Undo => {
-                    let stream = view::stream_of(&sides.0, todo);
-                    authoring::undo(&stream, todo, at, actor, untrusted)?
-                }
-                Revision::Redo => {
-                    let stream = view::stream_of(&sides.0, todo);
-                    authoring::redo(&stream, todo, at, actor, untrusted)?
-                }
-            },
-        ),
+                Revision::Undo => undo::undo(sides, todo, at, actor, untrusted)?,
+                Revision::Redo => undo::redo(sides, todo, at, actor, untrusted)?,
+            };
+            return Written::of(todo, events);
+        }
     };
-    Ok(Written {
-        todo: todo.clone(),
-        event,
-        follows: Vec::new(),
-    })
+    Written::of(todo, vec![event])
 }
 
 #[wasm_bindgen]

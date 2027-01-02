@@ -82,13 +82,10 @@ impl Todos {
             ))
         };
         let (left, done) = (BTreeSet::new(), BTreeSet::from([located(row)]));
-        let goals = match row.reading.effects.as_slice() {
-            [effects] => effects.situations(),
-            _ => Vec::new(),
-        };
+        let goals = suzatary_record::moves::moves_of(row);
         let goals = rows
             .iter()
-            .filter(|goal| goals.contains(&&goal.key))
+            .filter(|goal| goals.contains(&goal.key))
             .map(|goal| {
                 let fork = thirty::Fork::of(through(goal, &left)?, through(goal, &done)?);
                 Ok(fork.map(|fork| thirty::Goal {

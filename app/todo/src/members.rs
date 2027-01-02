@@ -34,6 +34,14 @@ impl Parent {
         }
     }
 
+    /// Whether the spec reads members, of a group or beside a price of its own.
+    pub(crate) fn has_members(&self) -> bool {
+        match self {
+            Parent::Group(_) => true,
+            Parent::Priced(composed) => !composed.children.is_empty(),
+        }
+    }
+
     /// The spec with `own` as the todo's own price, beside the members it holds.
     ///
     /// # Errors
