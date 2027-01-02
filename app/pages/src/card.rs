@@ -2,8 +2,9 @@
 //! text, a yes is confirmed by a second press, and a tap carries an index, never a body.
 
 use crate::part::Tag;
+use chrono::Datelike;
 use prosopon::ToastKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -29,13 +30,14 @@ use crate::erasure;
 use crate::form::{self, SECRET};
 
 use crate::named::Names;
+use crate::over::{self, Lies};
 use crate::pending::Pending;
 use crate::places::Place;
 use crate::runtime::{AppEffect, AskedCard, Local, Proof, Reach, Register, Secret, Untrusted};
 use crate::settings::Section;
 use crate::shared::{Draft, Goes, Shared, Stance, Unmade};
 use crate::todoparts::field_word;
-use crate::zone::{Offset, when};
+use crate::zone::{self, Offset, when};
 use components::{Disclosure, Field, Fold, Folds, Heard, Said, Typed};
 use prosopon::{answered, read};
 use viewtree::Answer;
@@ -104,6 +106,10 @@ pub(crate) enum CardFold {
     Details(Key),
     /// What an erase card's words are held by.
     Erasure(Key),
+    /// The card under its line.
+    Line(Key),
+    /// A card whose run is open.
+    Run(Key),
 }
 
 impl fmt::Display for CardFold {
@@ -111,6 +117,8 @@ impl fmt::Display for CardFold {
         match self {
             CardFold::Details(key) => write!(f, "details:{}", key.print()),
             CardFold::Erasure(key) => write!(f, "erasure:{}", key.print()),
+            CardFold::Line(key) => write!(f, "line:{}", key.print()),
+            CardFold::Run(key) => write!(f, "run:{}", key.print()),
         }
     }
 }
@@ -128,6 +136,8 @@ impl FromStr for CardFold {
         match fold {
             "details" => Ok(CardFold::Details(key)),
             "erasure" => Ok(CardFold::Erasure(key)),
+            "line" => Ok(CardFold::Line(key)),
+            "run" => Ok(CardFold::Run(key)),
             _ => Err(()),
         }
     }
@@ -168,6 +178,10 @@ pub enum Ev {
     Details(Fold),
     /// The erase list takes this fold.
     Erasure(Fold),
+    /// The card's line takes this fold.
+    Line(Fold),
+    /// The run of these cards takes this fold.
+    Run(Fold, Vec<u32>),
     Yes(usize),
     Dismiss,
     Drop,
@@ -238,8 +252,13 @@ pub(crate) struct Cards {
     /// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
     /// `Refused` is an empty field that a tap met, until something is typed. Kept in memory only.
     entries: BTreeMap<Key, Entry>,
-    /// The details the viewer opened or shut.
+    /// The details and lines the viewer opened or shut.
     details: Folds<CardFold, 256>,
+    /// The cards of the runs the viewer opened, every one of them: older messages can split a run, and both halves
+    /// stay open. A set and not a fold each, since one run can hold more cards than `details` has room for.
+    runs: BTreeSet<Key>,
+    /// Cards this page has held while they were whole: one that ends meanwhile stays as it is.
+    whole: BTreeSet<Key>,
     /// Fixes the page sent: each goes on once its card has moved, since the place it goes on to is
     /// served only once the box has performed it.
     following: BTreeMap<Key, Follow>,
@@ -365,6 +384,8 @@ pub const fn is_setup(a: &Asker) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Placed<'a> {
     Conversation,
+    /// Under the card's line in a conversation, which says the title and how it ended.
+    Lined,
     Inbox(&'a str),
     Setup,
     Settings,
@@ -396,14 +417,32 @@ impl Cards {
         }
     }
 
-    /// The cards whose details are open, as the restore shelf names them.
+    /// The cards' open folds, as the restore shelf names them.
     pub(crate) fn open_names(&self) -> Vec<String> {
-        self.details.open_names()
+        let mut names = self.details.open_names();
+        names.extend(
+            self.runs
+                .iter()
+                .map(|k| CardFold::Run(k.clone()).to_string()),
+        );
+        names
     }
 
-    /// Opens the details that `names` print.
+    /// Opens the folds that `names` print.
     pub(crate) fn open_named(&mut self, names: &[String]) {
-        self.details.open_named(names).ok();
+        self.runs.clear();
+        let mut folds = Vec::new();
+        for name in names {
+            match name.parse() {
+                Ok(CardFold::Run(key)) => {
+                    self.runs.insert(key);
+                }
+                Ok(CardFold::Details(_) | CardFold::Erasure(_) | CardFold::Line(_)) | Err(()) => {
+                    folds.push(name);
+                }
+            }
+        }
+        self.details.open_named(folds).ok();
     }
 
     fn entry(&self, key: &Key) -> Entry {
@@ -521,20 +560,33 @@ impl Cards {
     ) -> Vec<Out> {
         match &ev {
             Ev::Details(to) => {
-                self.details.set(CardFold::Details(key.clone()), *to).ok();
+                self.fold(CardFold::Details(key.clone()), *to);
                 return Vec::new();
             }
             Ev::Erasure(to) => {
-                self.details.set(CardFold::Erasure(key.clone()), *to).ok();
+                self.fold(CardFold::Erasure(key.clone()), *to);
+                return Vec::new();
+            }
+            Ev::Line(to) => {
+                self.fold(CardFold::Line(key.clone()), *to);
+                return Vec::new();
+            }
+            Ev::Run(to, cards) => {
+                let cards = cards.iter().map(|&index| Key {
+                    index,
+                    ..key.clone()
+                });
+                match to {
+                    Fold::Open => self.runs.extend(cards),
+                    Fold::Shut => cards.for_each(|card| {
+                        self.runs.remove(&card);
+                    }),
+                }
                 return Vec::new();
             }
             Ev::Open(Step::Confirming { .. }) => {
-                self.details
-                    .set(CardFold::Details(key.clone()), Fold::Open)
-                    .ok();
-                self.details
-                    .set(CardFold::Erasure(key.clone()), Fold::Shut)
-                    .ok();
+                self.fold(CardFold::Details(key.clone()), Fold::Open);
+                self.fold(CardFold::Erasure(key.clone()), Fold::Shut);
             }
             Ev::Entered(entry) => {
                 self.entries.insert(key.clone(), *entry);
@@ -601,6 +653,112 @@ impl Cards {
         }
         self.uis.insert(key.clone(), ui);
         out
+    }
+
+    /// A shut fold reads as one never set, so a page that holds all it can forgets the shut ones first.
+    fn fold(&mut self, name: CardFold, to: Fold) {
+        if self.details.set(name.clone(), to).is_err() {
+            let folds = self.details.set_ones().into_iter();
+            let open = folds.filter(|(_, fold)| *fold == Fold::Open);
+            self.details.follow(open.map(|(name, _)| name));
+            self.details.set(name, to).ok();
+        }
+    }
+
+    /// Opens the line of each card drawn after turn `turn`, as a link to that turn asks: its run, and the card itself
+    /// where it is the only one.
+    pub(crate) fn linked(&mut self, conversation: &str, rows: &[ProposalRow], turn: usize) {
+        let keys: Vec<Key> = (rows.iter())
+            .filter(|r| r.turn == turn.saturating_add(1))
+            .map(|r| Key::of(conversation, r))
+            .collect();
+        if let [one] = keys.as_slice() {
+            self.fold(CardFold::Line(one.clone()), Fold::Open);
+        }
+        self.runs.extend(keys);
+    }
+
+    /// Notes which of `rows`, drawn now, are whole.
+    pub(crate) fn looked_at<'a>(
+        &mut self,
+        conversation: &str,
+        rows: impl IntoIterator<Item = &'a ProposalRow>,
+    ) {
+        let whole = rows.into_iter().filter(|r| over::lies(r) == Lies::Whole);
+        self.whole.extend(whole.map(|r| Key::of(conversation, r)));
+    }
+
+    /// How the card stands on this page.
+    pub(crate) fn lies(&self, conversation: &str, row: &ProposalRow) -> Lies {
+        if self.whole.contains(&Key::of(conversation, row)) {
+            Lies::Whole
+        } else {
+            over::lies(row)
+        }
+    }
+
+    /// A card that is over, as one line that opens to the card.
+    #[must_use]
+    pub(crate) fn line<M: 'static>(&self, d: Drawn<'_>, lift: fn(Key, Ev) -> M) -> Node<M> {
+        let key = Key::of(d.conversation, d.row);
+        let fold = self.details.of(&CardFold::Line(key.clone()), Fold::Shut);
+        let id = format!("line-{}", key.print());
+        let opening = Disclosure::new(what(d.row), fold, id);
+        let under = Drawn {
+            placed: Placed::Lined,
+            ..d
+        };
+        let line = components::unfolds(opening)
+            .fact("how", said(d.row).as_str())
+            .draw(lift(key, Ev::Line(fold.flip())), || {
+                vec![self.view(under, Vec::new(), lift)]
+            });
+        view! { Div "cardline" [line] }
+    }
+
+    /// One line for `rows`, which were all taken back, over their own `lines`. It is open while any of them is in
+    /// a run the viewer opened, so cards that join it later leave it as it is.
+    #[must_use]
+    pub(crate) fn run<M: 'static>(
+        &self,
+        conversation: &str,
+        rows: &[&ProposalRow],
+        offsets: &[Offset],
+        lines: Vec<(String, Node<M>)>,
+        lift: fn(Key, Ev) -> M,
+    ) -> Option<(String, Node<M>)> {
+        let key = Key::of(conversation, rows.last()?);
+        let open = (rows.iter()).any(|r| self.runs.contains(&Key::of(conversation, r)));
+        let fold = Fold::of_open(open);
+        let cards = rows
+            .iter()
+            .map(|r| Key::of(conversation, r).index)
+            .collect();
+        let days = (rows.iter())
+            .filter_map(|r| zone::ms(&r.at))
+            .map(|ms| zone::day_ms(offsets, ms));
+        let count = rows.len();
+        let label = match (days.clone().min(), days.max()) {
+            (Some(first), Some(last)) if first != last => {
+                let short = if first.year() == last.year() {
+                    "%-d\u{a0}%b"
+                } else {
+                    "%-d\u{a0}%b\u{a0}%Y"
+                };
+                let (first, last) = (first.format(short), last.format(short));
+                format!("{count} cards taken back, {first} to {last}")
+            }
+            (Some(day), _) => format!("{count} cards taken back on {}", day.format("%-d\u{a0}%b")),
+            (None, _) => format!("{count} cards taken back"),
+        };
+        let named = format!("r{}", key.index);
+        let id = format!("run-{}", key.print());
+        let node = Disclosure::new(label, fold, id).drawn(
+            "cardrun",
+            lift(key, Ev::Run(fold.flip(), cards)),
+            || vec![components::rows(lines).into()],
+        );
+        Some((named, node))
     }
 
     /// `within` stands inside it, after its own parts.
@@ -681,7 +839,12 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev, value: Value) -> Wants {
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
         Ev::Close => Wants::Ui(Ui::default()),
-        Ev::Details(_) | Ev::Erasure(_) | Ev::Entered(_) | Ev::LetGo => Wants::Ui(ui.clone()),
+        Ev::Details(_)
+        | Ev::Erasure(_)
+        | Ev::Line(_)
+        | Ev::Run(..)
+        | Ev::Entered(_)
+        | Ev::LetGo => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui, value),
             None => Wants::Ui(ui.clone()),
@@ -1239,6 +1402,39 @@ fn named(parties: &[String], fit: usize) -> String {
     }
 }
 
+/// How a mail's line starts, and what it is about.
+fn heading(subject: &Subject) -> (&'static str, &str) {
+    let (lead, subject) = match subject {
+        Subject::New { subject } => ("To", subject),
+        Subject::Reply { thread } => ("Reply to", thread),
+        Subject::Forward { subject } => ("Forward to", subject),
+    };
+    if subject.trim().is_empty() {
+        (lead, NO_SUBJECT)
+    } else {
+        (lead, subject)
+    }
+}
+
+/// What a card was, in the words it has for it. A card's title names only its kind.
+fn what(row: &ProposalRow) -> String {
+    let card = &row.card;
+    if !card.sentence.is_empty() {
+        return card.sentence.clone();
+    }
+    match &card.reaches {
+        Reaches::Mail { to, subject, .. } => {
+            let (lead, subject) = heading(subject);
+            format!("{lead} {}: {subject}", named(to, TO_FIT))
+        }
+        Reaches::Nobody {} if card.rows.is_empty() => row.why.clone(),
+        Reaches::Nobody {} => {
+            let acts: Vec<String> = card.rows.iter().map(digest::sentence).collect();
+            acts.join(", ")
+        }
+    }
+}
+
 /// Who the act reaches, said on the closed card: recipients first, then the subject.
 fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
     match reaches {
@@ -1249,16 +1445,7 @@ fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
             cc,
             subject,
         } => {
-            let (lead, subject) = match subject {
-                Subject::New { subject } => ("To", subject),
-                Subject::Reply { thread } => ("Reply to", thread),
-                Subject::Forward { subject } => ("Forward to", subject),
-            };
-            let subject = if subject.trim().is_empty() {
-                NO_SUBJECT
-            } else {
-                subject.as_str()
-            };
+            let (lead, subject) = heading(subject);
             let part = |lead: &str, class: &str, text: String| -> Vec<Node<Ev>> {
                 vec![
                     view! { Span "reacheslead" [lead] },
@@ -1338,6 +1525,48 @@ fn erase_list(row: &ProposalRow, acting: &Acting, key: &Key, open: Fold) -> Opti
     })
 }
 
+/// What stands over the card: its kind and who asked. Under a line the line has said the kind.
+fn heading_of(d: Drawn<'_>) -> Option<Node<Ev>> {
+    let tag = match d.placed {
+        Placed::Setup => None,
+        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Settings => {
+            asker_tag(&d.row.card.by)
+        }
+    };
+    let context = match d.placed {
+        Placed::Inbox(title) => Some(link(
+            "proposalfrom",
+            Place::conversation(d.conversation),
+            title,
+        )),
+        Placed::Conversation | Placed::Lined | Placed::Setup | Placed::Settings => None,
+    };
+    let lined = matches!(d.placed, Placed::Lined);
+    (!lined || tag.is_some()).then(|| {
+        view! { Div "proposalhead" [
+            (!lined).then(|| view! { Span "proposalact" [d.row.card.title.as_str()] }),
+            tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
+            context,
+        ] }
+    })
+}
+
+fn class(d: Drawn<'_>, lies: Lies) -> String {
+    let mut class = format!(
+        "proposal proposal-{} proposal-act-{}",
+        word(&d.row.state),
+        tag_of(&d.row.act, "kind")
+    );
+    match lies {
+        Lies::Whole => {}
+        Lies::Over | Lies::TakenBack => class.push_str(" proposal-over"),
+    }
+    if d.opened {
+        class.push_str(" opened");
+    }
+    class
+}
+
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
@@ -1350,21 +1579,11 @@ fn view(
     let card = &row.card;
     let shown = Pending::of(stance);
     let writes = matches!(d.reach, Reach::Writes);
-    let tag = match d.placed {
-        Placed::Setup => None,
-        Placed::Conversation | Placed::Inbox(_) | Placed::Settings => asker_tag(&card.by),
-    };
-    let context = match d.placed {
-        Placed::Inbox(title) => Some(link(
-            "proposalfrom",
-            Place::conversation(d.conversation),
-            title,
-        )),
-        Placed::Conversation | Placed::Setup | Placed::Settings => None,
-    };
+    let lies = over::lies(row);
     let reply = match d.placed {
-        Placed::Conversation | Placed::Inbox(_) | Placed::Setup => {
-            Some(button("act act-replyto", "Reply", Ev::Reply))
+        // A card that was taken back holds nothing to answer.
+        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Setup => {
+            (lies != Lies::TakenBack).then(|| button("act act-replyto", "Reply", Ev::Reply))
         }
         Placed::Settings => None,
     };
@@ -1378,8 +1597,8 @@ fn view(
         ] }
     });
     let details = details(d, key, open.details, carried);
-    let outcome =
-        (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
+    let outcome = (row.state != ProposalState::Standing && !matches!(d.placed, Placed::Lined))
+        .then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
@@ -1391,29 +1610,15 @@ fn view(
                 .map(|s| coding(s, &shown, ui, key, writes, d.offsets))
         })
         .flatten();
-    let class = format!(
-        "proposal proposal-{} proposal-act-{}",
-        word(&row.state),
-        tag_of(&row.act, "kind")
-    );
-    let class = if d.opened {
-        format!("{class} opened")
-    } else {
-        class
-    };
     let attrs = vec![
-        (Class, class),
+        (Class, class(d, lies)),
         (Data("field"), key.field("card")),
         (Data("proposal"), row.index.to_string()),
         (Data("conversation"), d.conversation.to_owned()),
         (Data("key"), key.print()),
     ];
     let parts: Vec<Option<Node<Ev>>> = vec![
-        Some(view! { Div "proposalhead" [
-            view! { Span "proposalact" [card.title.as_str()] },
-            tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
-            context,
-        ] }),
+        heading_of(d),
         reaches(&card.reaches),
         Some(para("proposalwhy", row.why.as_str())),
         revises,
