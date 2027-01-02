@@ -218,8 +218,8 @@ situation and do not set the level one has now: the secretary does.
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
 for a missed deadline (`/<level>`) must still encode the STAKES. A trivial dated item — an RSVP, a
 dining form, a survey with a cutoff — leaves its situation at 60%+ even on its last day
-(the owner, 2026-08-25: "dining preferences is not urgent no matter what"). A deadline
-that hurts when missed: a low level; one merely moot: a high one.
+(the owner, 2026-08-25: "dining preferences is not urgent no matter what"). One that
+hurts when missed: a low level; one merely moot: a high one.
 
 To revisit one you or an earlier run wrote: **`todo_show(todo_id)`** returns its
 current fields, and **`todo_update(todo_id, ...)`** changes only the ones you
@@ -267,7 +267,7 @@ verb: `record("completed" | "cancelled" | "moot" | "reopened", "<todo-id>", note
 without it (the event is off), and they rise. When the mail does not say which, use `cancelled`.
 Each one goes onto the todo's CARD, not onto the chain: it changes
 nothing until {{persona.name}} taps the card. A `record` on a todo you added in an
-open card joins that card, after the add, so one tap adds it and closes it.
+open card joins that card, so one tap adds it and closes it.
 
 `record` is a lifecycle event, `todo_update` is the todo's text and cycle. To
 close something, `record`; to reword it, `todo_update`.
