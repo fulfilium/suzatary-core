@@ -3530,6 +3530,28 @@ fn test_ledger(root: &Path) -> suzatary_io_local::state::Ledger {
     )
 }
 
+/// Subscribe synchronously: `.call()` returns once the headers arrive, which for
+/// `Sse::into_response()` is after the handler ran, so a later [`say`] cannot race a
+/// subscription the handler made.
+#[must_use]
+pub fn subscribe(url: &str) -> std::sync::mpsc::Receiver<String> {
+    let response = agent().get(url).call().expect("the stream connects");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let reader = std::io::BufReader::new(response.into_body().into_reader());
+        for line in std::io::BufRead::lines(reader) {
+            let Ok(line) = line else { break };
+            let Some(data) = line.strip_prefix("data: ") else {
+                continue;
+            };
+            if tx.send(data.to_owned()).is_err() {
+                break;
+            }
+        }
+    });
+    rx
+}
+
 /// The shared client, keeping 4xx/5xx bodies that `ureq` discards by default.
 #[must_use]
 pub fn agent() -> &'static ureq::Agent {
