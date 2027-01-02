@@ -32,8 +32,9 @@ use suzatary_services::plugin::{Does, Manifest, Role};
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Need {
-    /// A mail account's authorization-code sign-in; no draft stands in for it.
-    MailSignIn(String),
+    /// An account's authorization-code sign-in, by its grant and its address: one address may
+    /// sign in to its mail and to its calendar. No draft stands in for it.
+    AccountSignIn(String, String),
     /// A Microsoft account's consent for one slot, each a grant of its own.
     Consent(MailSlot, String),
     /// A secret, by its stored name, which never leaves.
@@ -69,8 +70,8 @@ impl Asking {
                     Proposal::Act(Act::Consent(SlotConsent { slot, account })) => {
                         Need::Consent(*slot, account.to_string())
                     }
-                    Proposal::Act(Act::AuthCode { account, .. }) => {
-                        Need::MailSignIn(account.to_string())
+                    Proposal::Act(Act::AuthCode { grant, account }) => {
+                        Need::AccountSignIn(grant.clone(), account.to_string())
                     }
                     Proposal::Act(Act::Secret { name, .. }) => Need::Secret(name.clone()),
                     Proposal::Act(Act::SignIn { .. }) => Need::SignIn,
@@ -578,7 +579,7 @@ impl Overview {
             .flat_map(|line| &line.needs)
             .filter_map(|need| match need {
                 Need::Secret(name) => Some(name.as_str()),
-                Need::MailSignIn(_)
+                Need::AccountSignIn(..)
                 | Need::Consent(..)
                 | Need::SignIn
                 | Need::SignInCode
@@ -717,9 +718,8 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                         .and_then(|by| {
                             let table = declared.plugins.iter();
                             let mut table = table.filter(|t| t.name().as_str() == by.plugin);
-                            table.find(|t| t.allowed().auth_code_grant().is_some())
+                            table.find_map(|t| sign_in(t, account.email.as_str()))
                         })
-                        .map(|_| Need::MailSignIn(account.email.to_string()))
                         .into_iter()
                         .chain(
                             MailSlot::ALL
@@ -835,6 +835,15 @@ fn plugins(
         .fold(Overview::default(), Overview::join)
 }
 
+/// The sign-in of `account` to the authorization-code grant `table` declares, if it declares one.
+fn sign_in(table: &Manifest, account: &str) -> Option<Need> {
+    let (grant, _) = table.allowed().auth_code_grant()?;
+    Some(Need::AccountSignIn(
+        grant.name().to_string(),
+        account.to_owned(),
+    ))
+}
+
 /// The line of a table signed in to its own `account`: its sign-in and its removal are on it.
 fn own_sign_in(
     drawn: &Drawn<'_>,
@@ -858,10 +867,7 @@ fn own_sign_in(
                     .standing(Group::Calendar, account, checked)
                     .join(read),
             ),
-            [
-                Need::MailSignIn(account.to_owned()),
-                removal(Group::Calendar, account),
-            ],
+            (sign_in(drawn.table, account).into_iter()).chain([removal(Group::Calendar, account)]),
         ),
     )
 }
@@ -1364,7 +1370,10 @@ pub(crate) mod tests {
             .filter_map(|(n, (kind, pick, day))| {
                 let need = match kind {
                     0 => Need::Secret(names.get(pick % names.len().max(1))?.clone()),
-                    1 => Need::MailSignIn(emails.get(pick % emails.len().max(1))?.clone()),
+                    1 => {
+                        let email = emails.get(pick % emails.len().max(1))?.clone();
+                        Need::AccountSignIn("PLUGIN_MAIL_ACCOUNT".to_owned(), email)
+                    }
                     2 => Need::SignIn,
                     _ => Need::SignInCode,
                 };

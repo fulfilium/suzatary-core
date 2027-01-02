@@ -400,6 +400,11 @@ fn signed_in_beside(tag: &str, mail: &str) {
     );
 
     s.given_a_client();
+    // The mail's line and the calendar's are one address's: the sign-in is drawn on the calendar's.
+    let (at, _) = s.card("auth_code");
+    let drawn = format!("proposal:{}/{at}\"", SETUP.as_str());
+    let holds = |group| json!(s.lines(Some(group))).to_string().contains(&drawn);
+    assert!(holds("calendar") && !holds("mail"), "{:?}", s.lines(None));
     let (at, location) = s.at_google();
     let asked = location.replace("%3A", ":").replace("%2F", "/");
     assert!(asked.contains(READONLY), "{asked}");
