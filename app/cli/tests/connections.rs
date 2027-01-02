@@ -385,6 +385,20 @@ fn a_calendar_added_by_hand_is_seen_without_a_restart() {
 }
 
 #[test]
+fn a_moved_file_with_no_card_owed_rings_the_overview() {
+    let s = scene("ring", |world| {
+        world.served(|server| server.watching(scratch("ring")))
+    });
+    let heard = common::subscribe(&format!("{}/api/overview/events", s.base));
+    let frame = || heard.recv_timeout(std::time::Duration::from_secs(10));
+    frame().expect("the frame a subscriber begins with");
+    // A plugin that names no credential owes no card.
+    let hand = plugin_by_hand("release:ics", "");
+    std::fs::write(&s.path, format!("{}{hand}", s.file())).expect("a hand edit");
+    frame().expect("the page hears the moved file");
+}
+
+#[test]
 fn a_connect_tap_lets_the_secretary_ask_for_the_new_calendar_link() {
     let propose = r#"{"say": "I will ask for the link.",
         "calls": [{"verb": "propose_act", "args": {
