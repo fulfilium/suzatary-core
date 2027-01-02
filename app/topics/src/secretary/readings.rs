@@ -906,9 +906,9 @@ fn disconnect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: Strin
             .iter()
             .map(|name| suzatary_connect::settings::Help::label(name, draws.release()))
             .collect(),
-        cached: match &connection.template().table {
-            Table::Proton | Table::Plugin(..) => Cached::Mail,
-            _ => Cached::Nothing,
+        cached: match connection.mail_address() {
+            Some(_) => Cached::Mail,
+            None => Cached::Nothing,
         },
         sentence,
     }

@@ -68,6 +68,6 @@ pub use repin::{Found, Refusal, Repin, repin};
 pub use role::{Role, World};
 pub use run::{Answer, Came, LastRun, delivered};
 pub use sendable::Sendable;
-pub use setup::{Account, Asked, Choice, How, Setup, SignIn, Steps};
+pub use setup::{Account, Asked, Choice, Entry, How, Setup, SignIn, Steps};
 pub use submitting::{Encoding, RawSubmission, Security, Submitting};
 pub use whence::{Commit, Roots, Whence};

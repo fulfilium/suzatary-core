@@ -10,6 +10,7 @@ use suzatary_connect::connect::{
 use suzatary_connect::secrets::{CodeGrant, MailGrants, SecretState};
 use suzatary_connect::settings::{Page, Settable, Settables};
 use suzatary_health::health::Refused;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Health, Outcome};
 use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::address::EmailAddress;
@@ -241,7 +242,7 @@ proptest! {
             };
             connection.standing(&Seen {
                 secret: &secret,
-                grants: &|_: &EmailAddress| grants.clone(),
+                grants: &|_: Option<&PluginName>, _: &EmailAddress| grants.clone(),
                 checked: Checked::of(health),
                 reach: &PLAIN,
             })
@@ -298,8 +299,8 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
         .and_then(|link| link.shipped(&release()))
         .expect("a calendar");
     let text = "In your calendar's settings, copy its secret address in iCal format (a link \
-                ending in .ics). A Google account's calendars need no link: connect the account \
-                itself, which reads them through Google's own API.";
+                ending in .ics). A Google calendar takes no link: add a Google \
+                calendar instead, which signs in with Google.";
     assert_eq!(work.called(), "your Work calendar");
     assert_eq!(work.writes(), "one link for the calendar");
     assert_eq!(work.key().to_string(), "calendar/WORK");
@@ -315,12 +316,12 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
     );
     assert_eq!(
         work.template().called(),
-        "Connect a calendar, by its secret iCal link"
+        "Connect a calendar that is not Google's, by its secret link"
     );
     assert_eq!(
         work.template().opening(),
         format!(
-            "Connect a calendar, by its secret iCal link. First, paste your calendar's secret \
+            "Connect a calendar that is not Google's, by its secret link. First, paste your calendar's secret \
              link into the field of its card. {text}. To begin, reply with a name for it, such \
              as Work, and the card that connects it comes next. Each step after it stands on its \
              line in Settings and in the Inbox."

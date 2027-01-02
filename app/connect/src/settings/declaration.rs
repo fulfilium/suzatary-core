@@ -12,6 +12,8 @@ pub enum Declaration {
     /// `[[secretary.repos]]`.
     Repos,
     Plugin(PluginName),
+    /// The grant a browser signs in, which that sign-in alone stores.
+    SignIn(PluginName),
 }
 
 impl Declaration {
@@ -24,7 +26,7 @@ impl Declaration {
     /// Whether a card of its own asks for it, because only a sign-in stores it.
     #[must_use]
     pub const fn own_card(&self) -> bool {
-        matches!(self, Self::Model)
+        matches!(self, Self::Model | Self::SignIn(_))
     }
 
     #[must_use]
@@ -36,7 +38,7 @@ impl Declaration {
     pub const fn github(&self) -> bool {
         match self {
             Self::DataPush | Self::Repos => true,
-            Self::Model | Self::Coding | Self::Plugin(_) => false,
+            Self::Model | Self::Coding | Self::Plugin(_) | Self::SignIn(_) => false,
         }
     }
 
@@ -45,7 +47,7 @@ impl Declaration {
     pub fn in_use(&self, pushed: &Pushed) -> bool {
         match self {
             Self::DataPush => pushed.needs_push_token(),
-            Self::Model | Self::Coding | Self::Repos | Self::Plugin(_) => true,
+            Self::Model | Self::Coding | Self::Repos | Self::Plugin(_) | Self::SignIn(_) => true,
         }
     }
 
@@ -57,6 +59,7 @@ impl Declaration {
             Self::DataPush => "the push of the data repository".to_owned(),
             Self::Repos => "the secretary's repositories".to_owned(),
             Self::Plugin(plugin) => format!("the {plugin} plugin's link"),
+            Self::SignIn(plugin) => format!("the {plugin} plugin's sign-in"),
         }
     }
 }

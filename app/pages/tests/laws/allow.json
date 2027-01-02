@@ -311,7 +311,7 @@
        {
         "group": "calendar",
         "template": "ics",
-        "title": "a calendar, by its secret iCal link"
+        "title": "a calendar that is not Google's, by its secret link"
        },
        {
         "group": "drive",
@@ -773,7 +773,7 @@
       {
        "group": "calendar",
        "template": "ics",
-       "title": "a calendar, by its secret iCal link"
+       "title": "a calendar that is not Google's, by its secret link"
       },
       {
        "group": "drive",

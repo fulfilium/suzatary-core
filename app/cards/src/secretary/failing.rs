@@ -110,8 +110,8 @@ impl Failing {
             Step::Consent { slot, account } if slot == Slot::Imap => {
                 Some(Act::Consent(SlotConsent { slot, account }))
             }
-            Step::Grant { account } => {
-                let (grant, _) = super::connections::code_grant(declared, &account)?;
+            Step::Grant { account, bundle } => {
+                let (grant, _) = super::connections::code_grant(declared, &bundle, &account)?;
                 Some(Act::AuthCode {
                     grant: grant.name().to_string(),
                     account,

@@ -83,7 +83,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
         .all()
         .map_err(|failed| Refusal::internal(format!("the phone apps' words: {failed}")))?;
     let asked = timed(part(Part::Secrets), || {
-        Asked::of(&state.secrets(caps), &settables, &accounts)
+        Asked::of(&state.secrets(caps), &settables, &accounts, &plugins)
     });
     let jobs = state.models.jobs();
     let declared = Declared {

@@ -596,8 +596,13 @@ one again.
 
 ### 4.11 A calendar
 
-The app ships the calendar connector, `ics`: a `source` that reads secret iCal links. The
-person adds a calendar from the app: in Settings, **Ask to add one** opens the Setup
+A Google calendar takes no link: the person adds "a Google calendar, by signing in with
+Google", whether or not Google has their mail, and the box asks Google for reading calendars
+alone. The Google choice appears only on a box that holds the `googlecalendar` bundle, which
+a new box does not. Ask which company holds the calendar before you offer either.
+
+For every other calendar the app ships the connector `ics`, a `source` that reads secret iCal
+links. The person adds a calendar from the app: in Settings, **Ask to add one** opens the Setup
 conversation, where they say what to add ("add my Work calendar"). The secretary files a
 Connect card; its tap writes the table below into `instance.toml`, and the box then files
 a card asking for the calendar's secret link. A mail account and a Drive folder are added

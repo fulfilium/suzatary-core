@@ -13,7 +13,7 @@ use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
 use suzatary_mail::mail::kept::Kept;
-use suzatary_services::plugin::{Account, How, Manifest, Reaches, Release, Setup, Steps};
+use suzatary_services::plugin::{Account, Entry, How, Manifest, Reaches, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -71,9 +71,17 @@ impl Template {
                     .collect(),
             ),
         };
-        let check = match table {
-            Table::Plugin(..) => Check::MailSynced,
-            _ => Check::Synced,
+        let check = match &table {
+            Table::Plugin(_, account) => match account.entry {
+                Entry::Mail { .. } => Check::MailSynced,
+                Entry::Alone => Check::Synced,
+            },
+            Table::Always
+            | Table::Model
+            | Table::Link(_)
+            | Table::Proton
+            | Table::Folder
+            | Table::Sender => Check::Synced,
         };
         Self {
             id: TemplateId::Bundle(plugin.clone()),
@@ -172,8 +180,8 @@ pub enum Table {
     Link(Fragment),
     /// A Proton Mail `[[mail.accounts]]` entry, read by mbsync from the Bridge.
     Proton,
-    /// A bundle's table with the grants its account setup declares, and the `[[mail.accounts]]`
-    /// entry that names it.
+    /// A bundle's table with the grants its account setup declares, and what says whose sign-in
+    /// it holds: a `[[mail.accounts]]` entry that names it, or its own `account`.
     Plugin(Fragment, Account),
     /// A folder in `[secretary] drive_allow`.
     Folder,
@@ -241,8 +249,8 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    /// The `[[plugins]]` table named `table` that `account` declares for the option `choice`,
-    /// pinned to the bundle `release` ships.
+    /// The `[[plugins]]` table named `table` that `account` declares for the option `choice` and
+    /// the sign-in of `email`, pinned to the bundle `release` ships.
     ///
     /// # Errors
     /// [`Refused::Param`] for a text that is no option of the choice, and [`Refused::NoBundle`]
@@ -252,11 +260,12 @@ impl Fragment {
         release: &Release,
         account: &Account,
         (table, choice): (&PluginName, Option<&str>),
+        email: &EmailAddress,
     ) -> Result<toml::Table, Refused> {
         let pin = release
             .pin(&self.plugin)
             .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
-        account
+        let mut written = account
             .table(table, (pin, &self.origins), choice)
             .ok_or_else(|| Refused::Param {
                 param: "choice",
@@ -264,7 +273,12 @@ impl Fragment {
                     || "the bundle has no choice".to_owned(),
                     |held| format!("{choice:?} is none of {}", held.options.join(", ")),
                 ),
-            })
+            })?;
+        if account.entry == Entry::Alone {
+            let holder = AccountEmail::folded(email).to_string();
+            written.insert("account".to_owned(), toml::Value::String(holder));
+        }
+        Ok(written)
     }
 
     /// [`Fragment::account_table`], read as the instance file reads a `[[plugins]]` table.
@@ -276,9 +290,10 @@ impl Fragment {
         release: &Release,
         account: &Account,
         named: (&PluginName, Option<&str>),
+        email: &EmailAddress,
     ) -> Result<Manifest, Refused> {
         Ok(Manifest::from_table(
-            self.account_table(release, account, named)?,
+            self.account_table(release, account, named, email)?,
         )?)
     }
 

@@ -108,11 +108,11 @@ impl Tables {
     /// The sign-in keeps its refresh token under that grant's name and no other.
     ///
     /// # Errors
-    /// [`OauthError::Refused`] naming a table or a slot with no grant, or a grant that is no device
+    /// [`OauthError::Unmet`] naming a table or a slot with no grant, or a grant that is no device
     /// code, and the provider's refusal, among them [`OauthError::AdminApproval`].
     pub(crate) fn begin_sign_in(&self, by: &ByPlugin, slot: Slot) -> Result<SignIn, OauthError> {
-        let grant = self.grant(by, slot).ok_or_else(|| OauthError::Refused {
-            code: "grant".to_owned(),
+        let grant = self.grant(by, slot).ok_or_else(|| OauthError::Unmet {
+            code: "grant",
             description: format!(
                 "the plugin {} declares no {slot} grant to sign in to",
                 by.plugin,
@@ -127,7 +127,7 @@ impl Tables {
     /// grant that already holds them all asks nothing.
     ///
     /// # Errors
-    /// [`OauthError::Refused`] naming a grant no table declares as an authorization code, or a
+    /// [`OauthError::Unmet`] naming a grant no table declares as an authorization code, or a
     /// client the store does not hold.
     pub fn begin_code_sign_in(
         &self,
@@ -136,8 +136,8 @@ impl Tables {
         redirect: &Redirect,
         (state, verifier): (&State, Verifier),
     ) -> Result<CodeBegun, OauthError> {
-        let refused = |wanted: &str| OauthError::Refused {
-            code: "grant".to_owned(),
+        let refused = |wanted: &str| OauthError::Unmet {
+            code: "grant",
             description: format!("no table declares {wanted} as an authorization code"),
         };
         let wanted = grant;
@@ -343,7 +343,7 @@ mod tests {
         let before = http.sent().len();
         let refused = tables.begin_sign_in(&by, Slot::Imap);
         assert!(
-            matches!(refused, Err(OauthError::Refused { .. })),
+            matches!(refused, Err(OauthError::Unmet { .. })),
             "the table declares no imap grant: {refused:?}"
         );
         assert_eq!(http.sent().len(), before, "and nothing was asked");
@@ -656,7 +656,13 @@ mod tests {
         };
         let refused = sign_in.finish(&callback_code("4/code"), tables.effects());
         assert!(
-            matches!(refused, Err(OauthError::Refused { ref code, .. }) if code == "wrong_account"),
+            matches!(
+                refused,
+                Err(OauthError::Unmet {
+                    code: "wrong_account",
+                    ..
+                })
+            ),
             "{refused:?}"
         );
         assert!(

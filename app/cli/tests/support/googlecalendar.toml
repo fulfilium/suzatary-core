@@ -1,0 +1,14 @@
+name = "googlecalendar"
+component = "googlecalendar.wasm"
+schema = "googlecalendar.schema"
+
+[setup]
+group = "calendar"
+title = "a Google calendar, by signing in with Google"
+origins = ["https://www.googleapis.com"]
+headers = ["Accept"]
+params = [{ name = "address", kind = "address" }]
+steps = [
+  { consent = "PLUGIN_GOOGLECALENDAR_ACCOUNT", flow = { kind = "auth-code", authorize = "https://auth.example.test/authorize", token = "https://auth.example.test/token", extra = { access_type = "offline", prompt = "consent" }, client-id = "PLUGIN_GOOGLECALENDAR_CLIENT_ID", client-secret = "PLUGIN_GOOGLECALENDAR_CLIENT_SECRET", parts = [{ name = "calendar", sentence = "its calendar", scopes = ["https://www.googleapis.com/auth/calendar.readonly"] }] }, purpose = ["read"], parts = ["calendar"], origin = "https://www.googleapis.com", paths = ["/calendar/v3/users/me/", "/calendar/v3/calendars/"], label = "sign in with Google", text = "Sign in with Google. The box reads your calendar and changes nothing." },
+  { oauth-client = "PLUGIN_GOOGLECALENDAR_ACCOUNT", label = "a Google client for this box", text = "In the Google Cloud console, turn on the Google Calendar API and make a web client. Give it the redirect URI of this app's /api/oauth/callback, then paste its id and its secret into the two cards." },
+]

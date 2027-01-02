@@ -257,6 +257,7 @@ impl Asked {
         secrets: &dyn suzatary_connect::secrets::Secrets,
         settables: &Settables,
         accounts: &Roster,
+        plugins: &[Manifest],
     ) -> Self {
         let snapshot = suzatary_connect::secrets::Snapshot::read(secrets, settables.iter());
         Self {
@@ -266,6 +267,11 @@ impl Asked {
                 .collect(),
             grants: (accounts.accounts().iter())
                 .map(|account| (account.email.to_string(), secrets.mail_grants(account)))
+                .chain(plugins.iter().filter_map(|table| {
+                    let email = table.account()?.address();
+                    let signs = connect::Fragment::account_entry(table.name(), email, &[]);
+                    Some((own_grants(table, email), secrets.mail_grants(&signs)))
+                }))
                 .collect(),
         }
     }
@@ -280,11 +286,16 @@ impl Asked {
     }
 }
 
+/// The key of the grants of `table`, which is signed in to `email` and reads no mail.
+fn own_grants(table: &Manifest, email: &EmailAddress) -> String {
+    format!("{email} {}", table.name())
+}
+
 /// What the stores say now; an unknown name is never stored.
 #[derive(Debug, Clone, Copy)]
 pub struct Observed<'a> {
     pub secrets: &'a BTreeMap<String, SecretState>,
-    /// Each Microsoft account's grants, by address.
+    /// Each account's grants, by address, and by `own_grants` for a table with its own account.
     pub grants: &'a BTreeMap<String, MailGrants>,
     pub registers: Registers<'a>,
 }
@@ -326,6 +337,7 @@ pub struct Registers<'a> {
 
 /// The tables' connections, as observed.
 struct Connected<'a> {
+    declared: &'a connect::Declared,
     connections: &'a BTreeMap<Key, Connection>,
     observed: &'a Observed<'a>,
     reach: &'a connect::Reach,
@@ -347,8 +359,12 @@ impl Connected<'_> {
                 .copied()
                 .unwrap_or(SecretState::Missing)
         };
-        let grants = |email: &EmailAddress| {
-            (self.observed.grants.get(email.as_str()).cloned()).unwrap_or_default()
+        let grants = |bundle: Option<&PluginName>, email: &EmailAddress| {
+            let alone = bundle
+                .and_then(|bundle| self.declared.signed_in(bundle, email))
+                .filter(|table| table.account().is_some());
+            let key = alone.map_or_else(|| email.to_string(), |table| own_grants(table, email));
+            self.observed.grants.get(&key).cloned().unwrap_or_default()
         };
         connection.standing(&connect::Seen {
             secret: &secret,
@@ -513,15 +529,16 @@ impl Words {
 
 #[must_use]
 pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
-    let connections = connect::Declared {
+    let tables = connect::Declared {
         accounts: declared.accounts.clone(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
         sender: declared.sender.cloned(),
         release: declared.release.clone(),
-    }
-    .connections();
+    };
+    let connections = tables.connections();
     let connected = Connected {
+        declared: &tables,
         connections: &connections,
         observed,
         reach: declared.reach,
@@ -529,7 +546,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
     [
         storage(declared, observed, &connected),
         mail(declared, observed, &connected),
-        plugins(declared, observed),
+        plugins(declared, observed, &connected),
         drive(declared, observed, &connected),
         notifications(declared),
         models(declared, observed),
@@ -696,7 +713,13 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                             .standing(Group::Mail, account.email.as_str(), checked)
                             .join(read),
                     ),
-                    [Need::MailSignIn(account.email.to_string())]
+                    (account.plugin())
+                        .and_then(|by| {
+                            let table = declared.plugins.iter();
+                            let mut table = table.filter(|t| t.name().as_str() == by.plugin);
+                            table.find(|t| t.allowed().auth_code_grant().is_some())
+                        })
+                        .map(|_| Need::MailSignIn(account.email.to_string()))
                         .into_iter()
                         .chain(
                             MailSlot::ALL
@@ -726,14 +749,16 @@ impl<'a> Drawn<'a> {
     /// account's, so a reader has a line per credential alone.
     fn of(table: &'a Manifest, declared: &Declared<'a>) -> Vec<Self> {
         let role = Role::of(table, declared.accounts, declared.release);
-        let account = (declared.plugins.iter())
-            .filter(|mail| mail.allowed().shares_a_grant(table.allowed()))
-            .find_map(
-                |mail| match Role::reading(mail.name(), declared.accounts)? {
-                    Role::Reader(email) => Some(email),
-                    Role::Source | Role::Sink | Role::Unread => None,
-                },
-            );
+        let account = table.account().cloned().or_else(|| {
+            (declared.plugins.iter())
+                .filter(|mail| mail.allowed().shares_a_grant(table.allowed()))
+                .find_map(
+                    |mail| match Role::reading(mail.name(), declared.accounts)? {
+                        Role::Reader(email) => Some(email),
+                        Role::Source | Role::Sink | Role::Unread => None,
+                    },
+                )
+        });
         let mut credentials: Vec<_> = table.allowed().credentials().map(Some).collect();
         if credentials.is_empty() {
             match role {
@@ -796,11 +821,49 @@ impl<'a> Drawn<'a> {
 }
 
 /// Lines per plugin credential; an unreadable store says so on each.
-fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
+fn plugins(
+    declared: &Declared<'_>,
+    observed: &Observed<'_>,
+    connected: &Connected<'_>,
+) -> Overview {
     (declared.plugins.iter())
         .flat_map(|table| Drawn::of(table, declared))
-        .map(|line| plugin(&line, declared, observed))
+        .map(|line| match line.table.account() {
+            Some(account) => own_sign_in(&line, account.as_str(), observed, connected),
+            None => plugin(&line, declared, observed),
+        })
         .fold(Overview::default(), Overview::join)
+}
+
+/// The line of a table signed in to its own `account`: its sign-in and its removal are on it.
+fn own_sign_in(
+    drawn: &Drawn<'_>,
+    account: &str,
+    observed: &Observed<'_>,
+    connected: &Connected<'_>,
+) -> Overview {
+    let name = drawn.table.name();
+    let (checked, read) = (drawn.role.key(name)).map_or_else(
+        || (Checked::Never, Standing::Unobserved),
+        |source| observed.read(&source),
+    );
+    Overview::line(
+        Group::Calendar,
+        Slot::Plugin(name.clone()),
+        needing(
+            line(
+                drawn.called(),
+                None,
+                connected
+                    .standing(Group::Calendar, account, checked)
+                    .join(read),
+            ),
+            [
+                Need::MailSignIn(account.to_owned()),
+                removal(Group::Calendar, account),
+            ],
+        ),
+    )
 }
 
 fn plugin(drawn: &Drawn<'_>, declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {

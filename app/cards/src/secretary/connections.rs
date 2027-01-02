@@ -25,9 +25,9 @@ use suzatary_store::store::Prodrome;
 #[must_use]
 pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> Owed {
     let secret = |_: &str| SecretState::Set;
-    let grants = |email: &EmailAddress| {
-        (declared.accounts.named(email.as_str()))
-            .map(|account| secrets.mail_grants(account))
+    let grants = |bundle: Option<&PluginName>, email: &EmailAddress| {
+        (declared.signing(bundle, email))
+            .map(|account| secrets.mail_grants(&account))
             .unwrap_or_default()
     };
     let signins = declared
@@ -84,9 +84,9 @@ fn unmet(
 ) -> Option<Owed> {
     let asked = || Owed::one(proposal.clone(), reasons.why());
     match proposal {
-        Proposal::Act(Act::AuthCode { account, .. }) => (declared.accounts)
-            .named(account.as_str())
-            .is_some_and(|held| !secrets.mail_grants(held).account.held)
+        Proposal::Act(Act::AuthCode { grant, account }) => declaring(declared, grant, account)
+            .and_then(|bundle| declared.signing(Some(bundle), account))
+            .is_some_and(|held| !secrets.mail_grants(&held).account.held)
             .then(asked),
         Proposal::Act(Act::Consent(SlotConsent { slot, account })) => (declared.accounts)
             .named(account.as_str())
@@ -173,8 +173,8 @@ fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
             &account,
             slot.why_asked(&account),
         )),
-        Step::Grant { account } => {
-            let (grant, _) = code_grant(declared, &account)?;
+        Step::Grant { account, bundle } => {
+            let (grant, _) = code_grant(declared, &bundle, &account)?;
             Some(signing_in(
                 inbox,
                 Act::AuthCode {
@@ -190,19 +190,33 @@ fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
     }
 }
 
-/// The authorization-code grant the table of the account `email` declares.
+/// The authorization-code grant the table of `bundle` that holds the sign-in of `email` declares.
 pub(super) fn code_grant<'a>(
     declared: &'a Declared,
+    bundle: &PluginName,
     email: &EmailAddress,
 ) -> Option<(
     &'a suzatary_services::plugin::Grant,
     &'a suzatary_grant::AuthCode,
 )> {
-    let by = declared.accounts.named(email.as_str())?.plugin()?;
-    (declared.plugins.iter())
-        .find(|manifest| manifest.name().as_str() == by.plugin)?
+    declared
+        .signed_in(bundle, email)?
         .allowed()
         .auth_code_grant()
+}
+
+/// The bundle of the table that holds the sign-in of `email` and declares `grant`.
+fn declaring<'a>(
+    declared: &'a Declared,
+    grant: &str,
+    email: &EmailAddress,
+) -> Option<&'a PluginName> {
+    (declared.plugins.iter())
+        .map(|table| table.pin().from.bundle())
+        .find(|bundle| {
+            code_grant(declared, bundle, email)
+                .is_some_and(|(held, _)| held.name().as_str() == grant)
+        })
 }
 
 fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String) -> Owed {
@@ -223,7 +237,7 @@ fn connected(inbox: &inbox::Fold, account: &EmailAddress) -> Option<(Datetime, P
         .objects()
         .filter(|object| match &object.asked.proposal {
             Proposal::Act(Act::Connect { connection }) => {
-                connection.key().group == Group::Mail
+                matches!(connection.key().group, Group::Mail | Group::Calendar)
                     && connection.key().name.eq_ignore_ascii_case(account.as_str())
             }
             _ => false,
@@ -255,7 +269,7 @@ fn connecting(connection: &suzatary_connect::connect::Connection) -> String {
     format!(
         "A link to a calendar of {} was pasted, and the box reads a Google account's calendars \
          through its sign-in with Google, never by a link.",
-        connection.called()
+        connection.key().name
     )
 }
 
@@ -292,11 +306,27 @@ pub fn retire(to: Filer<'_>, link: Connection, pasted: &ProposalRef) -> Result<(
     tapped(to, retiring(link, pasted.clone()))
 }
 
+/// File the box's card asking to sign `calendar` in, whose link was pasted.
+pub fn sign_in(to: Filer<'_>, calendar: Connection, pasted: &ProposalRef) -> Result<(), Refusal> {
+    let why = connecting(&calendar);
+    tapped(
+        to,
+        Owed::one(
+            Proposal::Act(Act::Connect {
+                connection: calendar,
+            }),
+            why,
+        )
+        .about(&[pasted.clone().into()])
+        .again(),
+    )
+}
+
 /// File `owed`, a card a tap asked for; the next filing holds it while [`unmet`] owes it.
 fn tapped((conversations, inbox, clock): Filer<'_>, owed: Owed) -> Result<(), Refusal> {
     let now = clock.now();
-    // Each paste is the owner asking again, so a grant once dismissed is asked for anew; a
-    // connection is its content alone, so one dismissed stays dismissed.
+    // Each paste is the owner asking again: a grant's episode starts now, and a sign-in says
+    // `again`. A disconnection is its content alone, so one dismissed stays dismissed.
     let owed = owed.since(now).holding();
     owed.file(conversations, inbox, now).map(|_| ())
 }

@@ -8,6 +8,28 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.66] - 2027-01-02
+
+### Changed
+- Every page opens in a window. A page that is open already comes to the front instead of opening twice, and Back gives you the windows as they were. Back goes from page to page, not between the searches or the weeks you looked at inside one.
+- Asking about a todo or a letter opens the talk in a window of its own.
+- Home replaces the tabs and the More sheet. It lists the applications with the first of their things, and the windows that are open.
+- The line at the bottom says what you can do with the page in front: ask the secretary about it, search, go up, turn to the next todo or conversation or the one before, take its window out.
+- A window is called by the name of what is in it: the todo's headline, the letter's subject, the conversation's title.
+- A letter a todo came from, what a card rests on and what you ask about are links that say, on a second line, what a press opens.
+- Which list you see, where the box holds several, and the theme are chosen in Settings.
+
+### Removed
+- The check of whether a task helped its goal as much as it said (`todos replay --moves` and `--after`, and the measured source `store.moves_come_true`). An instance file that still names `store.moves_come_true` must drop that `[[measures]]` table.
+- "Beside…", and the second Secretary in the bar: what you open stands beside what was there where the screen has room.
+- The arrangement of pages a device kept from before this version: the app opens at Todos, once.
+
+### Fixed
+- An address written right after a stray at sign and a space is now read whole, also when a character such as `%` stands in the middle of it.
+- The time beside a letter is the reader's, whatever time zone its sender wrote from.
+- Load more no longer skips letters or shows them again because of a sender's time zone, also when several came in the same second.
+- A card shows what became of it as soon as the box has done it. Until now a mail that had gone could still offer "Undo" for some seconds.
+
 ## [2.2.65] - 2027-01-01
 
 - Completes `wordsontheway`: A message on its way never says that its words are lost

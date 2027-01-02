@@ -73,7 +73,31 @@ pub fn file(
     filing: Filing<'_>,
 ) -> Result<(Filed, ProposalId), Refusal> {
     let _held = inbox.locked()?;
-    file_held(conversations, inbox, chains, at, filing, None)
+    file_held(conversations, inbox, chains, at, filing, Card::Own)
+}
+
+/// [`file()`] as a new card, though an ended card asked the same.
+///
+/// # Errors
+/// [`file()`]'s.
+pub fn file_again(
+    conversations: conversations::Conversations<'_>,
+    inbox: &dyn Prodrome<InboxEvent>,
+    at: Datetime,
+    filing: Filing<'_>,
+) -> Result<(Filed, ProposalId), Refusal> {
+    let _held = inbox.locked()?;
+    file_held(conversations, inbox, &[], at, filing, Card::Anew)
+}
+
+/// Which card [`file_held`] asks for.
+#[derive(Clone, Copy)]
+enum Card<'a> {
+    /// The one its content names.
+    Own,
+    Anew,
+    /// The one that takes this card's place, and ends it.
+    InPlaceOf(&'a inbox::Object),
 }
 
 /// [`file()`], under the inbox's hold the caller has taken. The card takes the place of `old`,
@@ -84,7 +108,7 @@ fn file_held(
     chains: &[Chain<'_>],
     at: Datetime,
     filing: Filing<'_>,
-    old: Option<&inbox::Object>,
+    card: Card<'_>,
 ) -> Result<(Filed, ProposalId), Refusal> {
     let Filing {
         conversation,
@@ -116,9 +140,10 @@ fn file_held(
         price: serves.map_or_else(inbox::Price::unpriced, inbox::Price::Serves),
     };
     let by = transcript::writer();
-    let object = match old {
-        None => inbox::ask_held(inbox, asked, &by, at)?,
-        Some(old) => inbox::ask_replacing_held(inbox, old, asked, &by, at)?,
+    let object = match card {
+        Card::Own => inbox::ask_held(inbox, asked, &by, at)?,
+        Card::Anew => inbox::ask_again_held(inbox, asked, &by, at)?,
+        Card::InPlaceOf(old) => inbox::ask_replacing_held(inbox, old, asked, &by, at)?,
     };
     let filed = if let Some(already) = stored
         .proposals
@@ -151,7 +176,7 @@ fn file_held(
         )?;
         Filed::Drawn(index)
     };
-    if let Some(old) = old {
+    if let Card::InPlaceOf(old) = card {
         inbox::withdraw_held(inbox, &old.id, &by, at, Withdrawal::Superseded)?;
     }
     Ok((filed, object))
@@ -261,7 +286,7 @@ impl<'a> TriageCards<'a> {
                 serves: None,
                 revises: None,
             },
-            None,
+            Card::Own,
         )?;
         Ok(ProposalRef {
             conversation,
@@ -415,7 +440,7 @@ impl<'a> TriageCards<'a> {
                 serves,
                 revises: old.map(|old| old.asked.asked.index),
             },
-            old,
+            old.map_or(Card::Own, Card::InPlaceOf),
         )
     }
 }
