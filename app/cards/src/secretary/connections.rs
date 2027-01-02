@@ -9,7 +9,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_connect::connect::{Checked, Connection, Declared, Group, Seen, Step, Table};
 use suzatary_connect::secrets::{SecretState, Secrets};
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::acts::{Act, signs_in_for};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
@@ -187,7 +187,15 @@ fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
                     account: account.clone(),
                 },
                 (group, &account, &declared.release),
-                format!("{account} is connected and its sign-in to its provider is not kept yet"),
+                match signs_in_for(grant.name().as_str(), &declared.release) {
+                    Some(what) => format!(
+                        "the {what} of {account} is connected and its sign-in to its provider is \
+                         not kept yet"
+                    ),
+                    None => format!(
+                        "{account} is connected and its sign-in to its provider is not kept yet"
+                    ),
+                },
             ))
         }
         // The client's two secrets are settable names, so the secret rule asks for each.

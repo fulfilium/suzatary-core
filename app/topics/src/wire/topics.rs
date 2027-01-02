@@ -678,7 +678,8 @@ impl ProposalRow {
             | ProposedAct::Secret { .. }
             | ProposedAct::Connect { .. }
             | ProposedAct::Disconnect { .. }
-            | ProposedAct::Grant { .. } => true,
+            | ProposedAct::Grant { .. }
+            | ProposedAct::AuthCode { .. } => true,
             ProposedAct::Email { .. }
             | ProposedAct::Forward { .. }
             | ProposedAct::Web { .. }
@@ -694,7 +695,6 @@ impl ProposalRow {
             | ProposedAct::Noise { .. }
             | ProposedAct::Restore { .. }
             | ProposedAct::SignInCode { .. }
-            | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Remember { .. }
             | ProposedAct::Consolidate { .. }

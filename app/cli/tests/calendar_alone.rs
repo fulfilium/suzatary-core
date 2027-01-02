@@ -402,6 +402,13 @@ fn signed_in_beside(tag: &str, mail: &str) {
     s.given_a_client();
     // The mail's line and the calendar's are one address's: the sign-in is drawn on the calendar's.
     let (at, _) = s.card("auth_code");
+    // The card says which of the address's sign-ins it is: its mail is signed in already.
+    let card = common::reading(&s.base, SETUP.as_str(), &[])["proposals"][at].to_string();
+    assert!(
+        card.contains(&format!("The calendar of {ADA} is connected"))
+            && card.contains(&format!("Sign in for the calendar of {ADA}")),
+        "{card}"
+    );
     let drawn = format!("proposal:{}/{at}\"", SETUP.as_str());
     let holds = |group| json!(s.lines(Some(group))).to_string().contains(&drawn);
     assert!(holds("calendar") && !holds("mail"), "{:?}", s.lines(None));
