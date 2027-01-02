@@ -1763,6 +1763,8 @@ fn reversal(r: &Reverses, stream: &[Link]) -> Option<&'static str> {
                 Some("Cancelled") => "undid cancellation",
                 Some("Reopened") => "undid reopening",
                 Some("SpecRevised") => "undid a price change",
+                Some("CostRevised") => "undid what it does for a goal",
+                Some("GoalRead") => "undid a level",
                 Some("Authored") => "undid a change of words",
                 Some(_) | None => "undid the previous act",
             },

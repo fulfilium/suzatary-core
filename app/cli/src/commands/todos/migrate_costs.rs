@@ -4,12 +4,12 @@
 //! first one is written, so a chain that cannot move leaves them all as they were. The release
 //! after this one deletes the verb.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context as _, bail};
 use prodrome_dag::sign::Secret;
-use prodrome_data::event::{Envelope, TodoId, canonical_envelope, seal_hash};
+use prodrome_data::event::{Envelope, Hash, TodoId, canonical_envelope, seal_hash};
 use prodrome_data::instant::instant_of;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
@@ -17,7 +17,7 @@ use prodrome_data::schema::both::{Both, Union};
 use prodrome_data::schema::side::Side;
 use prodrome_fpl::fpl::{Prodrome, Stores};
 use prodrome_reading::groups::Plan as Priced;
-use prodrome_reading::migrate::{self, Migration, Then, ThenVocabulary, When};
+use prodrome_reading::migrate::{self, Dropped, Migration, Then, ThenVocabulary, When};
 use prodrome_reading::sides::Sided as _;
 use prodrome_reading::view::{self, Read};
 use prodrome_reading::work::Hand;
@@ -51,6 +51,8 @@ enum Keys {
 struct Checked {
     name: String,
     old: OldStore,
+    /// The last objects of the store that was checked.
+    tips: BTreeSet<Hash>,
     keys: Keys,
     plan: Plan,
     removed: usize,
@@ -86,6 +88,12 @@ pub fn run(path: &Path, dry_run: bool) -> anyhow::Result<()> {
             let (name, lost) = (chain.name.clone(), chain.lost);
             let wrote = chain.migration.events.len();
             let removed = chain.removed;
+            if chain.old.tips()? != chain.tips {
+                bail!(
+                    "{name}: another program wrote to the store while the move was checked, so it was \
+                     not written: stop the server and the timers, and run again"
+                );
+            }
             written(chain).with_context(|| {
                 format!("{name}: the move stopped; put back the copy of this store, and run again")
             })?;
@@ -96,7 +104,9 @@ pub fn run(path: &Path, dry_run: bool) -> anyhow::Result<()> {
         }
     }
     if dry_run {
-        println!("nothing was written");
+        println!(
+            "nothing was written: before the move, stop the server and the timers and copy each store"
+        );
     }
     Ok(())
 }
@@ -135,6 +145,7 @@ fn checked(chain: &ChainDir, signers: &Signers, at: Datetime) -> anyhow::Result<
     let vocabulary = Union::new(ThenVocabulary::default(), DefinitionsVocabulary::default())
         .map_err(|collision| anyhow::anyhow!("{collision}"))?;
     let old: OldStore = EventStore::at(chain.events.clone(), untrusted.clone(), vocabulary);
+    let tips = old.tips()?;
     let dag = old.dag()?;
     let nodes = dag.nodes()?;
     let effects: Vec<_> = nodes
@@ -191,6 +202,7 @@ fn checked(chain: &ChainDir, signers: &Signers, at: Datetime) -> anyhow::Result<
     Ok(Checked {
         name: chain.policy.name.as_str().to_owned(),
         old,
+        tips,
         keys,
         plan,
         removed,
@@ -263,7 +275,15 @@ fn told(chain: &Checked) -> String {
             changed.goal, changed.todo, changed.before, changed.after
         )
     });
-    let dropped = migration.dropped.iter().map(ToString::to_string);
+    let dropped = migration.dropped.iter().map(|dropped| match dropped {
+        Dropped::Deadline(todo) => format!(
+            "the deadline of {todo} is dropped: give it again with `suzatary todo update {todo} \
+             --due <day>`"
+        ),
+        Dropped::Todo(_) | Dropped::Goal { .. } | Dropped::NoGain { .. } | Dropped::Still(_) => {
+            dropped.to_string()
+        }
+    });
     let lost = (chain.lost > 0).then(|| {
         format!(
             "{} writes lose the signature of a device, whose key is not here",
