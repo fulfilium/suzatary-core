@@ -152,6 +152,29 @@ impl Connection {
         }
     }
 
+    /// The address of the mail account it writes, and so of the mail that can go with it. A
+    /// sign-in with no mail writes none, though the address may have mail by another connection.
+    #[must_use]
+    pub fn mail_address(&self) -> Option<&str> {
+        match (&self.template.table, &self.params) {
+            (Table::Proton, Params::Address(email)) => Some(email.as_str()),
+            (Table::Plugin(_, setup), Params::Address(email) | Params::Plugin { email, .. }) => {
+                match setup.entry {
+                    Entry::Mail { .. } => Some(email.as_str()),
+                    Entry::Alone => None,
+                }
+            }
+            (
+                Table::Proton | Table::Plugin(..),
+                Params::Nothing | Params::Label(_) | Params::Folder(_) | Params::Sender(_),
+            )
+            | (Table::Proton, Params::Plugin { .. })
+            | (Table::Link(_) | Table::Folder | Table::Always | Table::Model | Table::Sender, _) => {
+                None
+            }
+        }
+    }
+
     /// The register its health is read from, in the use the tables of `declared` make of it; none
     /// for what the box records no use of.
     #[must_use]

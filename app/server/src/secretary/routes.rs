@@ -17,7 +17,7 @@ use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
 use suzatary_cards::secretary::{connections, consent};
 use suzatary_connect::connect;
-use suzatary_connect::connect::{Connection, Params, Reach, RoutineId, Table, TemplateId};
+use suzatary_connect::connect::{Connection, Params, Reach, RoutineId, TemplateId};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::Secrets;
 use suzatary_connect::settings::{Declaration, Help, Verify};
@@ -644,17 +644,10 @@ impl<'p, 'c> Prepared<'p, 'c> {
             },
             Act::Disconnect { connection } => Prepared::Disconnect {
                 connection,
-                mail: match (answer.choice()?, &connection.template().table) {
+                mail: match (answer.choice()?, connection.mail_address()) {
                     (Choice::Once, _) => KeptMail::Kept,
-                    (Choice::Always, Table::Proton | Table::Plugin(..)) => KeptMail::Deleted,
-                    (
-                        Choice::Always,
-                        Table::Always
-                        | Table::Model
-                        | Table::Link(_)
-                        | Table::Folder
-                        | Table::Sender,
-                    ) => return Err(Refusal::bad_request(ALWAYS_BELONGS)),
+                    (Choice::Always, Some(_)) => KeptMail::Deleted,
+                    (Choice::Always, None) => return Err(Refusal::bad_request(ALWAYS_BELONGS)),
                 },
             },
             Act::Device(enrolment) => {
@@ -1342,7 +1335,9 @@ fn disconnected(
             reason: "nothing was removed: the instance file does not read".to_owned(),
         });
     };
-    let account = before.accounts.named(&key.name).cloned();
+    let account = connection
+        .mail_address()
+        .and_then(|email| before.accounts.named(email).cloned());
     let declared = cards
         .settables
         .model()
