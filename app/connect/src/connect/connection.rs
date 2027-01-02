@@ -236,11 +236,7 @@ impl Connection {
                     fragment.plugin,
                     self.key().name
                 ),
-                Entry::Alone => format!(
-                    "a [[plugins]] table for {} that holds the sign-in of {}",
-                    fragment.plugin,
-                    self.key().name
-                ),
+                Entry::Alone => format!("a sign-in for {}, with no mail,", self.key().name),
             },
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
             (Table::Sender, _) => "fcm_sender in [notify]".to_owned(),
