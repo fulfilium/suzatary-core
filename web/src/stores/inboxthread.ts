@@ -71,7 +71,7 @@ export namespace inboxthread {
         says(door)
       }
       return response
-    })
+    }, "WhenNews")
   }
 
   // A new device opens with what the box tells, however long that takes.
@@ -178,7 +178,7 @@ export namespace inboxthread {
         door = now
         moved()
       }
-      const box = inboxstore.listening(letters(actor, words, says, moves.level))
+      const box = letters(actor, words, says, moves.level)
       const lapse = lapsing(program, kept)
       return { program: watched(program, () => (moves.moved(), lapse(), moved())), holds: holder => (holder === "Device" ? device_ : box) }
     }

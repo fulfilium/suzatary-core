@@ -36,40 +36,12 @@ export namespace inboxstore {
     return line.signed({ keep, replace, hear, held: told }, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
   }
 
-  // Each word of a line in a task of its own, so that no two readings of the store are one long task.
-  export const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) =>
-    line(syncing, ask, input => void setTimeout(() => send(input)))
-
-  // A line that asks (`sources.over`), whose words are `apart` and which asks nothing after its source ends. It sets its
-  // next asking only once it told an answer, also when the source ended while that answer was read. So a word that comes
-  // after the end ends the line again: else it would ask for as long as the page lives, and hold its program.
-  export const asked = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
+  // Each word of a line in a task of its own, so that no two readings of the store are one long task. A word still
+  // waiting for its task when the line stops is not told.
+  export const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
     let ended = false
-    const stop = apart(line)(syncing, ask, input => (ended ? stop() : send(input)))
-    return () => {
-      ended = true
-      stop()
-    }
-  }
-
-  // A line whose other end holds a letter until it has news: it asks again as soon as its program took an answer and
-  // still has it stand. `sources.over` rests five seconds there, in which the line would hear no news.
-  export const listening = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
-    let ended = false
-    let stop = (): void => {}
-    const again = (): void => {
-      stop = asked(line)(syncing, ask, input => {
-        send(input)
-        if (ended || input.type !== "Stored") return
-        stop()
-        again()
-      })
-    }
-    again()
-    return () => {
-      ended = true
-      stop()
-    }
+    const stop = line(syncing, ask, input => void setTimeout(() => ended || send(input)))
+    return () => ((ended = true), stop())
   }
 
   // What a store of `actor` is opened as.
