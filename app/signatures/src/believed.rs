@@ -177,12 +177,11 @@ pub fn written(sides: &Sides, event: &TodoEvent) -> Result<Sides, ProdromeError>
     };
     let deps = registers::deps_for(&registers::fold(nodes), &genesis, event)?;
     // A legacy history has no genesis object: its changes name its root, which is its first object.
-    let (root, held) = match genesis {
-        Some(genesis) => (genesis, None),
-        None => {
-            let root = mk_sealed(None, event.clone());
-            (seal_hash(&root), Some(root))
-        }
+    let (root, held) = if let Some(genesis) = genesis {
+        (genesis, None)
+    } else {
+        let root = mk_sealed(None, event.clone());
+        (seal_hash(&root), Some(root))
     };
     let change = prodrome_data::event::Envelope::Change(mk_change(root, deps, event.clone())?);
     let name = seal_hash(&change);

@@ -299,7 +299,7 @@ pub fn moved(
         )));
     }
     let at = instant_of(now.at);
-    if let Patch::Set(due) = &moving.due {
+    if let Patch::Set(due) = moving.due {
         desk.act(&todo, |read, hand| dated(read, hand, &todo, due, now))?;
     }
     for link in &links {
@@ -386,7 +386,7 @@ fn dated(
     read: &Read<TodoEvent>,
     hand: Hand<'_>,
     todo: &TodoId,
-    due: &Due,
+    due: Due,
     now: Moment,
 ) -> Result<Vec<TodoEvent>, Refused> {
     let entry = entry_of(&read.entries, todo)?;
@@ -407,7 +407,7 @@ fn dated(
         (Due::Never | Due::Day(_), _) if in_parts => return Err(Refused::Parts(todo.clone())),
         (Due::Never, Some(_)) => mk_flat(felt).map_err(Refused::Fpl)?,
         (Due::Day(day), standing) => {
-            let end = now.zone.end(*day);
+            let end = now.zone.end(day);
             if end <= at {
                 return Err(Refused::Passed(todo.clone()));
             }
@@ -484,15 +484,18 @@ fn rounded(level: f64) -> String {
 
 type Levels = [Option<String>; 3];
 
-/// Everything that a page says of `todo` and its goals: the levels of each goal, the courses of the
-/// todo, and its own level.
-fn said_of(
-    read: &Read<TodoEvent>,
-    todo: &TodoId,
-    at: Instant,
-) -> Result<(BTreeMap<TodoId, Levels>, Vec<Course>, Option<String>), Refusal> {
+/// Everything that a page says of a todo and its goals.
+#[derive(PartialEq)]
+struct Shown {
+    goals: BTreeMap<TodoId, Levels>,
+    courses: Vec<Course>,
+    own: Option<String>,
+}
+
+/// What a page says of `todo` at `at`.
+fn said_of(read: &Read<TodoEvent>, todo: &TodoId, at: Instant) -> Result<Shown, Refusal> {
     let entry = entry_of(&read.entries, todo).map_err(said)?;
-    let levels = levels(read, entry, at)
+    let goals = levels(read, entry, at)
         .map_err(|e| said(Refused::Fpl(e)))?
         .into_iter()
         .map(|(goal, moved)| {
@@ -500,8 +503,11 @@ fn said_of(
             (goal, all)
         })
         .collect();
-    let own = entry.value().ok().flatten().map(rounded);
-    Ok((levels, courses(entry, &read.set), own))
+    Ok(Shown {
+        goals,
+        courses: courses(entry, &read.set),
+        own: entry.value().ok().flatten().map(rounded),
+    })
 }
 
 /// The events that give `todo` the level `percent`, where that level is its own to say. A todo

@@ -374,11 +374,10 @@ pub fn edit(
         done.then(updated.into_events())?;
     }
     let due = match timing {
-        None => Patch::Keep,
         Some(Timing::Due { day }) => Patch::Set(Due::Day(*day)),
         Some(Timing::Never) => Patch::Set(Due::Never),
         // The repeat is the todo's new function, and it takes the place of a deadline.
-        Some(Timing::Every { .. }) => Patch::Keep,
+        Some(Timing::Every { .. }) | None => Patch::Keep,
     };
     match timing {
         Some(Timing::Due { .. } | Timing::Never) => {

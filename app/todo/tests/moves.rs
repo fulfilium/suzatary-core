@@ -189,9 +189,10 @@ proptest! {
         let day = NaiveDate::from_ymd_opt(2026, 10, 20).expect("a day");
         let first = if was_dated { Patch::Set(Due::Day(day)) } else { Patch::Keep };
         let chain = Preview::chain(&history);
-        let chain = match held.is_empty() && !was_dated {
-            true => chain,
-            false => edited(&chain, held, first, 2).expect("the first links"),
+        let chain = if held.is_empty() && !was_dated {
+            chain
+        } else {
+            edited(&chain, held, first, 2).expect("the first links")
         };
         let before = said(&chain, goals.len());
         for (goal, now) in goals.iter().zip(&before.now) {
@@ -259,7 +260,9 @@ fn levels_of_one_deadline_that_cannot_all_be_are_refused() {
         });
         edited(&chain, edits.to_vec(), Patch::Set(Due::Day(day)), 2)
     };
-    let refused = both(30).err().expect("a refusal");
+    let Err(refused) = both(30) else {
+        panic!("levels that cannot all be are taken")
+    };
     assert!(
         refused.message().contains("say 18%"),
         "{}",

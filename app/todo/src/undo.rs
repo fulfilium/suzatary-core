@@ -373,8 +373,7 @@ fn left_before(before: &[(Hash, TodoEvent)], goal: &TodoId, untrusted: &Untruste
         .rev()
         .filter(|(name, event)| Policy::standing(untrusted, name, event).binds())
         .find_map(|(_, event)| cost_of(event).filter(|cost| cost.goal == *goal))
-        .map(|cost| cost.left)
-        .unwrap_or(Left::ALL)
+        .map_or(Left::ALL, |cost| cost.left)
 }
 
 /// The spec register at the end of `before`. A record's spec counts from any actor, as the register

@@ -77,15 +77,15 @@ pub fn shown<'a>(
                 })),
             };
             let ends = ends(todo, stores);
-            let works = match ends.is_empty() {
-                true => vec![work(Ahead::Open, None)],
-                false => ends
-                    .into_iter()
+            let works = if ends.is_empty() {
+                vec![work(Ahead::Open, None)]
+            } else {
+                ends.into_iter()
                     .map(|end| {
                         let ahead = if end > at { Ahead::Open } else { Ahead::Passed };
                         work(ahead, Some(day_text(now.zone.last_day(end))))
                     })
-                    .collect(),
+                    .collect()
             };
             let works = works.into_iter().filter(|work| *work != Work::default());
             (todo.key.clone(), works.collect())

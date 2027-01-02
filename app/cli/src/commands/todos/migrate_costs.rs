@@ -247,9 +247,9 @@ fn written(chain: Checked) -> anyhow::Result<()> {
         Keys::Private(keys) => {
             for name in names {
                 let signed = Envelope::<Old>::Signed(keys.root().sign(&name));
-                let named = seal_hash(&signed);
-                let print = BTreeMap::from([(named, canonical_envelope(&signed))]);
-                chain.old.adopt_objects(&print, &named, Sender::Keeper)?;
+                let hash = seal_hash(&signed);
+                let print = BTreeMap::from([(hash, canonical_envelope(&signed))]);
+                chain.old.adopt_objects(&print, &hash, Sender::Keeper)?;
             }
         }
     }
@@ -295,5 +295,6 @@ fn told(chain: &Checked) -> String {
         .chain(dropped)
         .chain(lost)
         .map(|line| format!("{name}: {line}\n"))
-        .collect()
+        .collect::<Vec<_>>()
+        .concat()
 }
