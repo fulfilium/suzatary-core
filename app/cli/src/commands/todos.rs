@@ -68,7 +68,7 @@ pub enum Action {
     /// The situations of each store's objective that may need actions nobody wrote down: one line
     /// each, `chain situation pull cover`, the largest pull first and, at one pull, the lowest
     /// cover first. The pull is the value of the plan with the situation raised by 0.2, over the
-    /// value of the plan. The cover is the share of that rise that open actions already claim. A
+    /// value of the plan. The cover is how much of that rise the open todos bring once done. A
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,

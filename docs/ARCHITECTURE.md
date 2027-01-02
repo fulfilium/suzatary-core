@@ -81,7 +81,9 @@ because the order is computed. A push carries a title, a count and an address, n
 
 **How a todo is priced.** A todo has no urgency of its own. A *situation* is a fact about the
 owner's life with a judged level. A *group* composes situations and other groups, into one root for
-each store. A todo states by its links which part of a goal's shortfall it closes. The price of a
+each store. A goal reads what it would be with its open work done, held down by what each open todo
+leaves of it. A person says levels (the goal now, and with the todo done), and the library works out
+the cost that the todo stores. The price of a
 todo compares the root as it is now with the root once the todo is done, so a todo with no link has
 no price and stands below every priced row. The number is a *fulfillment*: low means urgent. It is
 computed by `app/plan` over the Prodrome's evaluator, on the box and in the tab alike. An objective

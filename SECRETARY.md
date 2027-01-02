@@ -480,15 +480,15 @@ price. Three acts of `propose_changes` write them, and the owner taps each:
 - `moves` states what a todo does for its goals: `todo`, `moves` (`+filing=0.7,-old`), `due` (a
   day, or `none`; absent keeps the deadline) and `why`. A link states a LEVEL: `+filing=0.7` says
   that `filing` stands at 70% once the todo is done and all else is as it is now. The level is
-  above the one `filing` has now, and the distance between the two is what the todo is worth.
-  `+filing=0.7/0.4` also says that `filing` stands at 40% if the todo misses its deadline; a todo
+  above the one `filing` has now: the open todo holds it down by that much.
+  `+filing=0.7/0.4` also says that `filing` stands at 40% once the deadline has passed; a todo
   with a deadline needs that second level for each goal. `-old` drops the link, and a goal you do
   not name keeps its link. Completing the todo raises its goals: write no `reprice` for that.
   `todo_add` takes `moves` and `due` too, so a new todo does not wait for a second card. The
   triage agent attaches moves over situations that exist and never declares one or sets a level. A
   todo with no moves moves no situation, and the owner's list puts it last. Two todos that are two
-  ways to do the same thing are one todo. Links to one goal add up, so two such todos would claim
-  to close more of the goal than doing both would.
+  ways to do the same thing are one todo. Each open todo on a goal holds it down on its own, and a
+  link is refused when all of them done would put the goal above 100%.
 
 **Context.** What holds for every todo under a group is an entry on the group, not a line in your
 memory: a `note` act of `propose_changes` records a note, a decision or a rule on a todo (its
@@ -504,6 +504,9 @@ You write as the actor `assistant`, which is TRUSTED on both chains: your todos 
 
 - Author what they asked for. Propose the rest.
 - `record("completed", ...)` closes a todo for real: only when they said it is done.
+- A todo that nobody will do has two ends. `cancelled` leaves its goals where they are: the thing
+  still lacks. `moot` lets them rise: nothing is lost without it. Say `moot` only when they or a
+  mail say so; otherwise `cancelled`.
 - When you are not sure that something is a todo, say so and propose it.
 - You have no `undo` or `redo` verb, on purpose: the last event on a todo may be
   {{persona.name}}'s own. `suzatary todo undo|redo <id>` is theirs to run.

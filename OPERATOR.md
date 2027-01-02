@@ -209,10 +209,11 @@ the situation describes (a missed government filing 35â€“45%, a lapsed habit 70â
 
 A MOVE links a todo to a situation and states a level: `+filing=0.7` says that `filing` stands at
 70% once the todo is done and all else is as it is now. The level must be above the one `context`
-prints for it now, and the distance between the two is what the todo is worth. `due` is the
-todo's deadline. A todo with one also needs, for each situation, the level if it is missed:
-`+filing=0.7/0.4`. Name only situations `context` lists. Two ways to do the
-same thing are one todo, because links to one goal add up. You declare no situation and do
+prints for it now: the open todo holds the situation down by that much. `due` is the
+todo's deadline. A todo with one also needs, for each situation, the level once the deadline has
+passed: `+filing=0.7/0.4`. Name only situations `context` lists. Two ways to do the same thing are
+one todo: each open todo on a situation holds it down on its own, and a link is refused when all
+of them done would put the situation above 100%. You declare no situation and do
 not set the level one has now: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
@@ -266,7 +267,10 @@ written when a todo needs to point at it, and never guess the hidden digits.
 A todo's lifecycle state is the chain's fold, never a field you write.
 
 To close, cancel, or reopen a todo you author or find, call the **`record`** MCP
-verb: `record("completed" | "cancelled" | "reopened", "<todo-id>", note: "...")`.
+verb: `record("completed" | "cancelled" | "moot" | "reopened", "<todo-id>", note: "...")`.
+`cancelled` says that nobody will do it, and the situations it holds down stay where they are.
+`moot` says that nothing is lost without it (the other side solved it, the event is off), and they
+rise as if it were done. When the mail does not say which, use `cancelled`.
 Each one goes onto the todo's CARD, not onto the chain: it changes
 nothing until {{persona.name}} taps the card. A `record` on a todo you added in an
 open card joins that card, after the add, so one tap adds it and closes it.
