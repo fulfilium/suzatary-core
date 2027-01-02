@@ -170,18 +170,23 @@ fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
                 slot,
                 account: account.clone(),
             }),
-            &account,
+            (Group::Mail, &account, &declared.release),
             slot.why_asked(&account),
         )),
         Step::Grant { account, bundle } => {
             let (grant, _) = code_grant(declared, &bundle, &account)?;
+            // A table that names its own account is signed in for its calendar, not its mail.
+            let group = match declared.signed_in(&bundle, &account)?.account() {
+                Some(_) => Group::Calendar,
+                None => Group::Mail,
+            };
             Some(signing_in(
                 inbox,
                 Act::AuthCode {
                     grant: grant.name().to_string(),
                     account: account.clone(),
                 },
-                &account,
+                (group, &account, &declared.release),
                 format!("{account} is connected and its sign-in to its provider is not kept yet"),
             ))
         }
@@ -219,8 +224,13 @@ fn declaring<'a>(
         })
 }
 
-fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String) -> Owed {
-    let connect = connected(inbox, account);
+fn signing_in(
+    inbox: &inbox::Fold,
+    act: Act,
+    (group, account, release): (Group, &EmailAddress, &Release),
+    why: String,
+) -> Owed {
+    let connect = connected(inbox, (group, account, release));
     Owed::one(Proposal::Act(act), why)
         .since(connect.as_ref().map(|(at, _)| *at))
         .about(
@@ -231,14 +241,20 @@ fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String
         )
 }
 
-/// When `account` was last connected from a card, and that card.
-fn connected(inbox: &inbox::Fold, account: &EmailAddress) -> Option<(Datetime, ProposalRef)> {
+/// When `account`'s connection in `group` was last made from a card, and that card.
+fn connected(
+    inbox: &inbox::Fold,
+    (group, account, release): (Group, &EmailAddress, &Release),
+) -> Option<(Datetime, ProposalRef)> {
     inbox
         .objects()
         .filter(|object| match &object.asked.proposal {
             Proposal::Act(Act::Connect { connection }) => {
-                matches!(connection.key().group, Group::Mail | Group::Calendar)
-                    && connection.key().name.eq_ignore_ascii_case(account.as_str())
+                // A card holds a bundle's connection by name: its group is the release's to say.
+                connection.clone().shipped(release).is_ok_and(|connection| {
+                    let key = connection.key();
+                    key.group == group && key.name.eq_ignore_ascii_case(account.as_str())
+                })
             }
             _ => false,
         })
@@ -329,4 +345,43 @@ fn tapped((conversations, inbox, clock): Filer<'_>, owed: Owed) -> Result<(), Re
     // `again`. A disconnection is its content alone, so one dismissed stays dismissed.
     let owed = owed.since(now).holding();
     owed.file(conversations, inbox, now).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use suzatary_inbox::secretary::proposer::Proposer;
+    use suzatary_inbox::secretary::responded::Performed;
+    use suzatary_stores::stores::InMemory;
+
+    use super::*;
+    use crate::secretary::noticed::owing::{at, filed};
+
+    /// Connecting an address's mail begins no new episode of its calendar's sign-in, so a
+    /// calendar sign-in card dismissed before it stays dismissed.
+    #[test]
+    fn a_connection_begins_the_episode_of_its_own_group_alone() {
+        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let store = InMemory::default();
+        let mail = Connection::parse("bridge", &["ada@example.test".to_owned()]).expect("mail");
+        let card = filed(
+            &store,
+            Proposer::Secretary,
+            ("default", 0),
+            Proposal::Act(Act::Connect { connection: mail }),
+            "briefing:2026-10-07",
+            at(1),
+        );
+        let owner = prodrome_data::event::Actor::new("ada").expect("an actor");
+        let acted = Performed::Done(Done::Acted {
+            what: "connected".to_owned(),
+        });
+        inbox::submit(&store, &card, &owner, at(2), acted).expect("taps");
+        let fold = inbox::fold(&store).expect("reads");
+        let release = Release::default();
+        let begun = |group| connected(&fold, (group, &ada, &release)).map(|(at, _)| at);
+        assert_eq!(
+            (begun(Group::Mail), begun(Group::Calendar)),
+            (Some(at(2)), None)
+        );
+    }
 }
