@@ -55,10 +55,25 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
     "a dismissal with no reason is not sent",
   );
   await app.page.type("[data-field^=reason]", "wrong person, this goes to Mira");
+  // The worker hears of what a page keeps on the device apart from the page's questions. Here that word is slow, so a
+  // reading is asked for between the tap and its arrival.
+  await app.page.evaluate<number>(`(() => {
+    const post = BroadcastChannel.prototype.postMessage;
+    window.__post = post;
+    BroadcastChannel.prototype.postMessage = function (said) { setTimeout(() => post.call(this, said), 4000) };
+    return 1;
+  })()`);
   await app.page.click(".proposal .act-dismiss.confirming");
+  await app.page.waitFor(`${said("model")}.includes("Nothing has changed since the last briefing.")`, { timeout: 15000 });
+  await app.page.evaluate<number>(`(BroadcastChannel.prototype.postMessage = window.__post, 1)`);
   await app.page.waitFor(`document.querySelector(".proposal-dismissed") !== null`, {
     timeout: 15000,
   });
+  assert.equal(
+    /\d+ updates? · Show/.test(await app.page.evaluate<string>(`document.body.innerText`)),
+    false,
+    "the outcome of the person's own tap is no notice",
+  );
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".proposaloutcome").textContent`),
     /^Dismissed: wrong person, this goes to Mira$/,

@@ -24,7 +24,8 @@ export namespace inboxpage {
   export const open = once.of(async (): Promise<Here> => {
     const held = await signer.held()
     const signs: inboxstore.Signs = held.type === "Held" ? { type: "Signs", key: held.key } : { type: "Reads" }
-    const box = inboxstore.asked(remote.inbox(signs))
+    // The programs of a tab share this line, and the worker's end or the network's return tells all of them at once.
+    const box = inboxstore.apart(remote.inbox(signs))
     const kept = await device.open(inboxstore.KEPT)
     const opened = { signs, kept, box }
     here = () => opened

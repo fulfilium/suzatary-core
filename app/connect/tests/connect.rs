@@ -4,8 +4,8 @@ use prodrome_data::literal::codec::Literal as _;
 use proptest::prelude::*;
 use suzatary_base::sender::Sender;
 use suzatary_connect::connect::{
-    CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, Template,
-    TemplateId,
+    CATALOG, Checked, Connection, Declared, Fragment, PLAIN, Params, Seen, StepShape, Table,
+    Template, TemplateId,
 };
 use suzatary_connect::secrets::{CodeGrant, MailGrants, SecretState};
 use suzatary_connect::settings::{Page, Settable, Settables};
@@ -15,7 +15,7 @@ use suzatary_health::health::{Health, Outcome};
 use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
-use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
+use suzatary_services::plugin::{Bundle, Manifest, Pin, Release, Shipped, Whence, World};
 
 /// The ICS bundle's manifest, whose `[setup]` is the calendar's template.
 const ICS_BUNDLE: &str = suzatary_connect::connect::ICS_BUNDLE;
@@ -370,3 +370,135 @@ fn the_calendar_is_offered_from_the_release_alone() {
         Err(Refused::Template("ics".to_owned()))
     );
 }
+
+const ADA: &str = "ada@example.test";
+
+/// Whether the mail's sign-in reads the calendar is what the declared tables ask of it: a mail
+/// account whose sign-in asks for the calendar's scope at the calendar's provider is refused a
+/// second sign-in, and every other one gets it beside the mail's.
+#[test]
+fn a_calendar_is_read_where_the_mail_s_sign_in_asks_what_its_table_asks() {
+    const TOKEN: &str = "https://auth.example.test/token";
+    let table = [
+        ("mail alone", TOKEN, r#"["mail"]"#, false),
+        ("mail and calendar", TOKEN, r#"["mail", "calendar"]"#, true),
+        (
+            "another provider's",
+            "https://login.example.test/token",
+            r#"["mail", "calendar"]"#,
+            false,
+        ),
+    ];
+    let calendar = Connection::parse("googlecalendar", &[ADA.to_owned()]).expect("a calendar");
+    let email = EmailAddress::new(ADA).expect("an address");
+    for (kind, token, needed, read) in table {
+        let mail = by_mail(token, needed);
+        assert_eq!(mail.reads(&calendar), read, "{kind}");
+        let both = match mail.with(&calendar) {
+            Ok(both) => both,
+            Err(refused) => {
+                assert!(read, "{kind}: {refused}");
+                let words = "the sign-in its mail has here reads it already";
+                assert!(refused.to_string().contains(words), "{kind}: {refused}");
+                continue;
+            }
+        };
+        assert!(!read, "{kind}: a second sign-in for what the mail's reads");
+        // Only a table written as the bundle's setup writes it is a connection to take out.
+        if kind != "mail alone" {
+            continue;
+        }
+        // Either goes and the other stays.
+        let bundle = PluginName::known("googlecalendar");
+        let without_calendar = both.without(&calendar).expect("declared");
+        assert!(
+            without_calendar.signed_in(&bundle, &email).is_none(),
+            "{kind}"
+        );
+        assert_eq!(without_calendar.table_of(ADA), Some("gmail"), "{kind}");
+        let gmail = Connection::parse("gmail", &[ADA.to_owned()]).expect("a mail account");
+        let without_mail = both.without(&gmail).expect("declared");
+        assert_eq!(without_mail.table_of(ADA), None, "{kind}");
+        assert!(without_mail.signed_in(&bundle, &email).is_some(), "{kind}");
+        assert!(without_mail.reads(&calendar), "{kind}: by its own sign-in");
+    }
+}
+
+/// An instance whose Gmail table for [`ADA`] signs in at `token` and needs the parts `needed`.
+fn by_mail(token: &str, needed: &str) -> Declared {
+    let shipped = |name: &'static str, bundle: &str| {
+        let bundle: Bundle = toml::from_str(bundle).expect("the bundle");
+        Shipped {
+            pin: Pin::of_nothing(Whence::Release(PluginName::known(name))),
+            world: Some(World::Source),
+            setup: bundle.setup().cloned(),
+            does: bundle.does().cloned(),
+        }
+    };
+    let release = release().admitting([
+        shipped(
+            "googlecalendar",
+            include_str!("../../cli/tests/support/googlecalendar.toml"),
+        ),
+        shipped("gmail", GMAIL_BUNDLE),
+    ]);
+    let pin = Pin::of_nothing(Whence::Release(PluginName::known("gmail")));
+    // A table that needs the calendar part declares it, as one written by hand does.
+    let calendar = if needed.contains("calendar") {
+        r#", { name = "calendar", sentence = "its calendar", scopes = ["https://www.googleapis.com/auth/calendar.readonly"] }"#
+    } else {
+        ""
+    };
+    let written = format!(
+        r#"
+        name = "gmail"
+        from = "{}"
+        component = "{}"
+        schema = "{}"
+        origins = ["https://api.example.test"]
+
+        [[grants]]
+        name = "PLUGIN_GMAIL_ACCOUNT"
+        purpose = ["read"]
+        parts = {needed}
+        origin = "https://api.example.test"
+        paths = ["/mail/v1/"]
+        [grants.flow]
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "{token}"
+        client-id = "PLUGIN_GMAIL_CLIENT_ID"
+        client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
+        parts = [{{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }}{calendar}]
+    "#,
+        pin.from, pin.component, pin.schema,
+    );
+    let gmail = Manifest::from_table(toml::from_str(&written).expect("toml")).expect("a manifest");
+    let account = Fragment::account_entry(
+        gmail.name(),
+        &EmailAddress::new(ADA).expect("an address"),
+        &[],
+    );
+    Declared {
+        accounts: Roster::new(vec![account]).expect("one account"),
+        plugins: vec![gmail],
+        release,
+        ..Declared::default()
+    }
+}
+
+const GMAIL_BUNDLE: &str = r#"
+name = "gmail"
+component = "gmail.wasm"
+schema = "gmail.schema"
+
+[setup]
+group = "mail"
+title = "a Gmail account"
+origins = ["https://api.example.test"]
+params = [{ name = "address", kind = "address" }]
+steps = [
+  { consent = "PLUGIN_GMAIL_ACCOUNT", flow = { kind = "auth-code", authorize = "https://auth.example.test/authorize", token = "https://auth.example.test/token", client-id = "PLUGIN_GMAIL_CLIENT_ID", client-secret = "PLUGIN_GMAIL_CLIENT_SECRET", parts = [{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }] }, purpose = ["read"], parts = ["mail"], origin = "https://api.example.test", paths = ["/mail/v1/"], label = "sign in", text = "Sign in." },
+  { oauth-client = "PLUGIN_GMAIL_ACCOUNT", label = "the Gmail client", text = "Paste its id and its secret." },
+]
+"#;

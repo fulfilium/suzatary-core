@@ -48,7 +48,6 @@ use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_lines::secretary::{conversations, transcript};
-use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::Consent;
 use suzatary_memory::secretary::provenance::Wrote;
@@ -1209,30 +1208,21 @@ fn google_calendar(declared: &connect::Declared, name: &str, calendar: Linked) -
         matches!(link.template().table, connect::Table::Link(_))
             && link.secrets().first().map(String::as_str) == Some(name)
     });
-    let holder = AccountEmail::folded(&account);
-    let signed_in = declared.plugins.iter().any(|table| {
-        Provider::Google
-            .bundles()
-            .contains(&table.pin().from.bundle().as_str())
-            && declared.holder(table).as_ref() == Some(&holder)
-    });
-    if signed_in {
+    let Some(sign_in) = google_sign_in(declared, account.clone()) else {
+        return Link::Refused(format!(
+            "{READ}, and this box has no sign-in for a Google calendar yet"
+        ));
+    };
+    if declared.reads(&sign_in) {
         return link.map_or_else(
             || Link::Refused(format!("{READ}, and {account} is connected already")),
             |link| Link::Retire(Box::new(link)),
         );
     }
-    google_sign_in(declared, account).map_or_else(
-        || {
-            Link::Refused(format!(
-                "{READ}, and this box has no sign-in for a Google calendar yet"
-            ))
-        },
-        |calendar| Link::SignIn {
-            link: link.map(Box::new),
-            calendar: Box::new(calendar),
-        },
-    )
+    Link::SignIn {
+        link: link.map(Box::new),
+        calendar: Box::new(sign_in),
+    }
 }
 
 /// The Google calendar of `account` by the release's own sign-in, where it ships one.

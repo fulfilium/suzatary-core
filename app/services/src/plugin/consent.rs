@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use suzatary_grant::{AuthCode, Flow};
 use suzatary_health::health::plugin::CredentialName;
 
-use super::Manifest;
+use super::{Grant, Manifest};
 
 /// What a sign-in to an authorization-code grant asks its provider, given the parts the kept
 /// grant holds. It asks every part a use needs, the held ones too: merging a new grant with an
@@ -56,6 +56,48 @@ impl<'a> Consent<'a> {
             Consent::Ask { flow, asked, new }
         })
     }
+}
+
+/// Whether the sign-in `held` is read through is asked for all that `wanted` asks: both sign in
+/// at one provider, and what `tables` ask of `held`'s grant holds every scope of `wanted`'s. A
+/// scope is a name in its provider's space, so the token address says whose it is and no more.
+#[must_use]
+pub fn covers(tables: &[Manifest], held: &Manifest, wanted: &Manifest) -> bool {
+    let (Some((grant, flow)), Some((sought, other))) = (
+        held.allowed().auth_code_grant(),
+        wanted.allowed().auth_code_grant(),
+    ) else {
+        return false;
+    };
+    let Some(Consent::Ask {
+        flow: consented,
+        asked,
+        ..
+    }) = Consent::of(tables, grant.name(), &BTreeSet::new())
+    else {
+        return false;
+    };
+    let asked: BTreeSet<&str> = (asked.iter())
+        .filter_map(|part| consented.parts().get(part))
+        .flat_map(|part| part.scopes().iter().map(String::as_str))
+        .collect();
+    let mut needed = scopes(sought).peekable();
+    flow.token() == other.token()
+        && needed.peek().is_some()
+        && needed.all(|scope| asked.contains(scope))
+}
+
+/// The scopes of the parts `grant` needs.
+fn scopes(grant: &Grant) -> impl Iterator<Item = &str> {
+    let parts = match grant.flow() {
+        Flow::AuthCode(flow) => Some(flow.parts()),
+        Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
+    };
+    parts.into_iter().flat_map(|parts| {
+        (grant.needs().parts().iter())
+            .filter_map(|part| parts.get(part))
+            .flat_map(|part| part.scopes().iter().map(String::as_str))
+    })
 }
 
 #[cfg(test)]

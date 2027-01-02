@@ -222,7 +222,7 @@ fn consent(call: &Call<'_>, args: &ProposeActArgs, slot: Slot) -> Result<Act, Re
 const READS_ONLY: &str = "the box can read that calendar and has no permission to add to it, so \
                           add the event in Google Calendar";
 
-/// Whether the Google calendar of `account` is signed in on its own, for reading alone.
+/// Whether the Google calendar of `account` is signed in on its own, and no table inserts into it.
 fn google_reads_only(account: &EmailAddress, call: &Call<'_>) -> Result<bool, Refusal> {
     let declared = call
         .caps
@@ -230,9 +230,13 @@ fn google_reads_only(account: &EmailAddress, call: &Call<'_>) -> Result<bool, Re
         .declared()
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     let holder = AccountEmail::folded(account);
-    Ok(declared.plugins.iter().any(|table| {
+    let inserts = (declared.accounts.named(account.as_str())).is_some_and(|mail| {
+        (Provider::Google.insert_table(&mail.sync, &declared.plugins)).is_some()
+    });
+    let alone = declared.plugins.iter().any(|table| {
         table.account() == Some(&holder) && Provider::reading(table) == Some(Provider::Google)
-    }))
+    });
+    Ok(alone && !inserts)
 }
 
 /// An event for an account's own calendar at one provider; the tap checks that the box holds the

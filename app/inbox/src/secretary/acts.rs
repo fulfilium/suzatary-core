@@ -16,7 +16,9 @@ use suzatary_connect::settings::Help;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
+use suzatary_services::group::Group;
 use suzatary_services::plugin::Release;
+use suzatary_services::plugin::Steps;
 
 #[derive(Debug, Clone, PartialEq, Eq, Literal)]
 #[literal(crate = prodrome_data)]
@@ -251,9 +253,13 @@ impl Act {
                 "let {} reach {origin}",
                 suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
-            Act::AuthCode { account, .. } => format!(
-                "sign {account} in to its provider: the box opens the provider's consent page, \
-                 and the provider sends you back here"
+            Act::AuthCode { grant, account } => format!(
+                "{}: the box opens the provider's consent page, and the provider sends you back \
+                 here",
+                match signs_in_for(grant, release) {
+                    Some(what) => format!("sign in for the {what} of {account}"),
+                    None => format!("sign {account} in to its provider"),
+                }
             ),
             Act::CalendarEvent(insert) => insert.sentence(),
             Act::Erase { fact, keys } => format!(
@@ -270,6 +276,30 @@ impl Act {
             Act::Noise { sender, message } => silencing(sender, message),
             Act::Restore { card } => format!("Apply the changes of {card} after all"),
         }
+    }
+}
+
+/// What the sign-in of `grant` brings, as the setup that asks for it says: one address can owe a
+/// sign-in for its mail and another for its calendar.
+#[must_use]
+pub fn signs_in_for(grant: &str, release: &Release) -> Option<&'static str> {
+    let asks = |steps: &Steps| match steps {
+        Steps::Account(account) => {
+            (account.consents.iter()).any(|sign_in| sign_in.grant.as_str() == grant)
+        }
+        Steps::Link(_) => false,
+    };
+    let (_, setup) = release.setups().find(|(_, setup)| asks(setup.steps()))?;
+    match setup.group() {
+        Group::Mail => Some("mail"),
+        Group::Calendar => Some("calendar"),
+        Group::Storage
+        | Group::Drive
+        | Group::Models
+        | Group::Notifications
+        | Group::Coding
+        | Group::Plugins
+        | Group::Box => None,
     }
 }
 

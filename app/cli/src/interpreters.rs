@@ -2,11 +2,13 @@
 //! substitution the routes cannot tell apart.
 
 use crate::instance::File;
+use crate::instance::InstanceEdits;
 use std::net::IpAddr;
 use std::sync::Arc;
 use suzatary_base::capability::{Datetime, Peer};
 use suzatary_base::drive_path::DriveFailure;
 use suzatary_base::drive_path::DrivePath;
+use suzatary_connect::settings::Configuration;
 use suzatary_conversations::secretary::model::Halt;
 use suzatary_digest::model_name::ModelName;
 use suzatary_health::health::Failure;
@@ -146,8 +148,11 @@ impl Picker for Brain {
 /// Whether each declared secret resolves and which mail grants are held, never a value.
 pub struct Declared {
     pub secrets: Secretspec,
-    /// The tables of the plugins that read accounts, whose grants those accounts hold.
-    pub tables: suzatary_io_mail::tables::Tables,
+    /// The instance file, read at each question: a connection writes a plugin's table while the
+    /// server runs.
+    pub configuration: InstanceEdits,
+    /// What a run of one of those tables reaches.
+    pub effects: suzatary_plugin::Effects,
     /// The reason the store's audit records for each question.
     pub asking: &'static str,
 }
@@ -165,27 +170,39 @@ impl suzatary_connect::secrets::Secrets for Declared {
     fn mail_grants(&self, account: &suzatary_mail::mail::account::MailAccount) -> MailGrants {
         use suzatary_mail::mail::account::Sync;
         use suzatary_mail::mail::slot::Slot;
-        match account.sync {
-            Sync::Plugin(ref by) => MailGrants {
-                slots: Slot::ALL
-                    .into_iter()
-                    .filter(|slot| self.tables.holds(by, *slot))
-                    .collect(),
-                account: CodeGrant {
-                    held: self.tables.holds_account(by),
-                    client: self
-                        .tables
-                        .client_of(by)
-                        .map_or_else(Default::default, |names| {
-                            suzatary_connect::secrets::SecretState::all(names.map(|name| {
-                                suzatary_io_access::secrets::state(
-                                    &self.secrets.get(name.as_str(), self.asking),
-                                )
-                            }))
-                        }),
-                },
+        let Sync::Plugin(ref by) = account.sync else {
+            return MailGrants::default();
+        };
+        let tables = match self.configuration.declared() {
+            Ok(declared) => {
+                suzatary_io_mail::tables::Tables::new(declared.plugins, self.effects.clone())
+            }
+            Err(failed) => {
+                tracing::warn!("{}: the instance file: {failed}", self.asking);
+                return MailGrants {
+                    account: CodeGrant {
+                        held: false,
+                        client: suzatary_connect::secrets::SecretState::Failed,
+                    },
+                    ..MailGrants::default()
+                };
+            }
+        };
+        MailGrants {
+            slots: Slot::ALL
+                .into_iter()
+                .filter(|slot| tables.holds(by, *slot))
+                .collect(),
+            account: CodeGrant {
+                held: tables.holds_account(by),
+                client: tables.client_of(by).map_or_else(Default::default, |names| {
+                    suzatary_connect::secrets::SecretState::all(names.map(|name| {
+                        suzatary_io_access::secrets::state(
+                            &self.secrets.get(name.as_str(), self.asking),
+                        )
+                    }))
+                }),
             },
-            Sync::Proton(_) => MailGrants::default(),
         }
     }
 }
@@ -890,4 +907,128 @@ mod search_tests {
         assert_eq!(works.search(&query).expect("a search"), "no results");
         assert!(matches!(standing(), Some(Reading::Ok { .. })));
     }
+}
+
+#[cfg(test)]
+mod grant_tests {
+    use suzatary_base::capability::Secret;
+    use suzatary_connect::secrets::Secrets as _;
+    use suzatary_io_access::secrets::{Resolves, SecretError};
+    use suzatary_mail::mail::account::MailAccount;
+
+    use super::*;
+
+    struct Held;
+
+    impl suzatary_plugin::Keeps for Held {
+        fn keep(&self, _: suzatary_plugin::Rotated) -> Result<(), SecretError> {
+            Ok(())
+        }
+    }
+
+    impl Resolves for Held {
+        fn get(&self, _: &str, _: &str) -> Result<Option<Secret>, SecretError> {
+            Ok(Some(Secret::new("a grant".to_owned())))
+        }
+    }
+
+    /// A connection writes a plugin's table while the server runs, and the grant is read from it.
+    #[test]
+    fn a_table_written_while_the_server_runs_is_read() {
+        let dir = suzatary_testkit::scratch("live-tables");
+        let path = dir.path().join("instance.toml");
+        std::fs::write(&path, format!("{INSTANCE}[[mail.accounts]]\n{ACCOUNT}"))
+            .expect("an instance file");
+        let reads = Declared {
+            secrets: suzatary_io_access::secrets::Secretspec::new(dir.path().join("spec.toml")),
+            configuration: InstanceEdits::new(
+                path.clone(),
+                suzatary_services::plugin::Release::default(),
+            ),
+            effects: suzatary_plugin::Effects {
+                http: Arc::new(suzatary_io_access::http::Scripted::answering(Vec::new())),
+                secrets: Arc::new(Held),
+                wall: suzatary_plugin::Wall::System,
+            },
+            asking: "a test",
+        };
+        let account: MailAccount = toml::from_str(ACCOUNT).expect("an account");
+        assert!(!reads.mail_grants(&account).account.held);
+
+        std::fs::write(
+            &path,
+            format!("{INSTANCE}[[mail.accounts]]\n{ACCOUNT}{GMAIL}"),
+        )
+        .expect("the table");
+
+        assert!(reads.mail_grants(&account).account.held);
+    }
+
+    const INSTANCE: &str = r#"# Ada's box, a scratch copy.
+repo = "/tmp/suzatary-live-tables"
+data = "/tmp/suzatary-live-tables"
+
+[signatures]
+root = "836884e1723c7b17f8b87e76a0272f012de6cff08f134eb9dcdb2670695b1818"
+
+[[chains]]
+name = "life"
+events = "events"
+untrusted = []
+actors = ["ada", "triage"]
+owner = "ada"
+
+[web]
+viewers = ["ada@example.com"]
+app_url = "https://example.test"
+
+[web.act_as]
+"ada@example.com" = "ada"
+
+[web.serving]
+host = "127.0.0.1"
+port = 8787
+tls_dir = "/var/lib/suzatary/tls"
+dist = "web/dist"
+briefings = "briefings"
+
+[mail]
+root = "Mail"
+state = "state.json"
+notmuch = "notmuch"
+mbsyncrc = "mbsyncrc"
+last_sync = "/tmp/suzatary-live-tables-last-sync.json"
+heartbeat = ".local/state/triage-heartbeat"
+
+"#;
+
+    const ACCOUNT: &str = r#"email = "ada@example.test"
+subdir = "ada"
+sync = "plugin"
+plugin = "gmail"
+inbox_folders = ["INBOX"]
+"#;
+
+    const GMAIL: &str = r#"
+[[plugins]]
+name = "gmail"
+from = "data:plugins/gmail"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+origins = ["https://gmail.googleapis.com"]
+
+[[plugins.grants]]
+name = "PLUGIN_GMAIL_ACCOUNT"
+purpose = ["read"]
+parts = ["mail"]
+origin = "https://gmail.googleapis.com"
+paths = ["/gmail/v1/"]
+[plugins.grants.flow]
+kind = "auth-code"
+authorize = "https://auth.example.test/authorize"
+token = "https://auth.example.test/token"
+client-id = "PLUGIN_GMAIL_CLIENT_ID"
+client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
+parts = [{ name = "mail", sentence = "its mail", scopes = ["mail.read"] }]
+"#;
 }

@@ -3450,6 +3450,7 @@ fn performer(
             oauth,
         } => {
             use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync as MailSync};
+            let tables = microsoft_tables(oauth);
             let roster: Arc<dyn suzatary_connect::settings::Edits + Send + Sync> = match account {
                 Some(account) => Arc::new(EditsRecorder::declaring(
                     suzatary_connect::connect::Declared {
@@ -3464,6 +3465,7 @@ fn performer(
                             }),
                         }])
                         .expect("one account is a roster"),
+                        plugins: tables.manifests().to_vec(),
                         ..suzatary_connect::connect::Declared::default()
                     },
                 )),
@@ -3484,7 +3486,7 @@ fn performer(
                 ledger: Arc::new(test_ledger(&caps.root)),
                 outside: Outside::Real {
                     roster,
-                    tables: Arc::new(microsoft_tables(oauth)),
+                    effects: tables.effects().clone(),
                     // No table is declared, so a tapped event is not sent.
                     sinks: Arc::new(suzatary_cli::commands::plugin::mailboxes::Deployed::new(
                         Vec::new(),
