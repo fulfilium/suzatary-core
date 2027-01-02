@@ -215,7 +215,7 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".prosopon-sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
-  await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added: Kept demo ${word}"`, { timeout: 8000 });
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
@@ -1518,7 +1518,7 @@ const SHOTS: readonly Shot[] = [
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
-        await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added: Deferral graph demo"`, { timeout: 8000 });
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
       await page.waitFor(`${HERE} === "#/todo/${id}"`);

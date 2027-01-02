@@ -117,8 +117,11 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         held::<Hold, Ask, prosopon::Never>(Hold::Route, route).prop_map(host),
         kept.prop_map(|(k, v)| heard(Hold::Kept(k), &v)),
         Just(answered(
-            Ask::Added,
-            done(&json!({"row": "r1", "todo": "x"}))
+            Ask::Added(todos::Added {
+                title: "x".to_owned(),
+                under: None,
+            }),
+            done(&json!({"row": "r1"}))
         )),
         (
             prop::sample::select(asks),
@@ -729,4 +732,27 @@ fn a_late_day_says_the_level_where_the_goal_stands_now() {
     };
     assert_eq!(line("2026-08-20").as_deref(), Some("b: 67%"));
     assert_eq!(line("2026-08-21").as_deref(), Some("b: 45%, it was late"));
+}
+
+/// The box may take the write before the tab asks which todo it spelled: the answer then holds the
+/// row alone, and the notice still names the todo that was typed.
+#[test]
+fn the_notice_of_an_add_names_it_when_the_box_has_answered_first() {
+    use todos::{Msg, SheetMsg};
+    let mut page = started(true);
+    page.step(Msg::Sheet(SheetMsg::Body("Pay the *rent*".to_owned())));
+    let (_, effects) = page.step(Msg::Sheet(SheetMsg::Add));
+    let ask = effects
+        .into_iter()
+        .find_map(|e| match e {
+            Effect::Other(suzatary_pages::runtime::AppEffect::Act { ask, .. }) => Some(ask),
+            _ => None,
+        })
+        .expect("Add sends the write");
+    let (_, said) = page.step(host(Input::Answered {
+        ask,
+        answer: done(&json!({"row": "r1"})),
+    }));
+    let said = format!("{said:?}");
+    assert!(said.contains("added: Pay the rent"), "{said}");
 }
