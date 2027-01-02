@@ -594,6 +594,24 @@ fn every_response() -> Vec<Responded> {
         Responded::Withdrawn(Withdrawal::Replaced {
             by: "proposal:triage/7".parse().expect("a proposal reference"),
         }),
+        Responded::Withdrawn(Withdrawal::WrittenAgain {
+            by: suzatary_inbox::secretary::inbox::ProposalId::new("p1").expect("an id"),
+        }),
+        Responded::Tried {
+            attempt: 1,
+            tried: Tried::Fault {
+                reason: "the file does not read back".to_owned(),
+                version: "b1".to_owned(),
+                noted: String::new(),
+            },
+        },
+        Responded::Tried {
+            attempt: 2,
+            tried: Tried::Told {
+                why: "The todo is gone.".to_owned(),
+                instead: "Say which one you meant.".to_owned(),
+            },
+        },
     ]
 }
 
@@ -631,13 +649,22 @@ fn arm(response: &Responded) -> usize {
         Responded::Withdrawn(Withdrawal::DoneElsewhere { .. }) => 13,
         Responded::Done(Done::Found { .. }) => 14,
         Responded::Withdrawn(Withdrawal::Replaced { .. }) => 15,
+        Responded::Withdrawn(Withdrawal::WrittenAgain { .. }) => 16,
+        Responded::Tried {
+            tried: Tried::Fault { .. },
+            ..
+        } => 17,
+        Responded::Tried {
+            tried: Tried::Told { .. },
+            ..
+        } => 18,
     }
 }
 
 #[test]
 fn every_response_is_every_arm() {
     let arms: std::collections::BTreeSet<usize> = every_response().iter().map(arm).collect();
-    assert_eq!(arms, (0..16).collect());
+    assert_eq!(arms, (0..19).collect());
 }
 
 /// A proposal waits exactly until the inbox records a settled response, except a send that

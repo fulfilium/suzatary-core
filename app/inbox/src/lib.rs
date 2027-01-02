@@ -34,6 +34,7 @@ pub mod secretary {
     pub mod request;
     pub mod responded;
     pub mod revision;
+    pub mod sameness;
     pub mod saying;
     pub mod sealed_value;
     pub mod sending;
@@ -43,6 +44,7 @@ pub mod secretary {
     pub mod tap_answer;
     pub mod tap_held;
     pub mod tapped;
+    pub mod turn;
 }
 pub mod verb {
     mod arguments;

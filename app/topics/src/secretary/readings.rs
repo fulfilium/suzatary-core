@@ -1127,6 +1127,14 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             ..
         }) => (wire::ProposalState::Refused, reason.clone()),
         Some(Responded::Tried {
+            tried: tried @ Tried::Fault { .. },
+            ..
+        }) => (wire::ProposalState::Fault, tried.said().unwrap_or_default()),
+        Some(Responded::Tried {
+            tried: tried @ Tried::Told { .. },
+            ..
+        }) => (wire::ProposalState::Told, tried.said().unwrap_or_default()),
+        Some(Responded::Tried {
             tried: Tried::Unfinished { reason, .. },
             ..
         }) => (wire::ProposalState::Unfinished, reason.clone()),
@@ -1161,9 +1169,9 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             (wire::ProposalState::Checked, check.reason().to_owned())
         }
         Some(Responded::Dismissed { reason }) => (wire::ProposalState::Dismissed, reason.clone()),
-        Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
-            (wire::ProposalState::Superseded, String::new())
-        }
+        Some(Responded::Withdrawn(
+            Withdrawal::Superseded | Withdrawal::Replaced { .. } | Withdrawal::WrittenAgain { .. },
+        )) => (wire::ProposalState::Superseded, String::new()),
         Some(Responded::Withdrawn(Withdrawal::NoLongerNeeded { why })) => {
             (wire::ProposalState::Withdrawn, why.clone())
         }

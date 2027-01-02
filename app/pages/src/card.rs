@@ -317,6 +317,10 @@ fn tried(n: u32) -> String {
     }
 }
 
+/// A card whose change the box refused, while the secretary has it.
+const REFUSED: &str =
+    "This did not go through. The secretary will write it again, or tell you what you can do.";
+
 #[must_use]
 pub(crate) fn said(p: &ProposalRow) -> String {
     let again = if p.tries > 1 {
@@ -332,9 +336,11 @@ pub(crate) fn said(p: &ProposalRow) -> String {
         ProposalState::Started => format!("Running: {o}"),
         ProposalState::Acted => format!("Done: {o}{again}"),
         ProposalState::Looked => o.clone(),
-        ProposalState::Failed | ProposalState::Refused => {
+        ProposalState::Failed => {
             format!("{}, {}: {o}", p.card.failed, tried(p.tries))
         }
+        ProposalState::Refused => REFUSED.to_owned(),
+        ProposalState::Fault | ProposalState::Told => o.clone(),
         ProposalState::Unfinished => format!("Unfinished, {}: {o}", tried(p.tries)),
         ProposalState::Unknown => {
             format!("Failed, {}: {o}. {}", tried(p.tries), p.card.uncertain)
@@ -1769,6 +1775,7 @@ impl Cards {
                 r.state,
                 ProposalState::Failed
                     | ProposalState::Refused
+                    | ProposalState::Fault
                     | ProposalState::Unfinished
                     | ProposalState::Unknown
             );

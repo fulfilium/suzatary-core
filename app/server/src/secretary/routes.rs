@@ -854,7 +854,12 @@ fn but(done: Performed, refused: &Refusal) -> Performed {
             | Done::MayHaveGone { .. }
             | Done::Found { .. },
         )
-        | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. })
+        | Performed::Tried(
+            Tried::Running { .. }
+            | Tried::Unfinished { .. }
+            | Tried::Fault { .. }
+            | Tried::Told { .. },
+        )
         | Performed::Unknown { .. }) => done,
     }
 }

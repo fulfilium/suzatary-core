@@ -51,6 +51,19 @@ impl Proposal {
         )
     }
 
+    /// The chain it changes the todos of.
+    #[must_use]
+    pub fn chain(&self) -> Option<&str> {
+        match self {
+            Proposal::Changes(changeset) => Some(changeset.chain()),
+            Proposal::Email(_)
+            | Proposal::Forward(_)
+            | Proposal::Act(_)
+            | Proposal::Remember(_)
+            | Proposal::Decide(_) => None,
+        }
+    }
+
     /// The act, when performing it only looks.
     #[must_use]
     pub fn look(&self) -> Option<&crate::secretary::acts::Act> {

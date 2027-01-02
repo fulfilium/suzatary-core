@@ -666,6 +666,10 @@ fn standing_for<'f>(
         let (Reached::Own(card) | Reached::Replacement(card)) = *reached;
         match withdrawal(&card.reading)? {
             Withdrawal::Replaced { by } => drawn_as(by).map(Reached::Replacement),
+            Withdrawal::WrittenAgain { by } => fold.get(by).map(|new| match reached {
+                Reached::Own(_) => Reached::Own(new),
+                Reached::Replacement(_) => Reached::Replacement(new),
+            }),
             Withdrawal::Superseded => {
                 let old = &card.asked.asked;
                 let revision = drawn.iter().find(|line| line.revises == Some(old.index))?;

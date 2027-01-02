@@ -7,6 +7,7 @@ use prodrome_data::literal::codec::{
 };
 use prodrome_data::literal::{Call, Datetime, ProdromeError, Value};
 
+use crate::secretary::inbox::ProposalId;
 use crate::secretary::phase::Phase;
 
 /// A try that did not settle the proposal.
@@ -30,6 +31,33 @@ pub enum Tried {
     /// A device-code flow was issued and ends by itself.
     #[literal(rename = "Started")]
     Running { began: String, expires_at: String },
+    /// The box failed by a mistake of ours, so nobody is asked anything.
+    Fault {
+        /// In the words of the code, for who repairs it: no page prints it.
+        reason: String,
+        /// The build that failed; another build may not.
+        version: String,
+        /// The todo of the upkeep chain that holds the failure; `""` where none was written.
+        noted: String,
+    },
+    /// The secretary could not write a refused change again, and the owner answers.
+    Told {
+        /// What did not happen and why, in the secretary's words.
+        why: String,
+        /// What the owner can do.
+        instead: String,
+    },
+}
+
+/// What a person reads of a fault of ours. It says that the fault is noted only of one that is.
+#[must_use]
+pub fn our_mistake(noted: &str) -> String {
+    let happened = "This didn't work because of a mistake in the app.";
+    if noted.is_empty() {
+        happened.to_owned()
+    } else {
+        format!("{happened} It is noted, and you don't have to do anything.")
+    }
 }
 
 impl Tried {
@@ -41,6 +69,8 @@ impl Tried {
             | Tried::Refused { reason }
             | Tried::Unfinished { reason, .. } => Some(reason.clone()),
             Tried::Lacks { lacking } => Some(lacking.sentence()),
+            Tried::Fault { noted, .. } => Some(our_mistake(noted)),
+            Tried::Told { why, instead } => Some(format!("{why} {instead}")),
             Tried::Running { .. } => None,
         }
     }
@@ -55,7 +85,9 @@ impl Tried {
             Tried::NotSent { .. }
             | Tried::Lacks { .. }
             | Tried::Refused { .. }
-            | Tried::Unfinished { .. } => false,
+            | Tried::Unfinished { .. }
+            | Tried::Fault { .. }
+            | Tried::Told { .. } => false,
         }
     }
 
@@ -124,6 +156,8 @@ pub enum Withdrawal {
     Replaced {
         by: suzatary_base::reference::ProposalRef,
     },
+    /// The box refused it, and the card `by` is the same request written again.
+    WrittenAgain { by: ProposalId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,7 +293,9 @@ impl<C, L> Responded<C, L> {
                     Tried::NotSent { .. }
                     | Tried::Running { .. }
                     | Tried::Refused { .. }
-                    | Tried::Unfinished { .. },
+                    | Tried::Unfinished { .. }
+                    | Tried::Fault { .. }
+                    | Tried::Told { .. },
                 ..
             }
             | Responded::Done(_)
@@ -282,7 +318,9 @@ impl<C, L> Responded<C, L> {
                     Tried::NotSent { .. }
                     | Tried::Lacks { .. }
                     | Tried::Running { .. }
-                    | Tried::Refused { .. },
+                    | Tried::Refused { .. }
+                    | Tried::Fault { .. }
+                    | Tried::Told { .. },
                 ..
             }
             | Responded::Done(_)
@@ -293,7 +331,7 @@ impl<C, L> Responded<C, L> {
         }
     }
 
-    /// A try that sent nothing, which a tap performs again.
+    /// A try that settled nothing, so the card can still be performed or closed.
     #[must_use]
     pub fn performs(&self) -> bool {
         matches!(
@@ -302,7 +340,9 @@ impl<C, L> Responded<C, L> {
                 tried: Tried::NotSent { .. }
                     | Tried::Lacks { .. }
                     | Tried::Refused { .. }
-                    | Tried::Unfinished { .. },
+                    | Tried::Unfinished { .. }
+                    | Tried::Fault { .. }
+                    | Tried::Told { .. },
                 ..
             }
         )
