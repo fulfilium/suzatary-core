@@ -79,27 +79,32 @@ fn read<'t>(found: &Captures<'t>) -> Address<'t> {
     }
 }
 
-/// Every address in `text`, in order.
+/// Every address in `text`, in order, none over another.
 ///
-/// A spaced reading whose domain is at once followed by an at sign is not an address: that
-/// domain is the local part of the next one (`a@ b.c@d.e` holds `b.c@d.e`), so the search
-/// resumes at it.
+/// A tight address is what was written; white space beside an at sign is a guess. So a spaced
+/// reading gives way to a reading that begins inside its domain, which is then part of that
+/// one's local part: `a@ b.c@d.e` holds `b.c@d.e`, and `a@ b.c%@d.e` holds `b.c%@d.e`. A tight
+/// reading gives way to none. In a chain each spaced reading gives way to the next, so the last
+/// stands.
 pub fn addresses(text: &str) -> impl Iterator<Item = Address<'_>> {
-    let mut from = 0;
+    let first_from = move |from| EMAIL.captures_at(text, from).map(|found| read(&found));
+    let mut readings = std::iter::successors(first_from(0), move |reading| {
+        first_from(match reading.join {
+            Join::Tight => reading.range.end,
+            Join::Spaced => reading.range.end - reading.domain.len(),
+        })
+    })
+    .peekable();
     std::iter::from_fn(move || {
-        while let Some(found) = EMAIL.captures_at(text, from) {
-            let address = read(&found);
-            let domain_end = address.range.end;
-            let local_of_next =
-                address.join == Join::Spaced && text[domain_end..].starts_with(['@', '＠', '﹫']);
-            if local_of_next {
-                from = domain_end - address.domain.len();
-                continue;
+        loop {
+            let reading = readings.next()?;
+            let gives_way = readings
+                .peek()
+                .is_some_and(|next| next.range.start < reading.range.end);
+            if !gives_way {
+                return Some(reading);
             }
-            from = address.range.end;
-            return Some(address);
         }
-        None
     })
 }
 
