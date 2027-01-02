@@ -449,12 +449,18 @@ fn seed_text(mail: &cast::Mail) -> String {
         msgid,
         body,
     } = mail;
+    // Each sender's own clock, on one day: the list shows and orders the instants.
+    let date = if *msgid == CAST.mail[0].msgid {
+        "Mon, 01 Sep 2025 01:00:00 -0800"
+    } else {
+        "Mon, 01 Sep 2025 17:30:00 +0800"
+    };
     format!(
         "Message-Id: <{msgid}>\r\n\
          From: {}\r\n\
          To: {}\r\n\
          Subject: {subject}\r\n\
-         Date: Mon, 01 Sep 2025 09:00:00 +0000\r\n\
+         Date: {date}\r\n\
          Content-Type: text/plain; charset=utf-8\r\n\
          \r\n\
          {body}\r\n",
@@ -705,7 +711,10 @@ fn a_lease_card(root: &Path) -> anyhow::Result<()> {
             proposal: Proposal::Changes(Changeset::new("life", vec![act])?),
             reasons: Reasons::new(
                 "the lease letter asks for it",
-                vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+                vec![
+                    format!("todo:life/{}", CAST.todos.urgent.id).parse()?,
+                    format!("todo:life/{}", CAST.todos.agents.id).parse()?,
+                ],
             )?,
             serves: None,
             revises: None,

@@ -59,9 +59,10 @@ export const opened = (s: TypstState, at: number): TypstState => {
   return { ...s, open };
 };
 
-/** The Typst list's state as the page's program handed it, the first with rows (`parts.ts`'s `typst:first-view`). */
+/** The Typst list's state as the page's program handed it, the first with rows (`parts.ts`'s `typst:first-view`), once the
+ * page has loaded its typesetter: `bench` starts the same module, and two starts at once swap its memory under the first. */
 export async function fixtureState(page: Page, base: string): Promise<TypstState> {
   await page.navigate(`${base}/#/typst`);
-  await page.waitFor(`performance.getEntriesByName("typst:first-view").length > 0`, { timeout: 30000 });
+  await page.waitFor(`performance.getEntriesByName("typst:first-view").length > 0 && performance.getEntriesByName("typst:load").length > 0`, { timeout: 30000 });
   return page.evaluate<TypstState>(`performance.getEntriesByName("typst:first-view")[0].detail.state`);
 }

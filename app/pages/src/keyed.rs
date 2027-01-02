@@ -30,7 +30,7 @@ use crate::runtime::{self, AppEffect, Local, Register};
 use prosopon::{Never, read, watch};
 
 /// The device's register of the letters that are keys.
-const LETTERS: &str = "keys.letters";
+pub(crate) const LETTERS: &str = "keys.letters";
 
 const BOX: &str = "sheet";
 
@@ -236,11 +236,9 @@ impl<P: Offered<Msg: 'static> + 'static> Program for Offering<P> {
 }
 
 impl<P: Offered<Msg: 'static> + 'static> Offering<P> {
-    /// What the page in front offers: its own, and the secretary.
+    /// What the page in front offers.
     fn of_page(m: &Model<P::Model>) -> components::Offers<Msg<P::Msg>> {
-        P::offers(&m.page)
-            .map(Msg::Page)
-            .then(keys::asking(P::COMPOSER, Msg::Go))
+        P::offers(&m.page).map(Msg::Page)
     }
 
     /// The palette's rows of what can be done on the page, the help among them, and the message
@@ -322,11 +320,8 @@ fn hosted<M, E>(m: &mut Model<M>, input: Input) -> Vec<Either<E, runtime::Effect
         Input::Held { ask, reading, .. } => {
             match (ask, &mut m.palette) {
                 (Hold::Letters, _) => {
-                    let letters = match read::<bool>(reading) {
-                        Reading::Loading => return Vec::new(),
-                        Reading::Val { v } => Switch::from(v),
-                        // A register never written reads as no bool: letters are keys until said otherwise.
-                        Reading::Error { .. } => Switch::On,
+                    let Some(letters) = keys::letters(reading) else {
+                        return Vec::new();
                     };
                     if letters != m.keyboard.letters() {
                         m.keyboard = Keyboard::new(letters);
@@ -374,7 +369,7 @@ fn frame<M: Clone + 'static>(inset: Inset, body: Node<Msg<M>>) -> Node<Msg<M>> {
     view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Shut, || body))] }
 }
 
-pub trait Routed<O>: Sized {
+pub(crate) trait Routed<O>: Sized {
     fn handle(&self) -> Option<Handle>;
     fn own(self) -> Option<O>;
 }

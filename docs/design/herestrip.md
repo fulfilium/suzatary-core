@@ -10,6 +10,10 @@ change, a phone of 360 px, and a wide window. Open a picture to see it at full s
 through, and "Close" at a pane's head takes the place of "Hide". What this page says of the left slot, of the
 crumb row and of "Hide" is the design before that.
 
+**The right slot is gone too.** "Ask the secretary" stands in the line at the bottom (`app/pages/src/bar.rs`) and opens
+the talk about the page in front in a window of its own. What this page says of "Secretary" in the strip, and of a
+talk that stands beside a page, is the design before that.
+
 ## The strip
 
 The strip is one row, 48 px high. It has three slots, and each slot has one meaning on every page.

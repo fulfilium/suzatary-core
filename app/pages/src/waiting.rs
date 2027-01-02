@@ -137,7 +137,7 @@ impl<'a> Waiting<'a> {
     }
 
     /// When it was asked, in milliseconds.
-    fn since(self) -> Option<i64> {
+    pub(crate) fn since(self) -> Option<i64> {
         zone::ms(match self {
             Waiting::Proposal(p) => &p.at,
             Waiting::Decision(_, e) => &e.at,

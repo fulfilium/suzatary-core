@@ -25,13 +25,16 @@ const HELD: [(char, &str, &str, u8); 4] = [
 ];
 
 fn held(digit: char, thread: &str, sender: &str, day: u8) -> MailMessage {
+    let date = format!("{day} Dec 2026 09:00:00 +0000");
     MailMessage {
         row: MailRow {
             hash: digit.to_string().repeat(64),
             id: format!("{digit}@example.test"),
             sender: sender.to_owned(),
             subject: "Hello".to_owned(),
-            date: None,
+            date: chrono::DateTime::parse_from_rfc2822(&date)
+                .ok()
+                .map(|at| at.to_utc()),
             container: "INBOX".to_owned(),
             account: OWNER.to_owned(),
             disposition: Disposed::Undecided,
@@ -40,7 +43,7 @@ fn held(digit: char, thread: &str, sender: &str, day: u8) -> MailMessage {
         thread: thread.to_owned(),
         headers: vec![MailHeader {
             name: "Date".to_owned(),
-            value: format!("{day} Dec 2026 09:00:00 +0000"),
+            value: date,
         }],
         body: String::new(),
         truncated: false,

@@ -1,79 +1,26 @@
-// The only module that writes `location` or `history`: every entry carries its place in the log, so the browser's own
-// back and forward move the log's pointer. The address's text is the desk's to read (`app/pages/src/desk.rs`), which
-// puts its print in place of any other spelling. A link followed or an open asked outside every tile is the application's request.
+// The page the address names, as the desk reads it, and the links pressed outside every window. The browser's history is the
+// framework's host's (`../prosopon/tiles`).
 
-import app from "../app/app"
 import data from "../algebra/data"
-import routelog from "./routelog"
 import source from "../algebra/source"
-import type { Navigate, Route } from "../wire/generated/pages"
+import type { Route } from "../wire/generated/pages"
 
 export namespace address {
-  // The page the desk read the address as, none before its first reading.
+  // The page in focus as it is read, none before the desk stands.
   export const read = source.create<Route | null, Route>(null, (was, r) => (data.same(was, r) ? was : r))
   export const here = (): Route | null => read.state()
 
-  const markOf = (state: unknown): number | null => {
-    const at = typeof state === "object" && state !== null && "at" in state ? state.at : undefined
-    return typeof at === "number" && Number.isInteger(at) && at >= 0 ? at : null
-  }
-
-  // The address in the bar, spelled as the desk prints it. The browser writes `%3E` for the `>(` that opens a path of the
-  // tree, which stands after the last `~`; a page inside the tree spells its own `>` as `%253E`.
-  const shown = (): string => window.location.hash.replace(/~[^~]*$/, tree => tree.replaceAll("%3E(", ">("))
-
-  const mark = (push: boolean): void => {
-    const l = app.now().log
-    const href = routelog.address(l)
-    if (push) window.history.pushState({ at: l.at }, "", href)
-    else window.history.replaceState({ at: l.at }, "", href)
-  }
-
-  // To `to`, as a new entry of the history.
-  const pushed = (to: string): void => {
-    const was = app.now().log
-    app.dispatch({ type: "Push", to })
-    if (app.now().log.at !== was.at) mark(true)
-  }
-
-  // To `to`, in the place of the entry the reader is at.
-  const replaced = (to: string): void => {
-    app.dispatch({ type: "Replace", to })
-    mark(false)
-  }
-
-  // A move the application asked for, or the shell's own.
-  export const navigate = (to: Navigate<string>): void => (to.type === "Push" ? pushed(to.url) : replaced(to.url))
-
-  // Back within the log; a place opened cold has nothing behind it, so back is the fallback, in its stead.
-  export const back = (fallback: string): void => {
-    if (!routelog.canBack(app.now().log)) return replaced(fallback)
-    window.history.back()
-  }
+  // A fragment as the desk reads it, without its `#`.
+  export const written = (href: string): string => href.replace(/^#/, "")
 
   // A document load, so the box answers the path (a consent it sends on).
   export const leave = (href: string): void => {
     window.location.assign(href)
   }
 
-  // The browser moved (its back or forward, a hash typed or set): the log reads the entry it moved to.
-  const moved = (state: unknown): void => {
-    const to = shown()
-    const at = markOf(state)
-    if (at === null) {
-      // An entry with no mark naming where the reader is (the hash set to the place it already shows) is marked.
-      if (to === app.address(app.now())) return mark(false)
-      app.dispatch({ type: "Push", to })
-      return mark(false)
-    }
-    if (at === app.now().log.at && to === app.address(app.now())) return
-    app.dispatch({ type: "Moved", at, to })
-    if (app.now().log.at !== at) mark(false)
-  }
-
-  // The address a click follows inside this document, or null: a same-document link the reader did not ask the browser
+  // The fragment a click follows inside this document, or null: a same-document link the reader did not ask the browser
   // to open otherwise (a new tab, a download).
-  export const followed = (e: MouseEvent): string | null => {
+  const followed = (e: MouseEvent): string | null => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null
     const href = a?.getAttribute("href") ?? ""
@@ -82,37 +29,29 @@ export namespace address {
   }
 
   // A part of a page that opens a page and is no link (a card) asks for it with this event, from its own element: the
-  // tile that holds it asks for the page from itself, as for a link, and outside every tile the document asks.
+  // window that holds it asks for the page from itself, as for a link, and outside every window the document asks.
   let OPEN = "open"
   // The event is named for the application, `<name>:open`, once at the start.
   export const named = (name: string): void => {
     OPEN = `${name}:open`
   }
-  const asked = (e: Event): string | null => (e instanceof CustomEvent && typeof e.detail === "string" && !e.defaultPrevented ? e.detail : null)
-  export const hearOpens = (on: EventTarget, heard: (href: string, e: Event) => void): void =>
-    on.addEventListener(OPEN, e => {
-      const href = asked(e)
-      if (href !== null) heard(href, e)
-    })
+  export const hearOpens = (on: EventTarget, heard: (href: string, e: Event) => void): (() => void) => {
+    const opens = (e: Event): void => {
+      if (e instanceof CustomEvent && typeof e.detail === "string" && !e.defaultPrevented) heard(e.detail, e)
+    }
+    on.addEventListener(OPEN, opens)
+    return () => on.removeEventListener(OPEN, opens)
+  }
 
-  // The first place is the address the tab was opened at: a deep link is an address printed. A link followed or an open
-  // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
-  export const install = (requested: (to: Navigate<string>) => void): string => {
-    window.history.scrollRestoration = "manual"
-    const first = shown()
-    window.addEventListener("popstate", e => moved(e.state))
-    window.addEventListener("hashchange", () => moved(window.history.state))
+  // A link followed or an open asked outside every window (the bar, the strip) is handed to `open`.
+  export const outside = (open: (page: string) => void): void => {
     document.addEventListener("click", e => {
       const href = followed(e)
       if (href === null) return
       e.preventDefault()
-      requested({ type: "Push", url: href })
+      open(written(href))
     })
-    hearOpens(document, href => requested({ type: "Push", url: href }))
-    return first
+    hearOpens(document, href => open(written(href)))
   }
-
-  // Once the log holds the first place, its entry is marked as the log's.
-  export const settle = (): void => mark(false)
 }
 export default address

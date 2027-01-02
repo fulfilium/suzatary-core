@@ -8,10 +8,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { CLOSE, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, longRow, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel, wheelShown } from "./harness";
+import { HERE, HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, FORGET_DESK, nothingOpen, openPanel, panelRow, rowAct, shutPanel, longRow, wheelShown } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
+import type { MailSearchPayload } from "../src/wire/generated/wire";
 import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
@@ -123,7 +124,8 @@ async function lateAsked(page: Page): Promise<string> {
 
 interface Shot {
   readonly name: string;
-  readonly hash: string;
+  /** Asked of the box where only the box can say it. */
+  readonly hash: string | (() => Promise<string>);
   /** True once the page is drawn — not merely mounted. */
   readonly ready: string;
   /** `BASE` unless the picture is about a state `BASE` deliberately does not hold, as the Inbox's queue. */
@@ -248,8 +250,13 @@ const keptLetGo = async (): Promise<void> => {
   await release();
 };
 
-/** The first fixture message, whose card is the triage agent's todo. */
-const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
+/** The first fixture message, whose card is the triage agent's todo, by the hash the app's links name it by. */
+const messageWithCard = async (): Promise<string> => {
+  const found = await fetch(`${WRITE_BASE}/api/mail/search?q=${encodeURIComponent(`id:${cast.world.mail[0].msgid}`)}`);
+  const { messages: [letter] }: MailSearchPayload = await found.json();
+  assert.ok(letter, "the box holds the first fixture message");
+  return `#/mail/${letter.hash}`;
+};
 const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
 const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
 const TYPST_PANE = `document.querySelector(".typstframe .tinplace .tpanetitle") !== null`;
@@ -845,7 +852,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
-  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the tab bar.
+  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the bottom line.
   {
     name: "list-foot",
     hash: "#/",
@@ -929,10 +936,12 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     },
   },
+  { name: "mail-list", hash: "#/mail?q=tag%3Anew", base: WRITE_BASE, ready: `document.querySelector(".mailpage .maillist li") !== null`, phoneOnly: true },
+  { name: "mail-letter", hash: messageWithCard, base: WRITE_BASE, ready: CARD_DRAWN, phoneOnly: true },
   // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
   {
     name: "message-card-before",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -943,7 +952,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     name: "message-card-done",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -955,7 +964,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     name: "message-card-undone",
-    hash: MESSAGE_WITH_CARD,
+    hash: messageWithCard,
     ready: CARD_DRAWN,
     base: WRITE_BASE,
     phoneOnly: true,
@@ -1037,35 +1046,6 @@ const SHOTS: readonly Shot[] = [
       await page.type("#compose", "Which bills fall due\nthis week, and which\nof them are already\npaid from the joint\naccount?");
     },
     undo: undoFromToast,
-  },
-  {
-    name: "tile-chat-notice",
-    hash: "#/",
-    ready: `document.querySelector("${ROWS}") !== null`,
-    base: WRITE_BASE,
-    width: 1440,
-    height: 900,
-    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
-      await page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-done") !== null`);
-      // The strip shows its door only once the page has settled where the secretary stands.
-      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null || document.querySelector(${JSON.stringify(DOOR)}) !== null`);
-      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`))) await page.click(DOOR);
-      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`);
-      await page.click(".prosopon-tile .todoview .act-done");
-      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
-      await snap("tile-todo-notice");
-      await undoFromToast(page);
-      const copy = "#view > .prosopon-tile .panelbody .turnheld[data-who=model] .copyblock";
-      await page.type("#compose", "Is the lease renewed?");
-      await page.click("#view > .prosopon-tile .panelbody .composesend");
-      await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
-      await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
-      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(CLOSE);
-    },
   },
   {
     name: "new-conversation-keyboard",
@@ -1541,7 +1521,7 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
-      await page.waitFor(`window.location.hash === "#/todo/${id}"`);
+      await page.waitFor(`${HERE} === "#/todo/${id}"`);
       await page.waitFor(`document.querySelector(".deferbox .prosopon-fold") !== null`, { timeout: 4000 });
       await page.click(".deferbox .prosopon-fold");
       await page.waitFor(`document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
@@ -2077,7 +2057,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerblock.assource") !== null && document.querySelector(".answerheld .heldshow") !== null`, { timeout: 15000 });
       await page.waitFor(ROUND_ENDED, { timeout: 15000 });
     },
-    undo: (page: Page): Promise<void> => page.resumeRequests(),
+    // The page is left first: one that still ran would draw the block, and the device would hold it for the other theme.
+    undo: async (page: Page): Promise<void> => {
+      await nothingOpen(page);
+      await page.resumeRequests();
+    },
   },
   // The first file opened: its name, and the button that saves it.
   {
@@ -2250,9 +2234,9 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "take your time");
       await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
       await new Promise((done) => setTimeout(done, 3000));
-      const here = await page.evaluate<string>("location.hash");
+      const here = await page.evaluate<string>(HERE);
       await page.evaluate(`location.hash = "#/inbox"`);
-      await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector(".prosopon-tile[data-focus] .inboxpage") !== null`, { timeout: 8000 });
       await page.evaluate(`location.hash = ${JSON.stringify(here)}`);
       await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".prosopon-talk .answerstate")?.textContent ?? "")`, { timeout: 8000 });
     },
@@ -2567,31 +2551,29 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },
+  // Home stands over the windows on a phone alone: beside them it is in every picture.
   {
-    name: "more",
+    name: "home",
     hash: "#/",
+    phoneOnly: true,
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
-      await page.evaluate(
-        `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
-      );
-      await page.waitFor(`document.querySelector("#moresheet") !== null`);
+      await page.click(HOME);
+      await page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector("#moresheet") === null`);
+      await page.evaluate(`history.back()`);
+      await page.waitFor(`document.querySelector("#bar [data-over]") === null`);
     },
   },
-  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own row for the keys.
-  ...(["more-palette", "palette-keys"] as const).map((name) => ({
+  // The search of the line at the bottom opens the palette, for a device with no key for it, and then the palette's own row for the keys.
+  ...(["bar-palette", "palette-keys"] as const).map((name) => ({
     name,
     hash: "#/",
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
-      await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
-      await page.waitFor(`document.querySelector("#moresheet") !== null`);
-      await page.evaluate(`document.querySelector("#moresheet .moreopen")?.click()`);
-      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      await page.click(FIND);
+      await page.waitFor(`document.activeElement?.matches('[data-layer="find"] input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
       if (name === "palette-keys") {
         await page.evaluate(`[...document.querySelectorAll('[data-layer="find"] .palette *')].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keys")?.click()`);
         await page.waitFor(`document.querySelector('[data-layer="keys"] #keys-body') !== null`, { timeout: 8000 });
@@ -2959,6 +2941,15 @@ const COULD_NOT_LOAD = {
 };
 app.page.endWaitsWhen(COULD_NOT_LOAD);
 
+/**
+ * The Todos alone in one window, as a new document has them, nothing remembered as open under the page `hash`, and no desk
+ * kept for a reload. An address with a desk after the page takes the place of the desk in view, so no document is loaded.
+ */
+const knownDesk = async (page: Page, base: string, hash: string): Promise<void> => {
+  for (const alone of [hash, "#/"]) await page.navigate(`${base}/${alone}~0.0.0`);
+  await page.evaluate(FORGET_DESK);
+};
+
 /** One scene's pictures: the shots `pick` keeps, at one width and theme. */
 const gallery = async (stop: AbortSignal, label: string, size: readonly [number, number], theme: "light" | "dark", pick: (shot: Shot) => boolean): Promise<void> => {
   assert.ok(
@@ -2968,8 +2959,9 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   await app.resize(size);
   await app.page.colorScheme(theme);
   let taken = 0;
-  // The shot before. A page goes on running as an act left it: the shot's own undo puts it back, and where there is none
-  // the next shot opens in a new document.
+  // The shot before. Its page goes on running as the act left it: on a phone the shot's own undo puts it back, and where
+  // there is none the next shot opens in a new document. Where a width shows several windows, each shot starts from one
+  // desk; a shot from the other server opens in a new document in any case.
   let last: Shot | undefined;
   for (const shot of SHOTS) {
     // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
@@ -2981,12 +2973,16 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (resized && label !== "phone") continue;
     if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
     if (shot.base === WRITE_BASE) await app.trust();
-    if (last?.act !== undefined && last.undo === undefined) await nothingOpen(app.page);
+    const hash = typeof shot.hash === "string" ? shot.hash : await shot.hash();
+    const base = shot.base ?? BASE;
+    const wide = label !== "phone";
+    if (wide && base === (last?.base ?? BASE)) await knownDesk(app.page, base, hash);
+    else if (wide || (last?.act !== undefined && last.undo === undefined)) await nothingOpen(app.page);
     last = shot;
-    await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
+    await app.page.navigate(`${base}/${hash}`);
     if (!(await routed(app.page, shot.ready))) {
       // Not built yet on this branch: said once, and the rest of the gallery goes on.
-      console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
+      console.log(`shots: ${hash} is not routed in this build — no ${shot.name} picture`);
       continue;
     }
     const path = join(PICTURES, `${label}-${theme}-${shot.name}.png`);

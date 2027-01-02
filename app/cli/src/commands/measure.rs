@@ -7,17 +7,11 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use inputs::{Failed, Github};
-use prodrome_data::instant::Instant;
-use prodrome_data::literal::ProdromeError;
-use prodrome_data::policy::Untrusted;
 use suzatary_api::authored::{self, Levelling};
 use suzatary_base::capability::Clock as _;
 use suzatary_io_local::clock::SystemClock;
-use suzatary_plan::came_true::{CameTrue, DEFAULT_AFTER, Window as Moves};
-use suzatary_plan::ledger::Ledger;
 use suzatary_plan::measured::{self, Reading, Source, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
-use suzatary_record::record::Sides;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
 use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_signatures::believed::ChainSides as _;
@@ -40,8 +34,6 @@ enum Unset {
     Unread(#[from] Unread),
     #[error(transparent)]
     Input(#[from] Failed),
-    #[error(transparent)]
-    Store(#[from] ProdromeError),
 }
 
 pub fn run(path: &Path) -> anyhow::Result<()> {
@@ -94,7 +86,7 @@ fn set(
         end: window_end,
         days: measure.window_days.get(),
     };
-    let reading = match read(github, &chain.policy.untrusted, &sides, measure, window) {
+    let reading = match read(github, measure, window) {
         Ok(reading) => reading,
         Err(unset) => return Ok(Err(unset)),
     };
@@ -130,13 +122,7 @@ fn set(
 }
 
 /// The reading `measure` declares, from the inputs it names.
-fn read(
-    github: &mut Github,
-    untrusted: &Untrusted,
-    sides: &Sides,
-    measure: &Measure,
-    window: Window,
-) -> Result<Reading, Unset> {
+fn read(github: &mut Github, measure: &Measure, window: Window) -> Result<Reading, Unset> {
     Ok(match &measure.source {
         Source::MergedPerDay { repository } => {
             measured::merged_per_day(&github.merges(repository, window)?, window)
@@ -173,25 +159,7 @@ fn read(
             repository,
             workflow,
         } => measured::reds_from_change(&github.runs(repository, workflow, window)?, window)?,
-        Source::MovesComeTrue {} => measured::moves_come_true(&moves(sides, untrusted, window)?)?,
     })
-}
-
-/// The links read in the `window.days` before `window.end`: those of actions closed in the days
-/// before that and a week more, read a week after each close.
-fn moves(sides: &Sides, untrusted: &Untrusted, window: Window) -> Result<CameTrue, ProdromeError> {
-    let until =
-        chrono::DateTime::from_timestamp(window.end, 0).map_or(Instant::MAX, |end| end.naive_utc());
-    let days = i64::from(window.days) + i64::from(DEFAULT_AFTER.get());
-    let moves = Moves {
-        from: until
-            .checked_sub_signed(chrono::Duration::days(days))
-            .unwrap_or(Instant::MIN),
-        until,
-        after: DEFAULT_AFTER,
-    };
-    let ledger = Ledger::of(sides, moves.from, until, untrusted)?;
-    Ok(CameTrue::of(&ledger, moves))
 }
 
 /// The upkeep chain's row of `measure` kept true to this run: broken while its level cannot be

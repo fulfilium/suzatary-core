@@ -1,13 +1,12 @@
 // The strip's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
-// stale banner's words and the bar, over generated inputs, through the module the
-// browser loads.
+// stale banner's words, over generated inputs, through the module the browser loads.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, StripKind, StripThing, Tab, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Held, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, StripKind, StripThing, UnsentOutbox } from "../src/wire/generated/pages"
 import { required } from "./built"
 import { authoredAs, entry, forAll, type Rng } from "./gen"
 import { minute } from "./zones"
@@ -16,7 +15,7 @@ type Views = { readonly ask: (json: string) => string; readonly Onscreen: new ()
 const views = required("SUZATARY_VIEWS_WASM", "views") as Views
 const ask = <A>(q: ShellAsk): A => JSON.parse(views.ask(JSON.stringify(q)))
 
-// ---- the rules as they stood in `shell/stale.ts`, `shell/outbox.ts` and `shell/chrome.ts`, frozen ----
+// ---- the rules as they stood in `shell/stale.ts` and `shell/outbox.ts`, frozen ----
 
 type Live = "unknown" | "on" | "off"
 type Why = { type: "Offline" } | { type: "Unheard"; since: number } | { type: "Old"; since: number }
@@ -44,10 +43,6 @@ const wasSaid = (w: Why, zone: time.Zone): string =>
 const wasBanner = (l: StreamLink, f: OnscreenFold, zone: time.Zone): StaleBanner => {
   const why = wasWhy(wasLive(l), f)
   return why === null ? HIDDEN : { type: "Shown", text: wasSaid(why, zone) }
-}
-const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; here: boolean }[]): NavView => {
-  const link = (t: Tab) => ({ label: t.label, href: t.href, stands: t.stands, count: t.route.type === "inbox" ? waiting : 0 })
-  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.stands === "Focused"), open, picks: picks.map(p => ({ ...p, label: p.name === "life" ? "My todos" : p.name })), places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
 }
 
 const LATE_MS = 5000
@@ -175,20 +170,6 @@ test("a change its list does not take is marked at once with why, the words type
     typed: ["Pack", "The blue one"],
     ways: [{ type: "Open", href: "#/" }, { type: "LetGo", held: "a" }],
   }])
-})
-
-test("law: the bar and the More sheet are drawn from the desk's tabs as they were", () => {
-  forAll(CASES, r => {
-    const tab = (): Tab => {
-      const route = r.pick<Tab["route"]>([{ type: "inbox", open: null }, { type: "settings", at: { type: "Top" } }, { type: "about" }])
-      return { label: r.string("abcdefg", 1 + r.int(8)), href: `#/${route.type}`, route, part: r.pick(["Places", "App"] as const), stands: r.pick(["Focused", "Shown", "Away"] as const) }
-    }
-    const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }
-    const [waiting, open] = [r.int(5), r.bool()]
-    const picks = r.array(r.int(3), () => ({ name: r.pick(["life", "suzatary"]), here: r.bool() }))
-    const nav = ask<NavView>({ type: "Nav", bar, standing: { waiting, picks, open, theme: "auto" } })
-    assert.deepEqual(nav, wasNav(bar, waiting, open, picks))
-  })
 })
 
 test("/api/me is parsed once: no login is this box's own node, a login with no actor reads, one with an actor writes", () => {

@@ -2,7 +2,8 @@
 //! by deltas: a row's join is commutative, associative and idempotent, with the empty row of
 //! generation 0 its unit; the deltas of any history, the joins among them taken in any order
 //! and any number of times, rebuild the rows it left; and the readings are told the landed row
-//! after every move, whatever moved it, so they hold its readable nodes and its keys alone.
+//! after every move, whatever moved it, so they hold its readable nodes
+//! alone, and every key a row holds.
 
 use std::collections::BTreeSet;
 
@@ -23,6 +24,7 @@ use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::replica::frontier::Frontier;
 use suzatary_store::replica::held::{Held, Node, Said};
 use suzatary_store::replica::pulling::Delta;
+use suzatary_store::replica::row::Keys as _;
 use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot::{from_snapshot, snapshot};
 use suzatary_store::wire::store::SinceRead;
@@ -319,7 +321,8 @@ proptest! {
             let reading = landed.replica().read();
             let names: BTreeSet<&Hash> = reading.nodes().map(Node::name).collect();
             prop_assert_eq!(held.outlines().names().collect::<BTreeSet<_>>(), names, "the nodes read, and no other");
-            prop_assert_eq!(held.lines.key_ring(), landed.keys(), "the row's keys");
+            let every = landed.keys().clone().union(held.rows().holding().keys());
+            prop_assert_eq!(held.lines.key_ring(), &every, "every key held, landed or in a piece");
             if let Some(moved) = moved {
                 let anew = was.generation() != landed.generation() || was.replica().epoch() != landed.replica().epoch();
                 prop_assert_eq!(anew, moved == Moved::All, "every conversation, exactly where the row was reset or heard a later epoch");

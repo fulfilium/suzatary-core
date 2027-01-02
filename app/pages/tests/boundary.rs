@@ -36,6 +36,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::conversation::Flags>();
     d.visit::<suzatary_pages::conversations::Flags>();
     d.visit::<suzatary_pages::strip::Flags>();
+    d.visit::<suzatary_pages::bar::Flags>();
     d.visit::<suzatary_pages::part::Part>();
     d.visit::<suzatary_base::thirty::Days>();
     d.visit::<message::At>();
@@ -48,32 +49,21 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::todos::Flags>();
     d.visit::<suzatary_pages::typstlist::Flags>();
     d.visit::<suzatary_pages::desk::Shown>();
-    d.visit::<suzatary_pages::desk::Opening>();
-    d.visit::<suzatary_pages::desk::Said>();
+    d.visit::<suzatary_pages::desk::Asked>();
+    d.visit::<suzatary_pages::desk::Posted>();
     d.visit::<suzatary_pages::shell::Ask>();
     suzatary_pages::boundary(&mut d);
     d.visit::<suzatary_pages::shell::Answered>();
-    d.visit::<viewtree::Navigate<String>>();
-    d.visit::<viewtree::Requested<String, suzatary_pages::desk::Origin>>();
-    let hosted = {
-        let mut h = Declarations::default();
-        h.visit::<tileshost::Drawing<()>>();
-        h.out
-    };
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
     out.push_str("import type { At, Verdicts } from \"./viewtree\"\n");
     out.push_str("import type * as prosopon from \"./prosopon\"\n");
-    out.push_str("import type { Drawing, Opens } from \"./tileshost\"\n");
     out.push_str("\nexport ");
     out.push_str(suzatary_api::wire::SPEC_NODE);
     out.push('\n');
-    d.out.retain(|decl| {
-        !viewtree::contract::declares(decl)
-            && !prosopon::contract::declares(decl)
-            && !viewtree::contract::declares_in(&hosted, decl)
-    });
+    d.out
+        .retain(|decl| !viewtree::contract::declares(decl) && !prosopon::contract::declares(decl));
     exported(&mut out, d.out);
     out.push_str(APPLICATION);
     out.push_str(&suzatary_pages::verdict::typescript());
@@ -114,6 +104,7 @@ fn every_style_name_a_sheet_reads_is_defined() {
         .split("*/")
         .filter_map(|part| part.split("/*").next())
         .collect();
+    let defined = format!("{rules}{}", components::stylesheet::components_css());
     let undefined: BTreeSet<&str> = rules
         .split("var(--")
         .skip(1)
@@ -121,7 +112,7 @@ fn every_style_name_a_sheet_reads_is_defined() {
             let (name, rest) = after.split_at(after.find([')', ','])?);
             rest.starts_with(')').then_some(name)
         })
-        .filter(|name| *name != OF_A_MARK && !rules.contains(&format!("--{name}:")))
+        .filter(|name| *name != OF_A_MARK && !defined.contains(&format!("--{name}:")))
         .collect();
     assert!(
         undefined.is_empty(),
@@ -139,7 +130,6 @@ fn a_refused_act_says_so_and_may_be_tapped_again() {
             reach: Reach::Writes,
             offsets: Vec::new(),
             keys: suzatary_pages::runtime::Keys::Touch,
-            opens: suzatary_pages::runtime::Opens::Over,
             clock: None,
             actor: None,
         },

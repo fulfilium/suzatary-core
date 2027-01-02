@@ -26,7 +26,7 @@ pub(crate) enum Place<'a> {
     /// By its notmuch id or a prefix of its hash.
     Message(&'a str),
     Thread(&'a str),
-    /// The secretary about the thing a reference names, beside the page it is asked from.
+    /// The talk about the thing a reference names.
     Ask(&'a str),
     /// The stream, filtered to the rounds carrying every topic named.
     Secretary(&'a [String]),
@@ -118,7 +118,7 @@ pub(crate) enum Question<'a> {
     Inbox {
         /// `""` for every one.
         account: &'a str,
-        /// The oldest row's instant already shown; the box answers older rows. `""` for the
+        /// The last row shown, as its cursor; the box answers the rows after it. `""` for the
         /// newest.
         before: &'a str,
     },
@@ -213,16 +213,5 @@ pub(crate) fn linked(r: &Reference) -> Option<String> {
         Reference::Target(
             Target::Round { conversation, .. } | Target::Note { conversation, .. },
         ) => Some(Place::conversation(conversation.as_str()).href()),
-    }
-}
-
-/// The page the talk about a reference stands beside: the Inbox for a card, which stands on the
-/// talk's own page, and the page a link goes to for the rest.
-pub(crate) fn page_of(reference: &str) -> Option<String> {
-    let r = reference.parse::<Reference>().ok()?;
-    if let Reference::Proposal(_) = &r {
-        Some(Place::Inbox("").href())
-    } else {
-        linked(&r)
     }
 }

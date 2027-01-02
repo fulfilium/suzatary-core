@@ -43,3 +43,21 @@ test("a letter ended by the word that answers it is never posted again", async t
 test("a letter ended while its answer is read tells nothing and is never posted again", async t => {
   assert.deepEqual(await ended(t, "Read"), { told: 0, posted: 1 })
 })
+
+test("a line that listens is at the other end again as soon as its program took an answer, and until it ends", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const news: ((answer: Response) => void)[] = []
+  const line = inboxstore.listening(sources.over(() => new Promise(go => void news.push(go))))
+  let told = 0
+  const stop = line({ type: "Send", letter: [], needs: { readings: [], holds: "everything" } }, 0, () => {
+    if (++told === 3) stop()
+  })
+  for (const asked of [1, 2, 3]) {
+    assert.equal(news.length, asked)
+    news[asked - 1]!(new Response("{}"))
+    await chained()
+    t.mock.timers.tick(1)
+  }
+  t.mock.timers.tick(20_000)
+  assert.deepEqual({ told, posted: news.length }, { told: 3, posted: 3 })
+})

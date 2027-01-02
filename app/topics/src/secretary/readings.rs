@@ -432,8 +432,8 @@ pub fn search<S: std::borrow::Borrow<Stored>>(
     })
 }
 
-/// Whether any round of the conversation touches `about`: the talk the secretary beside a page
-/// reads, the rounds `conversation` keeps for that reference and nothing of them.
+/// Whether any round of the conversation touches `about`: the talk about that thing, the
+/// rounds `conversation` keeps for that reference and nothing of them.
 #[must_use]
 pub fn talks(read: &Transcript, about: &Reference) -> bool {
     about::talk(read.stored(), about).contains(&true)

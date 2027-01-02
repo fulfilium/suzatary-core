@@ -12,7 +12,7 @@ export namespace stale {
     bar.replaceChildren(message, act.view({ label: "Retry", cls: "staleretry", run: () => retry(), failed: () => {} }));
     return b => {
       bar.hidden = b.type === "Hidden";
-      if (b.type === "Shown") message.replaceChildren(b.text);
+      if (b.type === "Shown" && message.textContent !== b.text) message.replaceChildren(b.text);
     };
   };
 }

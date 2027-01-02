@@ -571,7 +571,7 @@ fn loaded(
         Err(refusal) => (refusal.message().to_owned(), true),
     };
     format!(
-        "- candidate mail:{} at {} ({}{}):\n{text}\n\n",
+        "- candidate mail:{} at {}+00:00 ({}{}):\n{text}\n\n",
         candidate.message.as_str(),
         iso(instant_of(candidate.at)),
         match_word(&candidate.matched),

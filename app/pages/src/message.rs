@@ -248,7 +248,7 @@ fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
     match v {
         Some(Read::Found(p)) => {
             let row = &p.message.row;
-            match row.date.map(|d| minute(offsets, &d.isoformat())) {
+            match row.date.map(|d| minute(offsets, &d.to_rfc3339())) {
                 Some(at) if !at.is_empty() => format!("{} · {at}", row.sender),
                 Some(_) | None => row.sender.clone(),
             }
@@ -326,11 +326,7 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
     });
     let cards: Vec<(String, Node<Msg>)> = todos.iter().map(|e| card(m, e)).collect();
     [
-        // The reference the secretary beside this page talks about: its row's hash, the text a
-        // round carries, whatever id the address named it by (`subject::Named`).
-        Some(
-            view! { Div "mailchips" {Data("about") => format!("mail:{}", row.hash), Data("for") => Place::Message(&m.at.id).href()} [account(row), folder(row), decided(row), thread] },
-        ),
+        Some(view! { Div "mailchips" [account(row), folder(row), decided(row), thread] }),
         Some(body(&message.body)),
         cut,
         links,
