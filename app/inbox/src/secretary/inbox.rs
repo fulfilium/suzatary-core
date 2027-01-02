@@ -880,6 +880,21 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
     append_asked(caps, id, asked, by, at)
 }
 
+/// File `asked` as a card of this instant's own, under the inbox's lock, which the caller has
+/// taken: the person asks again for what an ended card asked.
+pub fn ask_again_held<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    asked: Asked,
+    by: &Actor,
+    at: Datetime,
+) -> Result<ProposalId, Refusal> {
+    let id = ProposalId::named(&ContentId::of(&Identity::Recurring {
+        at,
+        proposal: asked.proposal.clone(),
+    }));
+    append_asked(caps, id, asked, by, at)
+}
+
 /// File `asked` as the card that takes `old`'s place, under the inbox's lock, which the caller has
 /// taken. It is another card than `old` even where both ask for the same act: a reason said again
 /// asks for no other act. The caller ends the old card once the new one is drawn.

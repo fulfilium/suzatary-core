@@ -1271,18 +1271,23 @@ fn secret(
         }
         Link::Refused(reason) => Performed::Tried(Tried::NotSent { reason }),
         Link::SignIn { link, calendar } => {
-            if let Some(link) = link
-                && let Err(failed) = reading.0.remove_connection(&link)
+            if let Some(link) = &link
+                && let Err(failed) = reading.0.remove_connection(link)
             {
                 return Performed::Tried(Tried::NotSent {
                     reason: format!("nothing was stored: the link was not removed ({failed})"),
                 });
             }
             *then = Some(Then::SignIn(*calendar));
-            Performed::Tried(Tried::NotSent {
-                reason: "nothing was stored: that is a Google calendar, which the box reads \
-                         through its sign-in with Google; tap the card beside this one to sign in"
-                    .to_owned(),
+            let reason = "nothing was stored: that is a Google calendar, which the box reads \
+                          through its sign-in with Google; tap the card beside this one to sign in"
+                .to_owned();
+            // With its table gone the card has nothing left to take; a table that stays may
+            // still be given another link.
+            Performed::Tried(if link.is_some() {
+                Tried::Refused { reason }
+            } else {
+                Tried::NotSent { reason }
             })
         }
         Link::Outside { plugin, origin } => {

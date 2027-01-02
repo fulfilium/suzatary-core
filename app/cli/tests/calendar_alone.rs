@@ -19,7 +19,9 @@ use suzatary_io_access::http::{Resp, Scripted};
 use suzatary_io_access::secrets::{Resolves, SecretError};
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_plugin::{Effects, Keeps, Rotated, Wall};
-use suzatary_services::plugin::{Bundle, Pin, Release, Shipped, Whence, World as Plugged};
+use suzatary_services::plugin::{
+    Bundle, Headers, Manifest, Pin, Release, Shipped, Whence, World as Plugged,
+};
 
 const ADA: &str = "ada@example.test";
 
@@ -305,6 +307,12 @@ fn a_calendar_alone_is_signed_in_by_its_card() {
         &s.file(),
         [has(&format!("account = \"{ADA}\""))],
     );
+    // The component asks for JSON, so the table's sign-in admits the header it sends.
+    let file: toml::Table = toml::from_str(&s.file()).expect("toml");
+    let table = file["plugins"][0].as_table().expect("the table").clone();
+    let manifest = Manifest::from_table(table).expect("a manifest");
+    let accept = ("Accept".to_owned(), "application/json".to_owned());
+    Headers::admit(manifest.allowed(), vec![accept]).expect("declared");
     assert_eq!(
         s.file().matches("[[mail.accounts]]").count(),
         1,
@@ -406,10 +414,20 @@ fn a_pasted_google_link_becomes_a_sign_in_and_the_card_that_asked_goes() {
     let (at, _) = s.card("secret");
     let link =
         "https://calendar.google.com/calendar/ical/ada%40example.test/private-7f3a9c/basic.ics";
-    s.tapped(SETUP.as_str(), at, &json!({ "value": link }), "failed");
+    s.tapped(SETUP.as_str(), at, &json!({ "value": link }), "refused");
 
     assert!(s.secrets.calls().iter().all(|(_, value)| value != link));
     text("the instance file", &s.file(), [lacks("PLUGIN_ICS_WORK")]);
+    let read = common::reading(&s.base, SETUP.as_str(), &[]);
+    check(
+        "the card that asked, just after the paste",
+        &read["proposals"][at],
+        &[
+            ("/state", is("refused")),
+            ("/card/answers", is(json!([]))),
+            ("/card/fields", is(json!([]))),
+        ],
+    );
     let standing = s.standing();
     check(
         "the sign-in is offered and nothing else",
@@ -419,6 +437,38 @@ fn a_pasted_google_link_becomes_a_sign_in_and_the_card_that_asked_goes() {
             ("/0/act/connection", is("ada@example.test's calendar")),
         ],
     );
+}
+
+/// A paste is the person asking again: the sign-in is offered though an earlier card for it
+/// was performed and the calendar disconnected since.
+#[test]
+fn a_link_pasted_after_a_disconnection_offers_the_sign_in_again() {
+    let s = scene("again", Vec::new());
+    common::asked(&s.fakes, "connect", connect());
+    s.tapped("connect", 0, &json!({}), "acted");
+    common::asked(
+        &s.fakes,
+        "connect",
+        Act::Disconnect {
+            connection: Connection::parse("googlecalendar", &[ADA.to_owned()]).expect("one"),
+        },
+    );
+    s.tapped("connect", 1, &json!({}), "acted");
+    let calendar = Connection::parse("ics", &["Work".to_owned()]).expect("a link");
+    common::asked(
+        &s.fakes,
+        "connect",
+        Act::Connect {
+            connection: calendar,
+        },
+    );
+    s.tapped("connect", 2, &json!({}), "acted");
+    // The two cards of the Google client stand before the link's.
+    let link =
+        "https://calendar.google.com/calendar/ical/ada%40example.test/private-7f3a9c/basic.ics";
+    s.tapped(SETUP.as_str(), 2, &json!({ "value": link }), "refused");
+
+    let (_, _) = s.card("connect");
 }
 
 /// The link of a calendar already signed in is taken out by a card, and no second sign-in is

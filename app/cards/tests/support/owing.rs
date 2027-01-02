@@ -89,6 +89,7 @@ pub fn owed(names: &[&str]) -> Owed {
             why: format!("{name} is owed"),
             since: None,
             about: Vec::new(),
+            again: false,
         })
         .collect()
 }

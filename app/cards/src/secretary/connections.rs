@@ -317,15 +317,16 @@ pub fn sign_in(to: Filer<'_>, calendar: Connection, pasted: &ProposalRef) -> Res
             }),
             why,
         )
-        .about(&[pasted.clone().into()]),
+        .about(&[pasted.clone().into()])
+        .again(),
     )
 }
 
 /// File `owed`, a card a tap asked for; the next filing holds it while [`unmet`] owes it.
 fn tapped((conversations, inbox, clock): Filer<'_>, owed: Owed) -> Result<(), Refusal> {
     let now = clock.now();
-    // Each paste is the owner asking again, so a grant once dismissed is asked for anew; a
-    // connection is its content alone, so one dismissed stays dismissed.
+    // Each paste is the owner asking again: a grant's episode starts now, and a sign-in says
+    // `again`. A disconnection is its content alone, so one dismissed stays dismissed.
     let owed = owed.since(now).holding();
     owed.file(conversations, inbox, now).map(|_| ())
 }
