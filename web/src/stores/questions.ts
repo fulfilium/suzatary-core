@@ -188,7 +188,8 @@ export namespace questions {
   export type Of<K extends Kind> = Extract<Question, { readonly type: K }>
   export type Answer<K extends Kind> = Table[K]["a"]
 
-  export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
+  // `wrote` names the latest write of the tab that the asker counts as held.
+  export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question; readonly wrote?: string | undefined }
   export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>>; readonly outstanding: Outstanding }
 
   // Said unasked. `Heard`: a word of the stores' stream; `Left`: what every reading left out, once that moved; `Gone`: the box
@@ -213,6 +214,8 @@ export namespace questions {
     readonly outstanding: () => Outstanding
     // The page's thread to the Inbox.
     readonly inbox: (asked: inboxthread.Asked) => void
+    // `inboxthread`'s `caughtUp`.
+    readonly caughtUp: () => Promise<void>
   }
 
   // `decided` is told the device's decisions once, as the stores are made; `phone`, each word of the page's phone app.
@@ -566,7 +569,7 @@ export namespace questions {
           return stores.asked()
       }
     }
-    return Object.assign(answer, { outstanding, inbox: inboxThread.serve })
+    return Object.assign(answer, { outstanding, inbox: inboxThread.serve, caughtUp: inboxThread.caughtUp })
   }
 
   export type Port<In, Out> = {
@@ -650,10 +653,29 @@ export namespace questions {
       }
     }
 
+    let wrote: string | undefined
+    // The catch-up that later questions wait behind, in the order they came.
+    let catching: Promise<void> | null = null
+    const catchUp = (): void => {
+      const mine = (catching ?? Promise.resolve()).then(() => ready).then(answer => answer.caughtUp()).catch(() => {})
+      catching = mine
+      void mine.then(() => void (catching === mine && (catching = null)))
+    }
     port.addEventListener("message", ({ data }) => {
       if ("inbox" in data) return void ready.then(answer => answer.inbox(data), () => {})
-      queue = lanes.arrived(queue, data.lane, { type: "Ask", asked: data, arrived: performance.now() })
-      schedule()
+      const arrived = performance.now()
+      const ask = (): void => {
+        queue = lanes.arrived(queue, data.lane, { type: "Ask", asked: data, arrived })
+        schedule()
+      }
+      // A page's word of what it kept comes to the thread apart from its questions, so a question may overtake it. The
+      // answer would then list a write as not waiting that it never held.
+      if (data.wrote !== wrote) {
+        wrote = data.wrote
+        catchUp()
+      }
+      if (catching === null) ask()
+      else void catching.then(ask)
     })
     void ready
       .then(
@@ -663,7 +685,7 @@ export namespace questions {
             () => {
               throw x
             },
-            { outstanding: () => ({ waiting: [], refused: [] }), inbox: () => {} },
+            { outstanding: () => ({ waiting: [], refused: [] }), inbox: () => {}, caughtUp: () => Promise.resolve() },
           ),
       )
       .then(answer => {

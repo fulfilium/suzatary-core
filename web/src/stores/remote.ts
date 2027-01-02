@@ -15,7 +15,8 @@ import type { UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
 
 export namespace remote {
-  // `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
+  // `named` is this tab's writes known before the store was read. The worker catches up with the last of them first, so an
+  // open store held them, and those it lists as waiting.
   // The state a store was read at: a write that neither waits nor was refused is one the box took.
   export const writesAt = (named: readonly string[], waiting: readonly string[], refused: readonly string[]): At => ({ read: { tab: [...named, ...waiting] }, waiting: [...waiting], refused: [...refused] })
 
@@ -71,7 +72,7 @@ export namespace remote {
         const named = writes.recent()
         // The worker answers question `id` with what that question's kind answers.
         waiting.set(id, { ok: (v, s) => ok({ v: v as questions.Answer<K>, at: writesAt(named, s.waiting, s.refused) }), no })
-        port.postMessage({ id, lane, question })
+        port.postMessage({ id, lane, question, wrote: named.at(-1) })
       })
     const module = async (): Promise<WebAssembly.Module> => {
       const m = await handed
