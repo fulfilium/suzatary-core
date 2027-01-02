@@ -2519,9 +2519,8 @@ h1[tabindex="-1"]:focus {
   opacity: 0.75;
 }
 
-/* An over card's line. The open card says the title's words in full, so the title stays on one line; how it ended
-   is nowhere else, so that wraps once the line is open. */
-.cardline .prosopon-unfolds-words,
+/* An over card's shut line: what it was and how it ended, one line each. Both wrap once it is open. */
+.cardline .prosopon-unfolds-title[aria-expanded="false"] .prosopon-unfolds-words,
 .cardline .prosopon-unfolds-title[aria-expanded="false"] ~ .prosopon-unfolds-fact {
   display: block;
   min-width: 0;

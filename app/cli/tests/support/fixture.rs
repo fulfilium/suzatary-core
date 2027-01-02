@@ -2032,7 +2032,7 @@ impl Bulk {
 /// The conversation [`taken_back`] writes.
 pub const TAKEN_BACK_CONVERSATION: &str = "taken-back";
 
-/// `count` cards of one rule of the box, each filed and taken back again two hours later, and one
+/// `count` cards of one rule of the box, each filed and taken back at once, and one
 /// that still waits, in the middle.
 fn taken_back(read: &crate::instance::Instance, count: usize) -> anyhow::Result<()> {
     use suzatary_base::conversation_id::ConversationId;

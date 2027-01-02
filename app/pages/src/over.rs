@@ -7,7 +7,7 @@ use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
 /// Whether a card still concerns the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lies {
-    /// It waits for an answer, or still offers one.
+    /// It waits for an answer, or can still change.
     Whole,
     /// It is over: one line.
     Over,
@@ -55,7 +55,7 @@ pub(crate) struct Round<W, C> {
 }
 
 /// A round that says nothing hands its cards to the message before it, so cards with nothing between them stand in one
-/// message. A message of cards alone takes the name of its newest round, which loading older ones leaves alone.
+/// message. A first message of cards alone takes the name of its newest round with cards.
 #[must_use]
 pub(crate) fn joined<W, C>(rounds: impl IntoIterator<Item = Round<W, C>>) -> Vec<Round<W, C>> {
     let mut out: Vec<Round<W, C>> = Vec::new();

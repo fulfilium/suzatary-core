@@ -108,7 +108,7 @@ pub(crate) enum CardFold {
     Erasure(Key),
     /// The card under its line.
     Line(Key),
-    /// The lines under a run's line, named by its newest card.
+    /// A card whose run is open.
     Run(Key),
 }
 
@@ -180,8 +180,7 @@ pub enum Ev {
     Erasure(Fold),
     /// The card's line takes this fold.
     Line(Fold),
-    /// The run that this card is the newest of takes this fold; shutting it shuts the named cards too, which
-    /// opened it before newer ones joined.
+    /// The run of these cards takes this fold.
     Run(Fold, Vec<u32>),
     Yes(usize),
     Dismiss,
@@ -253,8 +252,11 @@ pub(crate) struct Cards {
     /// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
     /// `Refused` is an empty field that a tap met, until something is typed. Kept in memory only.
     entries: BTreeMap<Key, Entry>,
-    /// The details, lines and runs the viewer opened or shut.
+    /// The details and lines the viewer opened or shut.
     details: Folds<CardFold, 256>,
+    /// The cards of the runs the viewer opened, every one of them: older messages can split a run, and both halves
+    /// stay open. A set and not a fold each, since one run can hold more cards than `details` has room for.
+    runs: BTreeSet<Key>,
     /// Cards this page has held while they were whole: one that ends meanwhile stays as it is.
     whole: BTreeSet<Key>,
     /// Fixes the page sent: each goes on once its card has moved, since the place it goes on to is
@@ -415,14 +417,32 @@ impl Cards {
         }
     }
 
-    /// The cards whose details are open, as the restore shelf names them.
+    /// The cards' open folds, as the restore shelf names them.
     pub(crate) fn open_names(&self) -> Vec<String> {
-        self.details.open_names()
+        let mut names = self.details.open_names();
+        names.extend(
+            self.runs
+                .iter()
+                .map(|k| CardFold::Run(k.clone()).to_string()),
+        );
+        names
     }
 
-    /// Opens the details that `names` print.
+    /// Opens the folds that `names` print.
     pub(crate) fn open_named(&mut self, names: &[String]) {
-        self.details.open_named(names).ok();
+        self.runs.clear();
+        let mut folds = Vec::new();
+        for name in names {
+            match name.parse() {
+                Ok(CardFold::Run(key)) => {
+                    self.runs.insert(key);
+                }
+                Ok(CardFold::Details(_) | CardFold::Erasure(_) | CardFold::Line(_)) | Err(()) => {
+                    folds.push(name);
+                }
+            }
+        }
+        self.details.open_named(folds).ok();
     }
 
     fn entry(&self, key: &Key) -> Entry {
@@ -551,18 +571,16 @@ impl Cards {
                 self.fold(CardFold::Line(key.clone()), *to);
                 return Vec::new();
             }
-            Ev::Run(to, held) => {
+            Ev::Run(to, cards) => {
+                let cards = cards.iter().map(|&index| Key {
+                    index,
+                    ..key.clone()
+                });
                 match to {
-                    Fold::Open => self.fold(CardFold::Run(key.clone()), *to),
-                    Fold::Shut => {
-                        for &index in held {
-                            let held = Key {
-                                index,
-                                ..key.clone()
-                            };
-                            self.fold(CardFold::Run(held), *to);
-                        }
-                    }
+                    Fold::Open => self.runs.extend(cards),
+                    Fold::Shut => cards.for_each(|card| {
+                        self.runs.remove(&card);
+                    }),
                 }
                 return Vec::new();
             }
@@ -657,14 +675,16 @@ impl Cards {
         if let [one] = keys.as_slice() {
             self.fold(CardFold::Line(one.clone()), Fold::Open);
         }
-        for key in keys {
-            self.fold(CardFold::Run(key), Fold::Open);
-        }
+        self.runs.extend(keys);
     }
 
-    /// Notes the cards that are whole now.
-    pub(crate) fn looked_at(&mut self, conversation: &str, rows: &[ProposalRow]) {
-        let whole = rows.iter().filter(|r| over::lies(r) == Lies::Whole);
+    /// Notes which of `rows`, drawn now, are whole.
+    pub(crate) fn looked_at<'a>(
+        &mut self,
+        conversation: &str,
+        rows: impl IntoIterator<Item = &'a ProposalRow>,
+    ) {
+        let whole = rows.into_iter().filter(|r| over::lies(r) == Lies::Whole);
         self.whole.extend(whole.map(|r| Key::of(conversation, r)));
     }
 
@@ -696,8 +716,8 @@ impl Cards {
         view! { Div "cardline" [line] }
     }
 
-    /// One line for `rows`, which were all taken back, over their own `lines`. It is open while any of them was
-    /// opened as the run, so cards that join it later leave it as it is.
+    /// One line for `rows`, which were all taken back, over their own `lines`. It is open while any of them is in
+    /// a run the viewer opened, so cards that join it later leave it as it is.
     #[must_use]
     pub(crate) fn run<M: 'static>(
         &self,
@@ -708,12 +728,12 @@ impl Cards {
         lift: fn(Key, Ev) -> M,
     ) -> Option<(String, Node<M>)> {
         let key = Key::of(conversation, rows.last()?);
-        let held: Vec<u32> = (rows.iter())
-            .map(|r| Key::of(conversation, r))
-            .filter(|k| self.details.of(&CardFold::Run(k.clone()), Fold::Shut) == Fold::Open)
-            .map(|k| k.index)
+        let open = (rows.iter()).any(|r| self.runs.contains(&Key::of(conversation, r)));
+        let fold = Fold::of_open(open);
+        let cards = rows
+            .iter()
+            .map(|r| Key::of(conversation, r).index)
             .collect();
-        let fold = Fold::of_open(!held.is_empty());
         let days = (rows.iter())
             .filter_map(|r| zone::ms(&r.at))
             .map(|ms| zone::day_ms(offsets, ms));
@@ -735,7 +755,7 @@ impl Cards {
         let id = format!("run-{}", key.print());
         let node = Disclosure::new(label, fold, id).drawn(
             "cardrun",
-            lift(key, Ev::Run(fold.flip(), held)),
+            lift(key, Ev::Run(fold.flip(), cards)),
             || vec![components::rows(lines).into()],
         );
         Some((named, node))
@@ -1382,7 +1402,6 @@ fn named(parties: &[String], fit: usize) -> String {
     }
 }
 
-/// Who the act reaches, said on the closed card: recipients first, then the subject.
 /// How a mail's line starts, and what it is about.
 fn heading(subject: &Subject) -> (&'static str, &str) {
     let (lead, subject) = match subject {
@@ -1416,6 +1435,7 @@ fn what(row: &ProposalRow) -> String {
     }
 }
 
+/// Who the act reaches, said on the closed card: recipients first, then the subject.
 fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
     match reaches {
         Reaches::Nobody {} => None,

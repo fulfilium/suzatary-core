@@ -1308,10 +1308,6 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 m.pressed.stopping = Stopping::Free;
             }
             erased_turns(m);
-            if let Held::Loaded { grouped, .. } = &m.held {
-                let p = &grouped.payload;
-                m.cards.looked_at(&p.id, &p.proposals);
-            }
             if fresh {
                 open_sought(m);
             }
@@ -1406,7 +1402,23 @@ fn round_words(held: &Held, i: usize) -> usize {
     }
 }
 
+/// Notes the cards of the rounds on the page, so that one that ends under the person stays as it is.
+fn look(m: &mut Model) {
+    let Held::Loaded { grouped, .. } = &m.held else {
+        return;
+    };
+    let p = &grouped.payload;
+    let shown = &grouped.rounds[grouped.rounds.len().saturating_sub(m.shown.shown())..];
+    let on_page: BTreeSet<_> = shown
+        .iter()
+        .flat_map(|s| s.proposals.iter().copied())
+        .collect();
+    let rows = p.proposals.iter().filter(|c| on_page.contains(&c.index));
+    m.cards.looked_at(&p.id, rows);
+}
+
 fn drawn(m: &mut Model) -> Vec<Effect> {
+    look(m);
     if !m.shown.whole(rounds_held(m)) {
         return Vec::new();
     }
