@@ -22,11 +22,11 @@ suzatary-base.workspace = true
 suzatary-record.workspace = true
 suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
-chrono.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
 proptest.workspace = true
 
 [lints]
