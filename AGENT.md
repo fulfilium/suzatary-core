@@ -598,7 +598,8 @@ one again.
 
 A Google calendar takes no link: the person adds "a Google calendar, by signing in with
 Google", whether or not Google has their mail, and the box asks Google for reading calendars
-alone. Ask which company holds the calendar before you offer either.
+alone. The Google choice appears only on a box that holds the `googlecalendar` bundle, which
+a new box does not. Ask which company holds the calendar before you offer either.
 
 For every other calendar the app ships the connector `ics`, a `source` that reads secret iCal
 links. The person adds a calendar from the app: in Settings, **Ask to add one** opens the Setup
