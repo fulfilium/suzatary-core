@@ -210,7 +210,7 @@ the situation describes (a missed government filing 35â€“45%, a lapsed habit 70â
 A MOVE links a todo to a situation and states a level: `+filing=0.7` says that `filing` stands at
 70% once the todo is done and all else is as it is now. The level must be above the one `context`
 prints for it now: the open todo holds the situation down by that much. `due` is the
-todo's deadline. A todo with one also needs, for each situation, the level once the deadline has
+todo's deadline. For a todo with one, say for one situation its level once the deadline has
 passed: `+filing=0.7/0.4`. Name only situations `context` lists. Two ways to do the same thing are
 one todo: a link is refused when all todos done would put the situation above 100%. You declare no
 situation and do not set the level one has now: the secretary does.

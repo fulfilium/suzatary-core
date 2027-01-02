@@ -98,7 +98,7 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
                           `complete` it, or `moot` it, with the `mail:<hash>` in `sources`. (2) THE \
                           SAME REQUEST TWICE: two todos ask for the same act about the same \
                           matter, so that doing one leaves nothing to do in the other. A similar \
-                          title is not that. Read both whole before you decide. `cancel` the one \
+                          title is not that. Read both whole before you decide. `moot` the one \
                           that says less, with the todo you keep in `sources`; if the one you \
                           close says something the other does not (a date, a link, a goal it \
                           helps), move it over in the same card with an `update` that has \

@@ -949,7 +949,7 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
     let Some(Value::Array(listed)) = acts else {
         return Err(Refusal::bad_request(format!(
             "{name} must be an array of acts, each one an object with an `act` of add, update, \
-             complete, cancel, tend, reprice, situation, moves, members or note"
+             complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note"
         )));
     };
     listed

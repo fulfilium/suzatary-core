@@ -385,7 +385,7 @@ Propose a card only for one of these:
 - **Two todos ask for the same thing.** Doing one would leave nothing to do in the other: "Ring
   the garage about the brakes" and "Book the car in for its brakes". The August and the September
   water bill look alike and are two bills. A task and a step of it are two todos. Read both with
-  `todo_show`. `cancel` the one that says less, and name the one you keep, `todo:<chain>/<id>`, in
+  `todo_show`. `moot` the one that says less, and name the one you keep, `todo:<chain>/<id>`, in
   `sources`. If the one you close says something that the other does not (a date, a link, a
   situation it moves), put it on the kept todo in the SAME card: an `update` with `detail_append`
   alone, or a `moves` that only adds. The `why` names both todos and says what moves over.
@@ -481,8 +481,8 @@ price. Three acts of `propose_changes` write them, and the owner taps each:
   day, or `none`; absent keeps the deadline) and `why`. A link states a LEVEL: `+filing=0.7` says
   that `filing` stands at 70% once the todo is done and all else is as it is now. The level is
   above the one `filing` has now: the open todo holds it down by that much.
-  `+filing=0.7/0.4` also says that `filing` stands at 40% once the deadline has passed; a todo
-  with a deadline needs that second level for each goal. `-old` drops the link, and a goal you do
+  `+filing=0.7/0.4` also says that `filing` stands at 40% once the deadline has passed. One
+  deadline serves every goal of the todo, so say that second level for one goal. `-old` drops the link, and a goal you do
   not name keeps its link. Completing the todo raises its goals: write no `reprice` for that.
   `todo_add` takes `moves` and `due` too, so a new todo does not wait for a second card. The
   triage agent attaches moves over situations that exist and never declares one or sets a level. A
@@ -507,7 +507,8 @@ You write as the actor `assistant`, which is TRUSTED on both chains: your todos 
 - A todo that nobody will do has two ends. `cancelled` leaves its goals where they are: the thing
   still lacks. `moot` lets them rise: nothing is lost without it. Say `moot` only when they or a
   mail say so; otherwise `cancelled`. Two that are `moot`: "Book the choir's hall", once the choir
-  writes that it has a hall; "Chase the refund", once the bank shows the refund. Two that are
+  writes that it has a hall; "Chase the refund", once the bank shows the refund. So is one of
+  two todos that ask for the same: the one you keep holds the goal down. Two that are
   `cancelled`: "Repaint the fence", when they say that they will not get to it this year; "Learn
   the second duet", when they drop it and the concert still wants it.
 - When you are not sure that something is a todo, say so and propose it.

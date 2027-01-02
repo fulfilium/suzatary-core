@@ -929,9 +929,9 @@ secretary propose_act [why garbled] answered {"account":"a@b.test","act":"auth",
 secretary propose_act [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary propose_act [chain mistyped] refused 400: chain must be a string or null
 secretary propose_changes [valid] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because it matters."}
-secretary propose_changes [acts missing] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, tend, reprice, situation, moves, members or note
-secretary propose_changes [acts null] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, tend, reprice, situation, moves, members or note
-secretary propose_changes [acts mistyped] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, tend, reprice, situation, moves, members or note
+secretary propose_changes [acts missing] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
+secretary propose_changes [acts null] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
+secretary propose_changes [acts mistyped] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
 secretary propose_changes [chain given] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because it matters."}
 secretary propose_changes [chain null] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because it matters."}
 secretary propose_changes [chain mistyped] refused 400: chain must be a string or null
@@ -976,7 +976,7 @@ secretary propose_changes [todo missing] refused 400: act 1: todo is required
 secretary propose_changes [todo_id instead] refused 400: act 1: todo is required
 secretary propose_changes [not an object] refused 400: acts[0] must be an object with an `act` field
 secretary propose_changes [empty] refused 400: a changeset names at least one act — add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
-secretary propose_changes [not an array] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, tend, reprice, situation, moves, members or note
+secretary propose_changes [not an array] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
 secretary withdraw_proposal [valid] refused 404: conversation default has no proposal 3 (it has 0)
 secretary withdraw_proposal [index missing] refused 400: index is required
 secretary withdraw_proposal [index null] refused 400: index is required
