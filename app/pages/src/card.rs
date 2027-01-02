@@ -3,7 +3,7 @@
 
 use crate::part::Tag;
 use prosopon::ToastKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -29,15 +29,17 @@ use crate::erasure;
 use crate::form::{self, SECRET};
 
 use crate::named::Names;
+use crate::over::{self, Lies};
 use crate::pending::Pending;
 use crate::places::Place;
 use crate::runtime::{AppEffect, AskedCard, Local, Proof, Reach, Register, Secret, Untrusted};
 use crate::settings::Section;
 use crate::shared::{Draft, Goes, Shared, Stance, Unmade};
 use crate::todoparts::field_word;
-use crate::zone::{Offset, when};
+use crate::zone::{self, Offset, when};
 use components::{Disclosure, Field, Fold, Folds, Heard, Said, Typed};
 use prosopon::{answered, read};
+use suzatary_base::day::day_text;
 use viewtree::Answer;
 use viewtree::kit::Reading;
 
@@ -104,6 +106,10 @@ pub(crate) enum CardFold {
     Details(Key),
     /// What an erase card's words are held by.
     Erasure(Key),
+    /// The card under its line.
+    Line(Key),
+    /// The lines under a run's line, named by its newest card.
+    Run(Key),
 }
 
 impl fmt::Display for CardFold {
@@ -111,6 +117,8 @@ impl fmt::Display for CardFold {
         match self {
             CardFold::Details(key) => write!(f, "details:{}", key.print()),
             CardFold::Erasure(key) => write!(f, "erasure:{}", key.print()),
+            CardFold::Line(key) => write!(f, "line:{}", key.print()),
+            CardFold::Run(key) => write!(f, "run:{}", key.print()),
         }
     }
 }
@@ -128,6 +136,8 @@ impl FromStr for CardFold {
         match fold {
             "details" => Ok(CardFold::Details(key)),
             "erasure" => Ok(CardFold::Erasure(key)),
+            "line" => Ok(CardFold::Line(key)),
+            "run" => Ok(CardFold::Run(key)),
             _ => Err(()),
         }
     }
@@ -168,6 +178,11 @@ pub enum Ev {
     Details(Fold),
     /// The erase list takes this fold.
     Erasure(Fold),
+    /// The card's line takes this fold.
+    Line(Fold),
+    /// The run that this card is the newest of takes this fold; shutting it shuts the named cards too, which
+    /// opened it before newer ones joined.
+    Run(Fold, Vec<u32>),
     Yes(usize),
     Dismiss,
     Drop,
@@ -238,8 +253,10 @@ pub(crate) struct Cards {
     /// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
     /// `Refused` is an empty field that a tap met, until something is typed. Kept in memory only.
     entries: BTreeMap<Key, Entry>,
-    /// The details the viewer opened or shut.
+    /// The details, lines and runs the viewer opened or shut.
     details: Folds<CardFold, 256>,
+    /// Cards this page has held while they were whole: one that ends meanwhile stays as it is.
+    whole: BTreeSet<Key>,
     /// Fixes the page sent: each goes on once its card has moved, since the place it goes on to is
     /// served only once the box has performed it.
     following: BTreeMap<Key, Follow>,
@@ -365,6 +382,8 @@ pub const fn is_setup(a: &Asker) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Placed<'a> {
     Conversation,
+    /// Under the card's line in a conversation, which says the title and how it ended.
+    Lined,
     Inbox(&'a str),
     Setup,
     Settings,
@@ -521,20 +540,35 @@ impl Cards {
     ) -> Vec<Out> {
         match &ev {
             Ev::Details(to) => {
-                self.details.set(CardFold::Details(key.clone()), *to).ok();
+                self.fold(CardFold::Details(key.clone()), *to);
                 return Vec::new();
             }
             Ev::Erasure(to) => {
-                self.details.set(CardFold::Erasure(key.clone()), *to).ok();
+                self.fold(CardFold::Erasure(key.clone()), *to);
+                return Vec::new();
+            }
+            Ev::Line(to) => {
+                self.fold(CardFold::Line(key.clone()), *to);
+                return Vec::new();
+            }
+            Ev::Run(to, held) => {
+                match to {
+                    Fold::Open => self.fold(CardFold::Run(key.clone()), *to),
+                    Fold::Shut => {
+                        for &index in held {
+                            let held = Key {
+                                index,
+                                ..key.clone()
+                            };
+                            self.fold(CardFold::Run(held), *to);
+                        }
+                    }
+                }
                 return Vec::new();
             }
             Ev::Open(Step::Confirming { .. }) => {
-                self.details
-                    .set(CardFold::Details(key.clone()), Fold::Open)
-                    .ok();
-                self.details
-                    .set(CardFold::Erasure(key.clone()), Fold::Shut)
-                    .ok();
+                self.fold(CardFold::Details(key.clone()), Fold::Open);
+                self.fold(CardFold::Erasure(key.clone()), Fold::Shut);
             }
             Ev::Entered(entry) => {
                 self.entries.insert(key.clone(), *entry);
@@ -601,6 +635,105 @@ impl Cards {
         }
         self.uis.insert(key.clone(), ui);
         out
+    }
+
+    /// A shut fold reads as one never set, so a page that holds all it can forgets the shut ones first.
+    fn fold(&mut self, name: CardFold, to: Fold) {
+        if self.details.set(name.clone(), to).is_err() {
+            let folds = self.details.set_ones().into_iter();
+            let open = folds.filter(|(_, fold)| *fold == Fold::Open);
+            self.details.follow(open.map(|(name, _)| name));
+            self.details.set(name, to).ok();
+        }
+    }
+
+    /// Opens the line of each card drawn after turn `turn`, as a link to that turn asks: its run, and the card itself
+    /// where it is the only one.
+    pub(crate) fn linked(&mut self, conversation: &str, rows: &[ProposalRow], turn: usize) {
+        let keys: Vec<Key> = (rows.iter())
+            .filter(|r| r.turn == turn.saturating_add(1))
+            .map(|r| Key::of(conversation, r))
+            .collect();
+        if let [one] = keys.as_slice() {
+            self.fold(CardFold::Line(one.clone()), Fold::Open);
+        }
+        for key in keys {
+            self.fold(CardFold::Run(key), Fold::Open);
+        }
+    }
+
+    /// Notes the cards that are whole now.
+    pub(crate) fn looked_at(&mut self, conversation: &str, rows: &[ProposalRow]) {
+        let whole = rows.iter().filter(|r| over::lies(r) == Lies::Whole);
+        self.whole.extend(whole.map(|r| Key::of(conversation, r)));
+    }
+
+    /// How the card stands on this page.
+    pub(crate) fn lies(&self, conversation: &str, row: &ProposalRow) -> Lies {
+        if self.whole.contains(&Key::of(conversation, row)) {
+            Lies::Whole
+        } else {
+            over::lies(row)
+        }
+    }
+
+    /// A card that is over, as one line that opens to the card.
+    #[must_use]
+    pub(crate) fn line<M: 'static>(&self, d: Drawn<'_>, lift: fn(Key, Ev) -> M) -> Node<M> {
+        let key = Key::of(d.conversation, d.row);
+        let fold = self.details.of(&CardFold::Line(key.clone()), Fold::Shut);
+        let id = format!("line-{}", key.print());
+        let opening = Disclosure::new(d.row.card.title.as_str(), fold, id);
+        let under = Drawn {
+            placed: Placed::Lined,
+            ..d
+        };
+        let line = components::unfolds(opening)
+            .fact("how", said(d.row).as_str())
+            .draw(lift(key, Ev::Line(fold.flip())), || {
+                vec![self.view(under, Vec::new(), lift)]
+            });
+        view! { Div "cardline" [line] }
+    }
+
+    /// One line for `rows`, which were all taken back, over their own `lines`. It is open while any of them was
+    /// opened as the run, so cards that join it later leave it as it is.
+    #[must_use]
+    pub(crate) fn run<M: 'static>(
+        &self,
+        conversation: &str,
+        rows: &[&ProposalRow],
+        offsets: &[Offset],
+        lines: Vec<(String, Node<M>)>,
+        lift: fn(Key, Ev) -> M,
+    ) -> Option<(String, Node<M>)> {
+        let key = Key::of(conversation, rows.last()?);
+        let held: Vec<u32> = (rows.iter())
+            .map(|r| Key::of(conversation, r))
+            .filter(|k| self.details.of(&CardFold::Run(k.clone()), Fold::Shut) == Fold::Open)
+            .map(|k| k.index)
+            .collect();
+        let fold = Fold::of_open(!held.is_empty());
+        let days = (rows.iter())
+            .filter_map(|r| zone::ms(&r.at))
+            .map(|ms| zone::day_ms(offsets, ms));
+        let count = rows.len();
+        let label = match (days.clone().min(), days.max()) {
+            (Some(first), Some(last)) if first != last => {
+                let (first, last) = (day_text(first), day_text(last));
+                format!("{count} cards taken back, {first} to {last}")
+            }
+            (Some(day), _) => format!("{count} cards taken back on {}", day_text(day)),
+            (None, _) => format!("{count} cards taken back"),
+        };
+        let named = format!("r{}", key.index);
+        let id = format!("run-{}", key.print());
+        let node = Disclosure::new(label, fold, id).drawn(
+            "cardrun",
+            lift(key, Ev::Run(fold.flip(), held)),
+            || vec![components::rows(lines).into()],
+        );
+        Some((named, node))
     }
 
     /// `within` stands inside it, after its own parts.
@@ -681,7 +814,12 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev, value: Value) -> Wants {
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
         Ev::Close => Wants::Ui(Ui::default()),
-        Ev::Details(_) | Ev::Erasure(_) | Ev::Entered(_) | Ev::LetGo => Wants::Ui(ui.clone()),
+        Ev::Details(_)
+        | Ev::Erasure(_)
+        | Ev::Line(_)
+        | Ev::Run(..)
+        | Ev::Entered(_)
+        | Ev::LetGo => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui, value),
             None => Wants::Ui(ui.clone()),
@@ -1352,7 +1490,9 @@ fn view(
     let writes = matches!(d.reach, Reach::Writes);
     let tag = match d.placed {
         Placed::Setup => None,
-        Placed::Conversation | Placed::Inbox(_) | Placed::Settings => asker_tag(&card.by),
+        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Settings => {
+            asker_tag(&card.by)
+        }
     };
     let context = match d.placed {
         Placed::Inbox(title) => Some(link(
@@ -1360,11 +1500,13 @@ fn view(
             Place::conversation(d.conversation),
             title,
         )),
-        Placed::Conversation | Placed::Setup | Placed::Settings => None,
+        Placed::Conversation | Placed::Lined | Placed::Setup | Placed::Settings => None,
     };
+    let lies = over::lies(row);
     let reply = match d.placed {
-        Placed::Conversation | Placed::Inbox(_) | Placed::Setup => {
-            Some(button("act act-replyto", "Reply", Ev::Reply))
+        // A card that was taken back holds nothing to answer.
+        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Setup => {
+            (lies != Lies::TakenBack).then(|| button("act act-replyto", "Reply", Ev::Reply))
         }
         Placed::Settings => None,
     };
@@ -1378,8 +1520,9 @@ fn view(
         ] }
     });
     let details = details(d, key, open.details, carried);
-    let outcome =
-        (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
+    let lined = matches!(d.placed, Placed::Lined);
+    let outcome = (row.state != ProposalState::Standing && !lined)
+        .then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
@@ -1396,6 +1539,10 @@ fn view(
         word(&row.state),
         tag_of(&row.act, "kind")
     );
+    let class = match lies {
+        Lies::Whole => class,
+        Lies::Over | Lies::TakenBack => format!("{class} proposal-over"),
+    };
     let class = if d.opened {
         format!("{class} opened")
     } else {
@@ -1409,11 +1556,13 @@ fn view(
         (Data("key"), key.print()),
     ];
     let parts: Vec<Option<Node<Ev>>> = vec![
-        Some(view! { Div "proposalhead" [
-            view! { Span "proposalact" [card.title.as_str()] },
-            tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
-            context,
-        ] }),
+        (!lined || tag.is_some()).then(|| {
+            view! { Div "proposalhead" [
+                (!lined).then(|| view! { Span "proposalact" [card.title.as_str()] }),
+                tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
+                context,
+            ] }
+        }),
         reaches(&card.reaches),
         Some(para("proposalwhy", row.why.as_str())),
         revises,

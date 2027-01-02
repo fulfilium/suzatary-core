@@ -38,6 +38,7 @@ use crate::chrome::{self, Chips, Chrome, Masthead, Status, link, mark, para, pro
 use crate::composer::{self, Composer};
 
 use crate::named::{Known, Names};
+use crate::over::{self, Lies};
 use crate::part::Who;
 use crate::pending::{Asks, Heard};
 use crate::places::Place;
@@ -320,6 +321,8 @@ pub struct Model {
     pill: bool,
     composer: Composer,
     cards: Cards,
+    /// The turn a link asked for, whose cards the page opens.
+    sought: Option<usize>,
     asks: Heard,
     known: Known,
     erasing: Option<usize>,
@@ -571,6 +574,7 @@ impl Program for Conversation {
             pill: false,
             composer,
             cards: Cards::default(),
+            sought: first.and_then(|turn| usize::try_from(turn).ok()),
             asks: Heard::default(),
             known: Known::default(),
             erasing: None,
@@ -1192,10 +1196,19 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     if let Some(restoring) = &restoring {
         m.folds.open_named(restoring.open()).ok();
         m.cards.open_named(restoring.open());
+        open_sought(m);
     }
     let mut effects = restore::effects(restoring);
     effects.extend(folded(m));
     effects
+}
+
+/// Opens the lines that hold the cards of the turn a link asked for.
+fn open_sought(m: &mut Model) {
+    if let (Some(turn), Held::Loaded { grouped, .. }) = (m.sought, &m.held) {
+        let p = &grouped.payload;
+        m.cards.linked(&p.id, &p.proposals, turn);
+    }
 }
 
 fn folded(m: &mut Model) -> Vec<Effect> {
@@ -1295,6 +1308,13 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 m.pressed.stopping = Stopping::Free;
             }
             erased_turns(m);
+            if let Held::Loaded { grouped, .. } = &m.held {
+                let p = &grouped.payload;
+                m.cards.looked_at(&p.id, &p.proposals);
+            }
+            if fresh {
+                open_sought(m);
+            }
             m.shown.read(fresh, before, now);
             follow_folds(m);
             effects.extend(seen(m));
@@ -2151,8 +2171,8 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
     view! { P "receipt" {Data("fact") => fact.to_string(), Data("state") => state} [link("", Place::Memory, "Remembered"), ": ", words, tail] }
 }
 
-fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
-    let d = Drawn {
+fn drawn_card<'a>(m: &'a Model, p: &'a ConversationPayload, row: &'a ProposalRow) -> Drawn<'a> {
+    Drawn {
         conversation: &p.id,
         row,
         placed: Placed::Conversation,
@@ -2160,8 +2180,11 @@ fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
         offsets: &m.context.offsets,
         names: names(m),
         opened: false,
-    };
-    m.cards.view(d, Vec::new(), Msg::Card)
+    }
+}
+
+fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
+    m.cards.view(drawn_card(m, p, row), Vec::new(), Msg::Card)
 }
 
 /// A message while its parts are gathered. Each part keeps its own key, so an answer's HTML
@@ -2238,8 +2261,51 @@ fn question_message(m: &Model, names: Names<'_>, name: Question, t: &TurnRow) ->
     }
 }
 
+/// A card as the talk shows it: whole, or on its line once it is over.
+fn talked(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
+    match m.cards.lies(&p.id, row) {
+        Lies::Whole => card(m, p, row),
+        Lies::Over | Lies::TakenBack => m.cards.line(drawn_card(m, p, row), Msg::Card),
+    }
+}
+
+/// The cards of a message, those taken back beside each other on one line.
+fn stacked(m: &Model, p: &ConversationPayload, cards: &[&ProposalRow]) -> Vec<(String, Node<Msg>)> {
+    let one = |row: &&ProposalRow| (format!("p{}", row.index), talked(m, p, row));
+    over::runs(cards, |row| m.cards.lies(&p.id, row) == Lies::TakenBack)
+        .flat_map(|held| match held {
+            [_] => held.iter().map(one).collect::<Vec<_>>(),
+            _ => {
+                let lines = held.iter().map(one).collect();
+                let run = m
+                    .cards
+                    .run(&p.id, held, &m.context.offsets, lines, Msg::Card);
+                run.into_iter().collect()
+            }
+        })
+        .collect()
+}
+
+/// The cards a round draws under its answer.
+fn cards_of<'a>(m: &Model, p: &'a ConversationPayload, s: &Round) -> Vec<&'a ProposalRow> {
+    let above = subject(m, p).map(|row| row.index);
+    (s.proposals.iter())
+        .filter(|i| Some(**i) != above)
+        .filter_map(|i| p.proposals.iter().find(|c| c.index == *i))
+        .collect()
+}
+
+/// Whether a turn only says what `cards` say themselves: the box's words beside the cards it took back.
+fn announces(m: &Model, p: &ConversationPayload, t: &TurnRow, cards: &[&ProposalRow]) -> bool {
+    matches!(t.who, Speaker::Box { .. })
+        && cards.iter().any(|row| row.why == t.text)
+        && cards
+            .iter()
+            .all(|row| m.cards.lies(&p.id, row) == Lies::TakenBack)
+}
+
 /// What a round's question was answered with: its earlier attempt, what was checked, what was
-/// remembered, the answer and its cards.
+/// remembered and the answer. Its cards come after.
 fn answer_message(m: &Model, p: &ConversationPayload, s: &Round, name: Question) -> Draft {
     let names = names(m);
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
@@ -2294,12 +2360,6 @@ fn answer_message(m: &Model, p: &ConversationPayload, s: &Round, name: Question)
             "answer".to_owned(),
             turn(m, names, a, reply, tucked, None, waits(m, a)),
         ));
-    }
-    let above = subject(m, p).map(|row| row.index);
-    for index in s.proposals.iter().filter(|i| Some(**i) != above) {
-        if let Some(row) = p.proposals.iter().find(|c| c.index == *index) {
-            parts.push((format!("p{index}"), card(m, p, row)));
-        }
     }
     let when = answer.or(trace.first().copied()).or(opening);
     Draft {
@@ -2416,15 +2476,25 @@ fn messages(m: &Model) -> Vec<said::Item> {
     if let Held::Loaded { grouped, .. } = &m.held {
         let p = &grouped.payload;
         let shown = &grouped.rounds[grouped.rounds.len().saturating_sub(m.shown.shown())..];
-        for s in shown {
+        let rounds = shown.iter().map(|s| {
             let name = m.presses.of_turn(s.key);
+            let cards = cards_of(m, p, s);
+            let owed = coming.contains(&s.key);
+            let held = answer_message(m, p, s, name.clone());
             let opening = s
                 .opening
                 .and_then(|i| p.turns.iter().find(|t| t.index == i))
-                .filter(|t| !silent(t))
+                .filter(|t| !silent(t) && (owed || !announces(m, p, t, &cards)))
                 .map(|t| question_message(m, names, name.clone(), t));
-            let held = answer_message(m, p, s, name.clone());
-            let owed = coming.contains(&s.key);
+            over::Round {
+                says: owed || opening.is_some() || !held.parts.is_empty(),
+                message: (opening, held, name, owed),
+                cards,
+            }
+        });
+        for round in over::joined(rounds) {
+            let (opening, mut held, name, owed) = round.message;
+            held.parts.extend(stacked(m, p, &round.cards));
             let into = if owed { &mut asked } else { &mut said };
             into.extend(opening);
             if owed && last.as_ref() == Some(&name) {

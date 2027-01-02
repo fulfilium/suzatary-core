@@ -2514,13 +2514,16 @@ h1[tabindex="-1"]:focus {
   background: var(--raised);
 }
 
-.proposal-sent,
-.proposal-applied,
-.proposal-failed,
-.proposal-dismissed,
-.proposal-superseded {
+.proposal-over {
   border-color: var(--rule);
   opacity: 0.75;
+}
+
+/* An over card's line: its title is the press, and how it ended stands under it, cut to one line while shut. */
+.cardline .prosopon-unfolds-title[aria-expanded="false"] ~ .prosopon-unfolds-fact {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* WHY, ABOVE THE BODY, at body size and not dimmed: the message means nothing until
