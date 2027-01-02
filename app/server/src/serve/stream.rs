@@ -14,6 +14,8 @@ use suzatary_health::health::{Register, SourceKey};
 use suzatary_signatures::devices::Device;
 use suzatary_store::store::{Log, StoreError};
 
+use super::live::Shared;
+use super::locks;
 use super::params::Asked;
 use super::reply::refused;
 use super::route::blocking;
@@ -93,32 +95,39 @@ pub(crate) async fn store_events(AxumState(state): AxumState<State>) -> Response
     )
 }
 
-/// `GET /api/overview/events`: `polled` over the registers the overview reads that move while no
-/// page asks: the two health registers, which a timer's sync moves, the registered phones,
-/// which the app moves when it registers, and what each phone app last said. The inbox's cards the overview also reads reach a page
-/// through its own readings.
+/// `GET /api/overview/events`: `polled` over what the overview reads that moves while no page
+/// asks: the instance file's live tables, the two health registers, which a timer's sync moves,
+/// the registered phones, which the app moves when it registers, and what each phone app last
+/// said. The inbox's cards the overview also reads reach a page through its own readings.
 pub(crate) async fn overview_events(AxumState(state): AxumState<State>) -> Response {
     let sources = state.first.caps.secretary.health;
     let devices = state.first.caps.devices;
     let models = std::sync::Arc::clone(&state.answered);
     let words = std::sync::Arc::clone(&state.phone_words);
+    let live = std::sync::Arc::clone(&state.live);
     polled(
-        move || vec![((), registers_digest(sources, &*models, devices, &words))],
+        move || {
+            vec![(
+                (),
+                overview_digest(&live, sources, &*models, devices, &words),
+            )]
+        },
         |(), digest| wire::OverviewFrame { digest },
     )
 }
 
-fn registers_digest(
+fn overview_digest(
+    live: &Shared,
     sources: &dyn Register<SourceKey>,
     models: &dyn Register<String>,
     devices: &dyn Log<String, Device>,
     words: &PhoneWords,
 ) -> Result<String, StoreError> {
     let phones = suzatary_signatures::devices::everyone(devices)?;
-    let printed = format!(
-        "{:?}",
-        (sources.healths()?, models.healths()?, phones, words.all()?)
-    );
+    let stored = (sources.healths()?, models.healths()?, phones, words.all()?);
+    // Tables that print the same move no digest, so a file that changed in nothing they hold is
+    // not reread. Every collection in them prints in one order.
+    let printed = format!("{:?}", (&*locks::read(live), stored));
     Ok(hex::encode(Sha256::digest(printed)))
 }
 

@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.68] - 2027-01-02
+
+- Completes `endedcardsfold`: A card that is over takes one line in a conversation
+- Completes `addednamed`: The notice after you add a todo always names it
+
+### Changed
+- In a conversation, a card that is over takes one line: what it was and how it ended. A press opens it whole.
+- Cards beside each other that were taken back before you answered them share one line, which says how many and from when to when.
+- A card that ends while you read it stays as it is until you open the conversation again.
+
+### Removed
+- "Reply" on a card that was taken back before you answered it.
+
+### Fixed
+- Settings draws an account or connection that the instance file gains or loses by itself, also when the box has no card to file for it.
+- After you add a todo, the notice always names it, by its title. It used to say "added the todo" now and then, or show an id. The page of a todo shows its id only where it has no title.
+
+## [2.2.67] - 2027-01-02
+
+- Completes `calendaronly`: You can connect a Google calendar when your mail is somewhere else
+
+### Added
+- You can connect a Google calendar when your mail is somewhere else, by signing in with Google.
+
+### Fixed
+- A device that already has the Inbox no longer sends all of it back to the box each time it opens.
+
 ## [2.2.66] - 2027-01-02
 
 ### Changed

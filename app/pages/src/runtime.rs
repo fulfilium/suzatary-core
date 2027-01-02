@@ -640,14 +640,10 @@ pub enum Secret {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
 
-/// A change of a todo kept: `row` names it in the device's journal, and `todo` is the todo the core spelled it about, where it
-/// spelled one by now. A held change is spelled when its hold ends, and one of a chain with no first copy here when that copy
-/// lands.
+/// A change of a todo kept: `row` names it in the device's journal.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Written {
     pub(crate) row: String,
-    #[serde(default)]
-    pub(crate) todo: Option<String>,
 }
 
 #[cfg(test)]

@@ -215,7 +215,7 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".prosopon-sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
-  await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added: Kept demo ${word}"`, { timeout: 8000 });
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
@@ -1518,7 +1518,7 @@ const SHOTS: readonly Shot[] = [
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
-        await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added: Deferral graph demo"`, { timeout: 8000 });
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
       await page.waitFor(`${HERE} === "#/todo/${id}"`);
@@ -1942,8 +1942,13 @@ const SHOTS: readonly Shot[] = [
   {
     name: "conversation-looks",
     hash: "#/secretary/looks",
-    ready: `document.querySelectorAll("#view .proposal").length === 4`,
+    ready: `document.querySelectorAll("#view .cardline").length === 4`,
     base: WRITE_BASE,
+    // Each look is over, so on its line: the picture is of the cards.
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelectorAll('#view .cardline .prosopon-unfolds-title[aria-expanded="false"]').forEach((line) => line.click())`);
+      await page.waitFor(`document.querySelectorAll("#view .proposal").length === 4`, { timeout: 8000 });
+    },
   },
   /** A row with a long title and long last words, among the rows of the others: each is a line. */
   {

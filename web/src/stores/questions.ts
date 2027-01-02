@@ -297,11 +297,7 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const todoOf = (name: string, names: readonly string[]): string | null => {
-      const c = chains.held().find(c => c.name === name)
-      return c === undefined ? null : (unsentIn(c.store).acts.find(a => names.includes(a.name))?.todo ?? null)
-    }
-    const stores = storeset.of(core, held, say, told, blocks, { ...chains, todoOf }, synced)
+    const stores = storeset.of(core, held, say, told, blocks, chains, synced)
     decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()

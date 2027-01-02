@@ -1956,6 +1956,10 @@ pub struct Bulk {
     /// those of `life`.
     #[arg(long)]
     todos: Vec<Generated>,
+    /// How many cards the box filed and took back to write into one conversation, `taken-back`,
+    /// each after the box's message about it, with one card that waits in the middle.
+    #[arg(long, default_value_t = 0)]
+    taken_back: usize,
 }
 
 /// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, then optionally
@@ -2020,8 +2024,103 @@ impl Bulk {
             Resealing::of(self.reseals, self.heavy),
             self.depth,
         )?;
-        bulk_topics(read, self.topics)
+        bulk_topics(read, self.topics)?;
+        taken_back(read, self.taken_back)
     }
+}
+
+/// The conversation `--taken-back` writes.
+pub const TAKEN_BACK_CONVERSATION: &str = "taken-back";
+
+/// `count` cards of one rule of the box, each filed and taken back at once, and one
+/// that still waits, in the middle.
+fn taken_back(read: &crate::instance::Instance, count: usize) -> anyhow::Result<()> {
+    use suzatary_base::conversation_id::ConversationId;
+    use suzatary_base::reference::{ProposalRef, Reference};
+    use suzatary_conversations::secretary::store::{Entry, Kind};
+    use suzatary_inbox::secretary::acts::Act as BoxAct;
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+    use suzatary_inbox::secretary::responded::Withdrawal;
+    use suzatary_services::web::{WebRequest, WebUrl};
+
+    if count == 0 {
+        return Ok(());
+    }
+    let refused =
+        |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
+    let store = read.conversation_stores();
+    let conversations = store.conversations();
+    let inbox = read.inbox_store();
+    let id = ConversationId::new(TAKEN_BACK_CONVERSATION)?;
+    let now = fpl::instant_of(SystemClock.now())
+        .with_nanosecond(0)
+        .expect("zero is always a valid nanosecond");
+    let cards = count + 1;
+    let filed_at = |card: usize| {
+        let left = i64::try_from(cards - card).expect("a fixture's count is small");
+        fpl::datetime_of(now - Duration::hours(6 * left))
+    };
+    transcript::start(
+        conversations,
+        &id,
+        &Entry::Opened {
+            at: filed_at(0)?,
+            title: suzatary_memory::secretary::words::Words::kept("Opening hours".to_owned()),
+            model: "scripted".to_owned(),
+            kind: Kind::Review,
+        },
+    )?;
+    for card in 0..cards {
+        // The box never files one act twice, so each card asks for its own address.
+        let url: WebUrl = format!("https://www.example.org/hours?asked={card}").parse()?;
+        let waits = card == count / 2;
+        let at = filed_at(card)?;
+        let why = if waits {
+            "Ada asked for the opening hours before Friday"
+        } else {
+            "the page may have new opening hours"
+        };
+        let this = Reference::Proposal(ProposalRef {
+            conversation: id.clone(),
+            index: card,
+        });
+        conversations::append(
+            conversations,
+            &id,
+            &suzatary_lines::secretary::spoken::noted(at, why.to_owned(), vec![this.clone()]),
+        )?;
+        let (_, object) = suzatary_topics::secretary::filed::file(
+            conversations,
+            &inbox,
+            &[],
+            at,
+            suzatary_topics::secretary::filed::Filing {
+                conversation: &id,
+                proposer: proposer::Proposer::Box,
+                proposal: Proposal::Act(BoxAct::Web {
+                    request: WebRequest::Fetch { url: url.clone() },
+                    rule: None,
+                }),
+                reasons: Reasons::new(why, vec![this])?,
+                serves: None,
+                revises: None,
+            },
+        )
+        .map_err(refused)?;
+        if !waits {
+            inbox::withdraw(
+                &inbox,
+                &object,
+                &transcript::writer(),
+                at,
+                Withdrawal::NoLongerNeeded {
+                    why: "the box no longer needs this".to_owned(),
+                },
+            )
+            .map_err(refused)?;
+        }
+    }
+    Ok(())
 }
 
 /// Each bulk conversation and how many lines it holds. With no `conversations`, half the `count`
