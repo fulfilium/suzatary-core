@@ -15,7 +15,8 @@ import type { UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
 
 export namespace remote {
-  // `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
+  // `named` is this tab's writes known before the store was read. The worker catches up with the last of them first, so an
+  // open store held them, and those it lists as waiting.
   // The state a store was read at: a write that neither waits nor was refused is one the box took.
   export const writesAt = (named: readonly string[], waiting: readonly string[], refused: readonly string[]): At => ({ read: { tab: [...named, ...waiting] }, waiting: [...waiting], refused: [...refused] })
 

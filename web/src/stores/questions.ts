@@ -214,7 +214,7 @@ export namespace questions {
     readonly outstanding: () => Outstanding
     // The page's thread to the Inbox.
     readonly inbox: (asked: inboxthread.Asked) => void
-    // Resolves once the thread holds all that the pages kept on this device before the call.
+    // `inboxthread`'s `caughtUp`.
     readonly caughtUp: () => Promise<void>
   }
 

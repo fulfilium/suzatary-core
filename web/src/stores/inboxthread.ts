@@ -26,7 +26,7 @@ export namespace inboxthread {
     readonly drawn: () => Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
-    // Resolves once the store holds what the pages kept before the call.
+    // Resolves once the open store holds what the pages kept before the call; at once while it is not open yet.
     readonly caughtUp: () => Promise<void>
     // Those that are late on their way to it, or that it refused.
     readonly unsent: () => readonly Held[]

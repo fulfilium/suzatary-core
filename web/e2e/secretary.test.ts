@@ -83,6 +83,8 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
     0,
     "an answered proposal offers no Send",
   );
+  // The act line lands after the dismissal, so the card can read Dismissed first.
+  await app.page.waitFor(`${said("act")}.includes("dismissed it: wrong person")`, { timeout: 15000 });
 
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(row(`${other}/0`), { timeout: 20000 });
