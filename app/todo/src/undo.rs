@@ -249,18 +249,28 @@ impl Act {
     }
 }
 
-/// The todos that `events` of one instant join to `todo`: a cost joins its todo and its goal.
+/// The todos that `events` of one instant join to `todo`: a cost joins its todo and its goal, and a
+/// level of a goal joins the goal and the todos that it was read over.
 fn joined(events: &[(&Hash, &TodoEvent)], todo: &TodoId) -> BTreeSet<TodoId> {
-    let pairs: Vec<(&TodoId, &TodoId)> = events
+    let pairs: Vec<(&TodoId, TodoId)> = events
         .iter()
-        .filter_map(|(_, event)| Some((&event.header.todo, &cost_of(event)?.goal)))
+        .flat_map(|(_, event)| {
+            let cost = cost_of(event).map(|cost| cost.goal.clone());
+            let over = Stated::of(event).and_then(|stated| stated.over);
+            let over: Vec<TodoId> = over
+                .iter()
+                .flat_map(|over| over.left().keys().cloned())
+                .collect();
+            let todo = &event.header.todo;
+            cost.into_iter().chain(over).map(move |other| (todo, other))
+        })
         .collect();
     let mut todos = BTreeSet::from([todo.clone()]);
     loop {
         let held = todos.len();
         for (one, other) in &pairs {
-            if todos.contains(*one) || todos.contains(*other) {
-                todos.extend([(*one).clone(), (*other).clone()]);
+            if todos.contains(*one) || todos.contains(other) {
+                todos.extend([(*one).clone(), other.clone()]);
             }
         }
         if todos.len() == held {

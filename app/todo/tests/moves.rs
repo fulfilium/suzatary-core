@@ -1,28 +1,32 @@
-//! The law of an edit of a todo's moves: it is a function from effects to effects that touches the
-//! goals it names. Each other link keeps its share and its missed level, whatever goal comes or
-//! goes and whatever becomes of the deadline.
+//! The laws of an edit of what a todo does for its goals. It changes no goal's level now, and each
+//! goal that it does not name keeps what it would be with the todo done. A goal that it sets reads
+//! as it was set, and one that it drops is held down no longer.
 
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use prodrome_data::event::TodoId;
-use prodrome_data::level::{Level, Likelihood, Share};
+use prodrome_data::instant::instant_of;
+use prodrome_data::level::Level;
 use prodrome_data::literal::Datetime;
-use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
+use prodrome_fpl::fpl::{self, Stores};
+use prodrome_reading::groups::{Moved, Plan, located};
+use prodrome_reading::view;
 use prodrome_reading::work::Link;
-use prodrome_term::fpl;
-use prodrome_todo::event::{Effects, mk_effects_revised};
 use proptest::prelude::*;
+use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::{Moment, Zone};
-use suzatary_record::moves::{Due, MoveEdit, Moving};
-use suzatary_record::record::{EventKind, MarkupSource, Record, TodoEvent, mk_authored};
+use suzatary_record::moves::{Due, MoveEdit, Moving, ends};
+use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Preview;
-use suzatary_todo::authoring::revise_effects;
+use suzatary_todo::work::revise_moves;
+
+const TODO: &str = "t";
 
 fn at(month: u32, day: u32) -> Datetime {
-    Datetime::new(2026, month, day, 9, 0, 0, 0).expect("a real instant")
+    Datetime::new(2026, month, day, 9, 0, 0, 0).expect("an instant")
 }
 
 fn authored(id: &str, kind: &str, level: f64) -> TodoEvent {
@@ -49,7 +53,8 @@ fn id(goal: usize) -> TodoId {
     TodoId::new(format!("g{goal}")).expect("an id")
 }
 
-/// What the store holds of one goal, and what the edit asks of it.
+/// What the store holds of one goal, and what the edit asks of it. A part is of the way from the
+/// goal's level now to 1.
 #[derive(Debug, Clone)]
 struct Goal {
     level: f64,
@@ -60,7 +65,6 @@ struct Goal {
 #[derive(Debug, Clone)]
 enum Asked {
     Nothing,
-    /// The part of the goal's shortfall that the stated level closes.
     Set(f64),
     Drop,
 }
@@ -75,7 +79,7 @@ fn goal() -> impl Strategy<Value = Goal> {
         };
         (Just(held), asked)
     });
-    (0.0..0.95_f64, held).prop_map(|(level, (held, asked))| Goal { level, held, asked })
+    (0.01..0.95_f64, held).prop_map(|(level, (held, asked))| Goal { level, held, asked })
 }
 
 fn due() -> impl Strategy<Value = Patch<Due>> {
@@ -90,120 +94,141 @@ fn due() -> impl Strategy<Value = Patch<Due>> {
     ]
 }
 
-/// Each link as it is stored: the bits of its share, and its missed level.
-fn links(effects: &Effects) -> BTreeMap<TodoId, (u64, Option<Level>)> {
-    let bits = |done: &Move| match done.bound {
-        Bound::Closes { share } => share.get().to_bits(),
-        Bound::AtLeast { .. } | Bound::AtMost { .. } => panic!("not a link: {done:?}"),
+fn done(goal: &Goal, part: f64) -> Level {
+    Level::new(goal.level + part * (1.0 - goal.level)).expect("a level")
+}
+
+fn set(goal: usize, done: Level) -> MoveEdit {
+    MoveEdit::Set(Link {
+        goal: id(goal),
+        now: None,
+        done: Some(done),
+        missed: None,
+    })
+}
+
+fn edited(
+    chain: &Preview,
+    edits: Vec<MoveEdit>,
+    due: Patch<Due>,
+    day: u32,
+) -> Result<Preview, Refusal> {
+    let moving = Moving {
+        todo: TODO.to_owned(),
+        edits,
+        due,
+        why: String::new(),
     };
-    match effects {
-        Effects::Open { moves } => moves
+    let now = Moment {
+        at: at(9, day),
+        zone: Zone::UTC,
+    };
+    let events = revise_moves(chain.sides(), &moving, now, "ada", &Untrusted::none())?;
+    let mut chain = chain.clone();
+    for event in events {
+        chain.ahead(event).expect("a write");
+    }
+    Ok(chain)
+}
+
+/// What a page says at one instant.
+struct Said {
+    /// The level of each goal.
+    now: Vec<f64>,
+    /// What the todo does for each goal that it holds down.
+    moved: BTreeMap<TodoId, Moved>,
+    dated: bool,
+}
+
+fn said(chain: &Preview, goals: usize) -> Said {
+    let (nodes, bodies) = chain.sides();
+    let when = at(9, 3);
+    let read =
+        view::read_with(nodes, bodies, when, &Untrusted::none(), &Stores::new()).expect("reads");
+    let plan = Plan::read_unpriced(&read.entries, instant_of(when), &read.set).expect("a plan");
+    let row = |todo: &str| {
+        read.entries
             .iter()
-            .map(|(goal, done)| (goal.clone(), (bits(done), None)))
+            .find(|row| row.key.as_str() == todo)
+            .expect("a row")
+    };
+    let todo = row(TODO);
+    Said {
+        now: (0..goals)
+            .map(|n| plan.level(&located(row(id(n).as_str()))).expect("a level"))
             .collect(),
-        Effects::Due { moves, .. } => moves
-            .iter()
-            .map(|(goal, outcome)| {
-                (
-                    goal.clone(),
-                    (bits(&outcome.done()), Some(outcome.missed())),
-                )
-            })
-            .collect(),
+        moved: Plan::moved_with(&read.entries, [todo], instant_of(when), &read.set)
+            .expect("levels")
+            .remove(&located(todo))
+            .unwrap_or_default(),
+        dated: !ends(todo, &read.set).is_empty(),
     }
 }
 
-fn effects(goals: &[Goal], dated: bool) -> Effects {
-    let held = goals.iter().enumerate().filter_map(|(n, goal)| {
-        let done = Move {
-            bound: Bound::Closes {
-                share: Share::new(goal.held?).expect("a share"),
-            },
-            likelihood: Likelihood::CERTAIN,
-        };
-        Some((id(n), done, Level::new(goal.level / 2.0).expect("a level")))
-    });
-    if dated {
-        Effects::Due {
-            deadline: at(10, 20),
-            moves: held
-                .map(|(goal, done, missed)| (goal, mk_outcome(done, missed).expect("an outcome")))
-                .collect(),
-        }
-    } else {
-        Effects::Open {
-            moves: held.map(|(goal, done, _)| (goal, done)).collect(),
-        }
-    }
+fn near(one: f64, other: f64) -> bool {
+    (one - other).abs() < 1e-9
 }
 
 proptest! {
     #[test]
-    fn an_edit_touches_the_goals_it_names(
+    fn an_edit_changes_what_it_names(
         goals in prop::collection::vec(goal(), 1..5),
-        dated in any::<bool>(),
+        was_dated in any::<bool>(),
         due in due(),
     ) {
-        let before = effects(&goals, dated);
-        let mut history = vec![authored("t", "todo", 0.75)];
+        let mut history = vec![authored(TODO, "todo", 0.75)];
         history.extend(goals.iter().enumerate().map(|(n, goal)| {
             authored(id(n).as_str(), "situation", goal.level)
         }));
-        history.push(
-            mk_effects_revised::<Record>("t", at(9, 2), "ada", before.clone(), "")
-                .expect("valid"),
-        );
-        let will_be_dated = match due {
-            Patch::Keep => dated,
-            Patch::Set(Due::Day(_)) => true,
-            Patch::Set(Due::Never) => false,
+        let held: Vec<MoveEdit> = goals.iter().enumerate()
+            .filter_map(|(n, goal)| Some(set(n, done(goal, goal.held?))))
+            .collect();
+        let day = NaiveDate::from_ymd_opt(2026, 10, 20).expect("a day");
+        let first = if was_dated { Patch::Set(Due::Day(day)) } else { Patch::Keep };
+        let chain = Preview::chain(&history);
+        let chain = match held.is_empty() && !was_dated {
+            true => chain,
+            false => edited(&chain, held, first, 2).expect("the first links"),
         };
-        let edits: Vec<MoveEdit> = goals
-            .iter()
-            .enumerate()
+        let before = said(&chain, goals.len());
+        for (goal, now) in goals.iter().zip(&before.now) {
+            prop_assert!(near(goal.level, *now), "a link moved {goal:?} to {now}");
+        }
+
+        let edits: Vec<MoveEdit> = goals.iter().enumerate()
             .filter_map(|(n, goal)| match goal.asked {
                 Asked::Nothing => None,
                 Asked::Drop => Some(MoveEdit::Drop(id(n))),
-                Asked::Set(part) => Some(MoveEdit::Set(Link {
-                    goal: id(n),
-                    done: Level::new(goal.level + part * (1.0 - goal.level)).expect("a level"),
-                    missed: will_be_dated.then(|| Level::new(goal.level / 3.0).expect("a level")),
-                })),
+                Asked::Set(part) => Some(set(n, done(goal, part))),
             })
             .collect();
-        let stays = |goal: &Goal| goal.held.is_some() && matches!(goal.asked, Asked::Nothing);
-        let unstated = !dated && will_be_dated && goals.iter().any(stays);
-        let nothing = edits.is_empty() && dated == will_be_dated
-            && !matches!(due, Patch::Set(Due::Day(_)));
-
-        let revised = revise_effects(
-            Preview::chain(&history).sides(),
-            &Moving { todo: "t".to_owned(), edits, due, why: String::new() },
-            Moment { at: at(9, 3), zone: Zone::UTC },
-            "ada",
-            &Untrusted::none(),
-        );
-        if unstated || nothing {
-            prop_assert!(revised.is_err(), "{revised:?}");
-            return Ok(());
-        }
-        let after = match revised {
-            Ok(TodoEvent {
-                kind: EventKind::EffectsRevised { effects, .. },
-                ..
-            }) => links(&effects),
-            other => return Err(TestCaseError::fail(format!("{other:?}"))),
+        let will_be_dated = match due {
+            Patch::Keep => was_dated,
+            Patch::Set(Due::Day(_)) => true,
+            Patch::Set(Due::Never) => false,
         };
-        let before = links(&before);
+        let nothing = edits.is_empty() && was_dated == will_be_dated
+            && !matches!(due, Patch::Set(Due::Day(_)));
+        let after = match edited(&chain, edits, due, 3) {
+            Err(refusal) => {
+                prop_assert!(nothing, "{}", refusal.message());
+                return Ok(());
+            }
+            Ok(chain) => said(&chain, goals.len()),
+        };
+        prop_assert_eq!(after.dated, will_be_dated);
         for (n, goal) in goals.iter().enumerate() {
-            let now = after.get(&id(n));
-            match (&goal.asked, before.get(&id(n))) {
-                (Asked::Nothing, Some((share, missed))) => {
-                    let missed = missed.filter(|_| will_be_dated);
-                    prop_assert_eq!(now, Some(&(*share, missed)));
-                }
-                (Asked::Nothing, None) | (Asked::Drop, _) => prop_assert_eq!(now, None),
-                (Asked::Set(_), _) => prop_assert!(now.is_some()),
+            prop_assert!(near(goal.level, after.now[n]), "{goal:?} reads {}", after.now[n]);
+            let told = after.moved.get(&id(n)).and_then(|moved| moved.done);
+            let asked = match goal.asked {
+                Asked::Nothing => goal.held,
+                Asked::Set(part) => Some(part),
+                Asked::Drop => None,
+            };
+            match (asked, told) {
+                (None, None) => {}
+                (Some(part), Some(told)) => prop_assert!(near(done(goal, part).get(), told)),
+                (asked, told) => prop_assert!(false, "{goal:?}: {asked:?} but {told:?}"),
             }
         }
     }

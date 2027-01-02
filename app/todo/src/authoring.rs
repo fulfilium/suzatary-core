@@ -691,7 +691,7 @@ mod tests {
     use suzatary_base::capability::Parses;
 
     use super::*;
-    use suzatary_record::record::event_of;
+    use suzatary_record::record::{authored_of, event_of};
 
     fn at(day: u32) -> Datetime {
         Datetime::new(2026, 9, day, 12, 30, 0, 0).expect("a real instant")
@@ -831,7 +831,11 @@ mod tests {
             let chain = suzatary_signatures::believed::Preview::chain(&events);
             confirm_todo(chain.sides(), "filething", at(8), actor, &untrusted(), note)
         };
-        let mine = record_in(&confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
+        let confirmed = confirm(&theirs, "ada", "checked the deadline").expect("confirms");
+        let [confirmed] = confirmed.as_slice() else {
+            panic!("one record confirms it: {confirmed:?}")
+        };
+        let mine = record_in(confirmed);
         assert_eq!(mine.header.actor.as_str(), "ada");
         assert_eq!(mine.payload.body.as_str(), theirs.payload.body.as_str());
         assert_eq!(mine.payload.spec, theirs.payload.spec);
@@ -895,92 +899,6 @@ mod tests {
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
     }
 
-    fn hash_of(i: usize) -> Hash {
-        Hash::new(format!("{i:064x}")).expect("64 lowercase hex")
-    }
-
-    fn created(id: &str, day: u32) -> TodoEvent {
-        prodrome_todo::event::mk_created(id, at(day), "ada", "", "").expect("valid")
-    }
-
-    fn completed(id: &str, day: u32) -> TodoEvent {
-        mk_completed(id, at(day), "ada", "").expect("valid")
-    }
-
-    fn cancelled(id: &str, day: u32) -> TodoEvent {
-        mk_cancelled(id, at(day), "ada", "").expect("valid")
-    }
-
-    #[test]
-    fn a_pass_cannot_be_undone_because_the_tendings_only_grow() {
-        let pass = prodrome_todo::event::mk_tended("alpha", at(2), "ada", "").expect("valid");
-        let stream = [(hash_of(0), created("alpha", 1)), (hash_of(1), pass)];
-        let refusal = undo(&stream, "alpha", at(3), "ada", &untrusted()).unwrap_err();
-        assert!(
-            refusal.message().starts_with("Tended cannot be undone"),
-            "{}",
-            refusal.message()
-        );
-    }
-
-    /// A reversal's note reads back as the same reversal; any other note, an ordinary one or one
-    /// whose tail is not a hash, reads as none.
-    #[test]
-    fn a_reversal_prints_and_reads_one_note() {
-        for reversal in [
-            Reversal::Undo { of: hash_of(1) },
-            Reversal::Redo { of: hash_of(2) },
-        ] {
-            assert_eq!(Reversal::of_note(&reversal.note()), Some(reversal));
-        }
-        for note in [
-            "",
-            "undo of",
-            "undo of not-a-hash",
-            "moved to Friday",
-            "Undo of x",
-        ] {
-            assert_eq!(Reversal::of_note(note), None, "{note:?}");
-        }
-    }
-
-    #[test]
-    fn undoing_a_reprice_restores_the_earlier_spec() {
-        let first = fpl::mk_flat(0.4).expect("valid");
-        let second = fpl::mk_flat(0.2).expect("valid");
-        let stream = [
-            (
-                hash_of(0),
-                mk_authored(
-                    "alpha",
-                    at(1),
-                    "ada",
-                    "todo",
-                    at(1),
-                    MarkupSource::escaped("body"),
-                    first.clone(),
-                    vec![],
-                    "",
-                    MarkupSource::empty(),
-                    None,
-                    vec![],
-                    vec![],
-                    "",
-                )
-                .expect("valid"),
-            ),
-            (
-                hash_of(1),
-                mk_spec_revised("alpha", at(2), "ada", second, "").expect("valid"),
-            ),
-        ];
-        let appended = undo(&stream, "alpha", at(3), "ada", &untrusted()).expect("invertible");
-        let EventKind::SpecRevised { spec, .. } = &appended.kind else {
-            panic!("expected a SpecRevised, got {}", appended.kind_name())
-        };
-        assert_eq!(*spec, first);
-    }
-
     /// A todo authored directly with real typst markup in `detail`.
     fn hand_authored_detail(detail: &str) -> Authored {
         record_in(
@@ -1032,241 +950,9 @@ mod tests {
         );
     }
 
-    fn reopened_event(id: &str, day: u32) -> TodoEvent {
-        mk_reopened(id, at(day), "ada", "").expect("valid")
-    }
-
-    /// One step of a todo's history. `ResolveThenReopen` is one step, so no generated
-    /// `Reopened` is groundless: that would test a refusal, not the restoration law.
-    #[derive(Debug, Clone)]
-    enum Step {
-        Author(Option<f64>),
-        Reprice(f64),
-        Complete,
-        Cancel,
-        ResolveThenReopen(bool),
-    }
-
-    fn step() -> impl proptest::strategy::Strategy<Value = Step> {
-        use proptest::prelude::*;
-        prop_oneof![
-            proptest::option::of(0.0f64..1.0).prop_map(Step::Author),
-            (0.0f64..1.0).prop_map(Step::Reprice),
-            Just(Step::Complete),
-            Just(Step::Cancel),
-            any::<bool>().prop_map(Step::ResolveThenReopen),
-        ]
-    }
-
-    /// A generated sequence with a `Complete`/`Cancel` on an already-resolved todo turned into
-    /// `Author(None)`: undo maps a resolution to `Reopened` by kind alone, so a second
-    /// resolution has no earlier reading for these properties to restore.
-    fn normalize(steps: Vec<Step>) -> Vec<Step> {
-        let mut resolved = false;
-        steps
-            .into_iter()
-            .map(|step| match step {
-                Step::Complete | Step::Cancel if resolved => Step::Author(None),
-                Step::Complete | Step::Cancel => {
-                    resolved = true;
-                    step
-                }
-                Step::ResolveThenReopen(_) => {
-                    resolved = false;
-                    step
-                }
-                other @ (Step::Author(_) | Step::Reprice(_)) => other,
-            })
-            .collect()
-    }
-
-    fn stream_of(id: &str, steps: &[Step]) -> Vec<(Hash, TodoEvent)> {
-        let mut out: Vec<(Hash, TodoEvent)> = Vec::new();
-        let push = |event: TodoEvent, out: &mut Vec<(Hash, TodoEvent)>| {
-            out.push((hash_of(out.len()), event));
-        };
-        push(
-            mk_authored(
-                id,
-                at(1),
-                "ada",
-                "todo",
-                at(1),
-                MarkupSource::escaped("seed body"),
-                fpl::mk_flat(0.5).unwrap(),
-                vec![],
-                "",
-                MarkupSource::empty(),
-                None,
-                vec![],
-                vec![],
-                "",
-            )
-            .expect("valid"),
-            &mut out,
-        );
-        let mut day = 2u32;
-        for stepped in steps {
-            match stepped {
-                Step::Author(spec) => push(
-                    mk_authored(
-                        id,
-                        at(day),
-                        "ada",
-                        "todo",
-                        at(1),
-                        MarkupSource::escaped(&format!("revised body {day}")),
-                        spec.map_or_else(fpl::mk_absent, |v| fpl::mk_flat(v).unwrap()),
-                        vec![],
-                        "",
-                        MarkupSource::empty(),
-                        None,
-                        vec![],
-                        vec![],
-                        "",
-                    )
-                    .expect("valid"),
-                    &mut out,
-                ),
-                Step::Reprice(value) => push(
-                    mk_spec_revised(id, at(day), "ada", fpl::mk_flat(*value).unwrap(), "")
-                        .expect("valid"),
-                    &mut out,
-                ),
-                Step::Complete => push(completed(id, day), &mut out),
-                Step::Cancel => push(cancelled(id, day), &mut out),
-                Step::ResolveThenReopen(as_completed) => {
-                    if *as_completed {
-                        push(completed(id, day), &mut out);
-                    } else {
-                        push(cancelled(id, day), &mut out);
-                    }
-                    day += 1;
-                    push(reopened_event(id, day), &mut out);
-                }
-            }
-            day += 1;
-        }
-        out
-    }
-
-    fn events_of(stream: &[(Hash, TodoEvent)]) -> Vec<TodoEvent> {
-        stream.iter().map(|(_, event)| event.clone()).collect()
-    }
-
-    /// What the folds say about this one todo: its outcome's kind (a fresh append never claims the
-    /// same instant), its spec, and its content.
-    #[derive(Debug, PartialEq)]
-    struct Reading {
-        state: &'static str,
-        spec: Option<Term>,
-        content: Option<Record>,
-    }
-
-    fn reading_of(events: &[TodoEvent], t: Datetime, policy: &Untrusted, id: &str) -> Reading {
-        let todo = prodrome_data::event::TodoId::new(id).expect("valid");
-        let believed = suzatary_signatures::believed::Believed::of(
-            suzatary_signatures::believed::Preview::chain(events).sides(),
-            t,
-            policy,
-        )
-        .expect("folds");
-        let state = believed
-            .env
-            .outcomes
-            .get(todo.as_str())
-            .and_then(suzatary_signatures::believed::one_outcome)
-            .map_or("open", |binding| binding.kind());
-        let spec = believed
-            .specs
-            .get(&todo)
-            .and_then(|specs| specs.first())
-            .cloned();
-        // `note` is blanked, as `same_content` ignores it; `spec` is what the event wrote, and the
-        // register's is read above.
-        let content = believed.record(&todo).map(|record| {
-            let mut payload = record.payload.clone();
-            payload.note = String::new();
-            payload.spec = fpl::mk_absent();
-            payload
-        });
-        Reading {
-            state,
-            spec,
-            content,
-        }
-    }
-
-    /// An instant strictly after anything [`stream_of`] can produce (day ≤ 13); `at(u32)` is a
-    /// day of the month and cannot express it.
-    fn later(n: u32) -> Datetime {
-        let base = NaiveDate::from_ymd_opt(2026, 9, 30)
-            .expect("a real day")
-            .and_hms_opt(0, 0, 0)
-            .expect("midnight")
-            + Duration::hours(i64::from(n));
-        fpl::datetime_of(base).expect("a real instant")
-    }
-
+    /// An instant after every event of these tests.
     fn far() -> Datetime {
-        later(250)
-    }
-
-    proptest::proptest! {
-        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(200))]
-
-        /// Undo∘act restores the fold's reading for that todo, at a moment after everything.
-        #[test]
-        fn undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
-            let id = "alpha";
-            let stream = stream_of(id, &normalize(steps));
-            let before = reading_of(&events_of(&stream[..stream.len() - 1]), far(), &untrusted(), id);
-
-            let appended = undo(&stream, id, later(200), "ada", &untrusted())
-                .expect("the generator only ever produces an invertible last event");
-            let mut after_stream = stream.clone();
-            after_stream.push((hash_of(after_stream.len()), appended));
-            let after = reading_of(&events_of(&after_stream), far(), &untrusted(), id);
-
-            proptest::prop_assert_eq!(before, after);
-        }
-
-        /// Redo∘undo restores the reading right after the original last event.
-        #[test]
-        fn redo_after_undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
-            let id = "alpha";
-            let stream = stream_of(id, &normalize(steps));
-            let original = reading_of(&events_of(&stream), far(), &untrusted(), id);
-
-            let undone = undo(&stream, id, later(200), "ada", &untrusted()).expect("invertible");
-            let mut after_undo = stream.clone();
-            after_undo.push((hash_of(after_undo.len()), undone));
-
-            let redone = redo(&after_undo, id, later(210), "ada", &untrusted())
-                .expect("the undo just appended is structurally recognised");
-            let mut after_redo = after_undo.clone();
-            after_redo.push((hash_of(after_redo.len()), redone));
-            let restored = reading_of(&events_of(&after_redo), far(), &untrusted(), id);
-
-            proptest::prop_assert_eq!(original, restored);
-        }
-
-        /// Undo of undo is the same act `redo` would append.
-        #[test]
-        fn undo_of_undo_is_redo(steps in proptest::collection::vec(step(), 1..6)) {
-            let id = "alpha";
-            let stream = stream_of(id, &steps);
-            let undone = undo(&stream, id, later(200), "ada", &untrusted()).expect("invertible");
-            let mut after_undo = stream.clone();
-            after_undo.push((hash_of(after_undo.len()), undone));
-
-            let undo_of_undo = undo(&after_undo, id, later(210), "ada", &untrusted())
-                .expect("undo is an involution over its own history");
-            let redo_of_it = redo(&after_undo, id, later(220), "ada", &untrusted())
-                .expect("structurally recognised");
-
-            proptest::prop_assert!(same_act(&undo_of_undo, &redo_of_it));
-        }
+        at(30)
     }
 
     fn day(text: &str) -> NaiveDate {

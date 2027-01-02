@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2aea94b55d29a4e12f6398b26529d076abf6567c54f9de50f3459839ab4d607a # shrinks to acts = [Due { todo: 1, due: Day(2026-09-20) }, Link { todo: 1, goal: 0, part: 0.7410544399138543 }, Level { goal: 0, level: 0.6886693248324469 }]
