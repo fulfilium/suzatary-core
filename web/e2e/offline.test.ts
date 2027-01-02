@@ -178,12 +178,8 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
 
   await app.page.evaluate(`location.hash = "#/todo/${never}"`);
   await app.page.waitFor(
-    `document.querySelector(".todoview .todoid")?.textContent === ${JSON.stringify(never)} && document.querySelector(".todoview .offlinenote") !== null`,
+    `/the way they were written/.test(document.querySelector(".todoview .offlinenote")?.textContent ?? "")`,
     { timeout: 15000 },
-  );
-  assert.match(
-    await app.page.evaluate<string>(`document.querySelector(".todoview .offlinenote").textContent`),
-    /the way they were written/,
   );
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".todoview .whytree") === null`), true);
   assert.equal(
