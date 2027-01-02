@@ -929,6 +929,8 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     },
   },
+  { name: "mail-list", hash: "#/mail?q=tag%3Anew", base: WRITE_BASE, ready: `document.querySelector(".mailpage .maillist li") !== null`, phoneOnly: true },
+  { name: "mail-letter", hash: MESSAGE_WITH_CARD, base: WRITE_BASE, ready: CARD_DRAWN, phoneOnly: true },
   // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
   {
     name: "message-card-before",
