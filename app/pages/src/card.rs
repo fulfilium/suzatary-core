@@ -2,6 +2,7 @@
 //! text, a yes is confirmed by a second press, and a tap carries an index, never a body.
 
 use crate::part::Tag;
+use chrono::Datelike;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -14,8 +15,8 @@ use suzatary_base::reference::Reference;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_inbox::wire::inbox::{
-    Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
-    ProposedAct, ProposedObject, Reaches, Subject,
+    Asker, Asks, Card, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom,
+    FixThen, ProposedAct, ProposedObject, Reaches, Subject,
 };
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
@@ -39,7 +40,6 @@ use crate::todoparts::field_word;
 use crate::zone::{self, Offset, when};
 use components::{Disclosure, Field, Fold, Folds, Heard, Said, Typed};
 use prosopon::{answered, read};
-use suzatary_base::day::day_text;
 use viewtree::Answer;
 use viewtree::kit::Reading;
 
@@ -683,7 +683,7 @@ impl Cards {
         let key = Key::of(d.conversation, d.row);
         let fold = self.details.of(&CardFold::Line(key.clone()), Fold::Shut);
         let id = format!("line-{}", key.print());
-        let opening = Disclosure::new(d.row.card.title.as_str(), fold, id);
+        let opening = Disclosure::new(what(d.row), fold, id);
         let under = Drawn {
             placed: Placed::Lined,
             ..d
@@ -720,10 +720,15 @@ impl Cards {
         let count = rows.len();
         let label = match (days.clone().min(), days.max()) {
             (Some(first), Some(last)) if first != last => {
-                let (first, last) = (day_text(first), day_text(last));
+                let short = if first.year() == last.year() {
+                    "%-d\u{a0}%b"
+                } else {
+                    "%-d\u{a0}%b\u{a0}%Y"
+                };
+                let (first, last) = (first.format(short), last.format(short));
                 format!("{count} cards taken back, {first} to {last}")
             }
-            (Some(day), _) => format!("{count} cards taken back on {}", day_text(day)),
+            (Some(day), _) => format!("{count} cards taken back on {}", day.format("%-d\u{a0}%b")),
             (None, _) => format!("{count} cards taken back"),
         };
         let named = format!("r{}", key.index);
@@ -1378,6 +1383,39 @@ fn named(parties: &[String], fit: usize) -> String {
 }
 
 /// Who the act reaches, said on the closed card: recipients first, then the subject.
+/// How a mail's line starts, and what it is about.
+fn heading(subject: &Subject) -> (&'static str, &str) {
+    let (lead, subject) = match subject {
+        Subject::New { subject } => ("To", subject),
+        Subject::Reply { thread } => ("Reply to", thread),
+        Subject::Forward { subject } => ("Forward to", subject),
+    };
+    if subject.trim().is_empty() {
+        (lead, NO_SUBJECT)
+    } else {
+        (lead, subject)
+    }
+}
+
+/// What a card was, in the words it has for it. A card's title names only its kind.
+fn what(row: &ProposalRow) -> String {
+    let card = &row.card;
+    if !card.sentence.is_empty() {
+        return card.sentence.clone();
+    }
+    match &card.reaches {
+        Reaches::Mail { to, subject, .. } => {
+            let (lead, subject) = heading(subject);
+            format!("{lead} {}: {subject}", named(to, TO_FIT))
+        }
+        Reaches::Nobody {} if card.rows.is_empty() => row.why.clone(),
+        Reaches::Nobody {} => {
+            let acts: Vec<String> = card.rows.iter().map(digest::sentence).collect();
+            acts.join(", ")
+        }
+    }
+}
+
 fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
     match reaches {
         Reaches::Nobody {} => None,
@@ -1387,16 +1425,7 @@ fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
             cc,
             subject,
         } => {
-            let (lead, subject) = match subject {
-                Subject::New { subject } => ("To", subject),
-                Subject::Reply { thread } => ("Reply to", thread),
-                Subject::Forward { subject } => ("Forward to", subject),
-            };
-            let subject = if subject.trim().is_empty() {
-                NO_SUBJECT
-            } else {
-                subject.as_str()
-            };
+            let (lead, subject) = heading(subject);
             let part = |lead: &str, class: &str, text: String| -> Vec<Node<Ev>> {
                 vec![
                     view! { Span "reacheslead" [lead] },
