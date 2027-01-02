@@ -404,6 +404,10 @@ fn a_calendar_is_read_where_the_mail_s_sign_in_asks_what_its_table_asks() {
             }
         };
         assert!(!read, "{kind}: a second sign-in for what the mail's reads");
+        // Only a table written as the bundle's setup writes it is a connection to take out.
+        if kind != "mail alone" {
+            continue;
+        }
         // Either goes and the other stays.
         let bundle = PluginName::known("googlecalendar");
         let without_calendar = both.without(&calendar).expect("declared");
@@ -422,7 +426,7 @@ fn a_calendar_is_read_where_the_mail_s_sign_in_asks_what_its_table_asks() {
 
 /// An instance whose Gmail table for [`ADA`] signs in at `token` and needs the parts `needed`.
 fn by_mail(token: &str, needed: &str) -> Declared {
-    let shipped = |name: &str, bundle: &str| {
+    let shipped = |name: &'static str, bundle: &str| {
         let bundle: Bundle = toml::from_str(bundle).expect("the bundle");
         Shipped {
             pin: Pin::of_nothing(Whence::Release(PluginName::known(name))),
@@ -439,6 +443,12 @@ fn by_mail(token: &str, needed: &str) -> Declared {
         shipped("gmail", GMAIL_BUNDLE),
     ]);
     let pin = Pin::of_nothing(Whence::Release(PluginName::known("gmail")));
+    // A table that needs the calendar part declares it, as one written by hand does.
+    let calendar = if needed.contains("calendar") {
+        r#", { name = "calendar", sentence = "its calendar", scopes = ["https://www.googleapis.com/auth/calendar.readonly"] }"#
+    } else {
+        ""
+    };
     let written = format!(
         r#"
         name = "gmail"
@@ -459,10 +469,7 @@ fn by_mail(token: &str, needed: &str) -> Declared {
         token = "{token}"
         client-id = "PLUGIN_GMAIL_CLIENT_ID"
         client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
-        parts = [
-          {{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }},
-          {{ name = "calendar", sentence = "its calendar", scopes = ["https://www.googleapis.com/auth/calendar.readonly"] }},
-        ]
+        parts = [{{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }}{calendar}]
     "#,
         pin.from, pin.component, pin.schema,
     );

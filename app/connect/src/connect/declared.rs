@@ -342,6 +342,9 @@ impl Declared {
     /// to.
     #[must_use]
     pub fn reads(&self, connection: &Connection) -> bool {
+        let Ok(connection) = connection.clone().shipped(&self.release) else {
+            return false;
+        };
         let Table::Plugin(fragment, setup) = &connection.template().table else {
             return false;
         };
