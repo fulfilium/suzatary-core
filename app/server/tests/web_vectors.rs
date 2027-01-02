@@ -2732,7 +2732,6 @@ fn the_answers_vector_holds_every_answer() {
                         now: Some(0.6),
                         done: Some(0.7),
                         missed: Some(0.4),
-                        left: Some(0.4),
                     }],
                 }],
             }],

@@ -47,10 +47,8 @@ pub(crate) fn task(id: &str, price: f64, waiting_on: &str) -> suzatary_record::r
     .expect("a record")
 }
 
-/// A situation at 0.2, the root over it, and the move of `ship` to 1.
-fn a_plan_ship_moves() -> Vec<suzatary_record::record::TodoEvent> {
-    use prodrome_data::level::{Likelihood, Share};
-    use prodrome_data::moves::{Bound, Move};
+/// A situation that `ship` holds down to 0.2 of itself, and the root over it.
+fn a_plan_ship_holds_down() -> Vec<suzatary_record::record::TodoEvent> {
     let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
     let record = |kind: &str, name: &str, spec| {
         mk_authored(
@@ -74,25 +72,12 @@ fn a_plan_ship_moves() -> Vec<suzatary_record::record::TodoEvent> {
     let root =
         prodrome_todo::group::Group::new(-4.0, vec![prodrome_todo::group::Edge::to(id("calm"))])
             .expect("a group");
-    let done = Move {
-        bound: Bound::Closes {
-            share: Share::new(1.0).expect("a share"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    };
+    let left = prodrome_todo::event::Left::new(0.2).expect("a part");
     vec![
-        record("situation", "calm", fpl::mk_flat(0.2).expect("a flat")),
+        record("situation", "calm", fpl::mk_flat(1.0).expect("a flat")),
         record("todo", "home", root.term().clone()),
-        prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
-            "ship",
-            at(2),
-            "ada",
-            prodrome_todo::event::Effects::Open {
-                moves: BTreeMap::from([(id("calm"), done)]),
-            },
-            "moves",
-        )
-        .expect("effects"),
+        prodrome_todo::event::mk_cost_revised("ship", at(2), "ada", id("calm"), left, "moves")
+            .expect("a cost"),
     ]
 }
 
@@ -264,7 +249,7 @@ fn a_box(name: &str) -> (PathBuf, PathBuf, PathBuf) {
         .expect("appends");
     }
     // `ship` moves the one situation of the plan, so it has a price to raise what it waits on by.
-    for event in a_plan_ship_moves() {
+    for event in a_plan_ship_holds_down() {
         suzatary_store::store::append_to(&life, suzatary_record::record::GENESIS, stored(event))
             .expect("appends");
     }

@@ -1,5 +1,5 @@
 //! A worked example of the pricing of todos by situations, read through the real path: records and
-//! effects in a store, the fold, and the Prodrome's plan. The prices are the plan's, to the fifth
+//! costs in a store, the fold, and the Prodrome's plan. The prices are the plan's, to the fifth
 //! digit, and the one list orders by them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,16 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, TodoId, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Level, Likelihood, Share};
 use prodrome_data::literal::Datetime;
-use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{Prodrome, weighted_power_mean};
 use prodrome_fpl::plan::{HORIZON, PLAN_EXPONENT};
 use prodrome_reading::groups::{Located, located};
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_effects_revised};
+use prodrome_todo::event::{Left, mk_cancelled, mk_completed, mk_cost_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_base::zone::{Moment, Zone};
@@ -24,21 +22,21 @@ use suzatary_plan::listed::{Composition, Listed, Root, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::moves;
-use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
+use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
 use suzatary_record::wire::Does;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 
-pub(crate) fn at(day: u32) -> Datetime {
+fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
 }
 
-pub(crate) fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
     record_at(kind, id, spec, 1)
 }
 
 /// The record of `id` as written on `day`.
-pub(crate) fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
+fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     mk_authored(
         id,
         at(day),
@@ -58,59 +56,50 @@ pub(crate) fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent
     .expect("a record")
 }
 
-pub(crate) fn level(value: f64) -> Level {
-    Level::new(value).expect("a level")
-}
-
-/// A move that closes `share` of what the situation still lacks.
-pub(crate) fn gain(share: f64) -> Move {
-    Move {
-        bound: Bound::Closes {
-            share: Share::new(share).expect("a share"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    }
-}
-
-pub(crate) fn id(name: &str) -> TodoId {
+fn id(name: &str) -> TodoId {
     TodoId::new(name).expect("an id")
 }
 
-pub(crate) fn situation(name: &str, value: f64) -> TodoEvent {
+fn situation(name: &str, value: f64) -> TodoEvent {
     record("situation", name, fpl::mk_flat(value).expect("a flat"))
 }
 
-pub(crate) fn component(name: &str, p: f64, edges: Vec<Edge>) -> TodoEvent {
+fn component(name: &str, p: f64, edges: Vec<Edge>) -> TodoEvent {
     let group = Group::new(p, edges).expect("a group");
     record("todo", name, group.term().clone())
 }
 
-pub(crate) fn effects(todo: &str, effects: Effects) -> TodoEvent {
-    mk_effects_revised::<Record>(todo, at(2), "ada", effects, "moves").expect("effects")
+/// `todo`, with nothing of it done, leaves `left` of `goal`.
+fn leaves(todo: &str, goal: &str, left: f64) -> TodoEvent {
+    let left = Left::new(left).expect("a part");
+    mk_cost_revised(todo, at(2), "ada", id(goal), left, "moves").expect("a cost")
 }
 
-pub(crate) fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
-    Effects::Open {
-        moves: moves.into_iter().map(|(s, m)| (id(s), m)).collect(),
-    }
+/// The function of a todo with a deadline on `day`: `felt` now, and nothing once the day has come.
+fn due(day: u32, felt: f64) -> Term {
+    let end = fpl::instant_of(at(day));
+    let falls = fpl::mk_decay(0.98, 0.0, end, chrono::Duration::days(3), None).expect("a decay");
+    fpl::mk_least(vec![fpl::mk_flat(felt).expect("a flat"), falls]).expect("a least")
 }
 
-/// Section 4's store: the root "all of" over `system` (the backlog and the gate) and `paperwork`
-/// (the filing, at the offset 0.5), and the todos `a`, `b`, `f` and `n`. `f` is due on day 7.
+/// The store of the example: the root "all of" over `system` (the backlog and the gate) and `paperwork`
+/// (the filing, at the offset 0.5), and the todos `a`, `b`, `f` and `n`. The backlog reads 50%: 80% with `a` done, and 60% with `b` done. The
+/// gate reads 80%, and 100% with `b` done. The filing reads 60%, 100% with `f` done, and 10% once
+/// the deadline of `f` on day 7 has passed.
 fn example() -> Vec<(Hash, Envelope)> {
-    world(7, 0.5, 0.8)
+    world(7, 0.96, 0.625)
 }
 
-/// The example's store begun by the genesis of `seed`, with the backlog at `backlog` and the
-/// todo `a` closing `share` of what it lacks.
-fn world(seed: u128, backlog: f64, share: f64) -> Vec<(Hash, Envelope)> {
+/// The example's store begun by the genesis of `seed`, with the backlog at `backlog` once no todo
+/// holds it down, and the todo `a` leaving `left` of it.
+fn world(seed: u128, backlog: f64, left: f64) -> Vec<(Hash, Envelope)> {
     let begun = Envelope::Genesis(mk_genesis("todos", &format!("{seed:032x}")).expect("a genesis"));
     let home = seal_hash(&begun);
     let mut objects = vec![(home, begun)];
     let records = [
         situation("backlog", backlog),
-        situation("gate", 0.8),
-        situation("filing", 0.6),
+        situation("gate", 1.0),
+        situation("filing", 1.0),
         component(
             "system",
             -4.0,
@@ -131,35 +120,26 @@ fn world(seed: u128, backlog: f64, share: f64) -> Vec<(Hash, Envelope)> {
         ),
         record("todo", "a", fpl::mk_absent()),
         record("todo", "b", fpl::mk_absent()),
-        record("todo", "f", fpl::mk_absent()),
+        record("todo", "f", due(7, 5.0 / 9.0)),
         record("todo", "n", fpl::mk_absent()),
     ];
     for event in records {
         let change = Envelope::Change(mk_change(home, vec![], stored(event)).expect("a change"));
         objects.push((seal_hash(&change), change));
     }
-    let due = mk_outcome(gain(1.0), level(0.1)).expect("an outcome");
     let mut preview = Preview::of(objects).expect("a history");
     for event in [
-        effects("a", open_moves(vec![("backlog", gain(share))])),
-        effects(
-            "b",
-            open_moves(vec![("backlog", gain(0.2)), ("gate", gain(1.0))]),
-        ),
-        effects(
-            "f",
-            Effects::Due {
-                deadline: at(7),
-                moves: BTreeMap::from([(id("filing"), due)]),
-            },
-        ),
+        leaves("a", "backlog", left),
+        leaves("b", "backlog", 5.0 / 6.0),
+        leaves("b", "gate", 0.8),
+        leaves("f", "filing", 0.1),
     ] {
         preview.ahead(event).expect("written ahead");
     }
     preview.objects().to_vec()
 }
 
-pub(crate) fn chain() -> ChainName {
+fn chain() -> ChainName {
     ChainName::new("roadmap").expect("a slug")
 }
 
@@ -185,8 +165,7 @@ fn open(price: &Price) -> f64 {
 
 /// The lines that the todo page draws of a goal are the plan's: at now they give the levels beside
 /// them, and over the plan's days the mean of the root's line with nothing done, divided by the mean
-/// of its line with the todo done, is the price that the list prints as the gain, for a todo whose
-/// moves are certain and in no conflict, as all are here (the Prodrome's law 262).
+/// of its line with the todo done, is the price that the list prints as the gain.
 #[test]
 fn the_lines_of_the_goals_give_the_printed_gain() {
     let chain = chain();
@@ -223,22 +202,22 @@ fn the_lines_of_the_goals_give_the_printed_gain() {
             assert_eq!((does.now, does.done), (at_now(&left), at_now(&done)));
             // The deadline is five days on, and nothing else changes a level after it.
             assert_eq!(
-                does.left,
+                does.missed,
                 does.missed.and_then(|_| line(&does.goal, &left, 6))
             );
         }
     }
 }
 
-/// Section 4's table, to the fifth digit: `a` 0.80561, `b` 0.88553 and `f` 0.94011, against the
+/// The prices, worked out from the formulas of the library's SPEC §7.6 to the fifth digit: `a` 0.83837, `b` 0.89491 and `f` 0.91934, against the
 /// plan as it is. `n` moves nothing and has no price.
 #[test]
 fn the_worked_example_prices_each_todo_against_the_plan() {
     let priced = prices(example(), 3);
     let five = |name: &str| format!("{:.5}", open(&priced[name]));
-    assert_eq!(five("a"), "0.80561");
-    assert_eq!(five("b"), "0.88553");
-    assert_eq!(five("f"), "0.94011");
+    assert_eq!(five("a"), "0.83837");
+    assert_eq!(five("b"), "0.89491");
+    assert_eq!(five("f"), "0.91934");
     assert!(!priced.contains_key("n"));
 }
 
@@ -277,14 +256,14 @@ proptest::proptest! {
     #[test]
     fn under_one_stores_root_its_rows_read_as_by_default_and_the_other_reads_outside(
         backlogs in (0.1..0.9f64, 0.1..0.9f64),
-        shares in (0.1..1.0f64, 0.1..1.0f64),
+        lefts in (0.1..1.0f64, 0.1..1.0f64),
         day in 1u32..10,
         chosen in 0usize..2,
     ) {
         let names = [chain(), ChainName::new("upkeep").expect("a slug")];
         let read = Read::of_objects([
-            (names[0].clone(), Untrusted::none(), world(7, backlogs.0, shares.0)),
-            (names[1].clone(), Untrusted::none(), world(8, backlogs.1, shares.1)),
+            (names[0].clone(), Untrusted::none(), world(7, backlogs.0, lefts.0)),
+            (names[1].clone(), Untrusted::none(), world(8, backlogs.1, lefts.1)),
         ]);
         let set = read.set(at(day));
         let stores: Vec<Store<'_>> = names
@@ -334,9 +313,9 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
             -4.0,
             vec![Edge::to(id("child")), Edge::to(id("backlog"))],
         ),
-        effects("a", open_moves(vec![("backlog", gain(0.8))])),
-        mk_completed::<Record>("m1", at(2), "ada", "").expect("completed"),
-        mk_completed::<Record>("m2", at(2), "ada", "").expect("completed"),
+        leaves("a", "backlog", 0.6),
+        mk_completed("m1", at(2), "ada", "").expect("completed"),
+        mk_completed("m2", at(2), "ada", "").expect("completed"),
         record_at("todo", "child", fpl::mk_absent(), 3),
     ];
     for event in writes {
@@ -397,27 +376,17 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
     assert_ne!(a.reading, Urgency::Unpriced);
 }
 
-/// The goal `shelves` at 0.5, and two todos past their deadline that it still lacks: `jars`, due on
-/// day 7, leaves it at most 0.6, and `labels`, due on day 4, at most 0.45.
+/// The goal `shelves`, and two todos past their deadline that hold it down: `jars`, due on day 7,
+/// leaves 80% of it, and `labels`, due on day 4, leaves 70%.
 fn two_past(then: Option<TodoEvent>) -> Vec<(Hash, Envelope)> {
     let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
     let mut preview = Preview::of(vec![(seal_hash(&begun), begun)]).expect("a history");
-    let due = |todo: &str, day: u32, missed: f64| {
-        let moves = mk_outcome(gain(0.4), level(missed)).expect("an outcome");
-        effects(
-            todo,
-            Effects::Due {
-                deadline: at(day),
-                moves: BTreeMap::from([(id("shelves"), moves)]),
-            },
-        )
-    };
     let events = [
-        situation("shelves", 0.5),
-        record("todo", "jars", fpl::mk_absent()),
-        record("todo", "labels", fpl::mk_absent()),
-        due("jars", 7, 0.6),
-        due("labels", 4, 0.45),
+        situation("shelves", 0.9),
+        record("todo", "jars", due(7, 0.5)),
+        record("todo", "labels", due(4, 0.5)),
+        leaves("jars", "shelves", 0.8),
+        leaves("labels", "shelves", 0.7),
     ];
     for event in events.into_iter().chain(then) {
         preview.ahead(event).expect("written ahead");
@@ -448,36 +417,35 @@ fn standing(objects: Vec<(Hash, Envelope)>) -> (Option<f64>, Vec<Does>) {
     (stands, does.collect())
 }
 
-/// The level that a past row prints after "if not" is the goal's own, with every other todo counted:
-/// the number beside the goal in "How things stand", whichever todo set the lower ceiling.
+/// A past todo says where its goal stands now, with every other todo counted: the number beside the
+/// goal in "How things stand". It has no level for a miss that is still to come.
 #[test]
-fn a_past_row_says_if_not_with_the_level_where_its_goal_stands() {
+fn a_past_todo_says_the_level_where_its_goal_stands() {
     let (stands, does) = standing(two_past(None));
-    let stands = stands.expect("the goal has a level");
+    assert!(stands.is_some_and(|level| (level - 0.9 * 0.8 * 0.7).abs() < 1e-9));
     assert_eq!(does.len(), 2);
     for does in does {
-        let said = does.looking_back();
-        let level = format!("{:.0}% if not", stands * 100.0);
-        assert!(
-            said.ends_with(&level),
-            "{said}, and the goal stands at {level}"
-        );
+        assert_eq!((does.now, does.missed), (stands, None));
     }
 }
 
-/// A past todo that is done late, or cancelled, leaves its goal where it stands: an action done
-/// after its deadline is not done for any reading.
+/// A past todo that is done late raises its goal as one done in time. One that is cancelled leaves
+/// the goal where it stands, because nobody will do it.
 #[test]
-fn a_past_todo_done_late_or_cancelled_leaves_its_goal_where_it_stands() {
+fn a_past_todo_done_late_raises_its_goal_and_a_cancelled_one_does_not() {
     let (stands, _) = standing(two_past(None));
-    for todo in ["jars", "labels"] {
-        let done = mk_completed::<Record>(todo, at(8), "ada", "").expect("a completion");
-        assert_eq!(standing(two_past(Some(done))).0, stands, "{todo} done late");
-        let cancelled = mk_cancelled::<Record>(todo, at(8), "ada", "").expect("a cancel");
-        assert_eq!(
-            standing(two_past(Some(cancelled))).0,
-            stands,
-            "{todo} cancelled"
+    for (todo, left) in [("jars", 0.8), ("labels", 0.7)] {
+        let done = mk_completed(todo, at(8), "ada", "").expect("a completion");
+        let raised = standing(two_past(Some(done))).0.zip(stands);
+        assert!(
+            raised.is_some_and(|(raised, stood)| (raised * left - stood).abs() < 1e-9),
+            "{todo} done late: {raised:?}"
+        );
+        let cancelled = mk_cancelled(todo, at(8), "ada", "").expect("a cancel");
+        let stays = standing(two_past(Some(cancelled))).0.zip(stands);
+        assert!(
+            stays.is_some_and(|(stays, stood)| (stays - stood).abs() < 1e-9),
+            "{todo} cancelled: {stays:?}"
         );
     }
 }

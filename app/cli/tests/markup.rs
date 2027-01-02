@@ -67,7 +67,7 @@ fn confirm(base: &str, caps: &Fakes, todo: &str) {
     use suzatary_signatures::believed::ChainSides as _;
     let at = caps.clock.now();
     let sides = caps.chain.sides().expect("the chain reads");
-    let event = suzatary_todo::authoring::confirm_todo(
+    let events = suzatary_todo::authoring::confirm_todo(
         &sides,
         todo,
         at,
@@ -76,17 +76,19 @@ fn confirm(base: &str, caps: &Fakes, todo: &str) {
         "",
     )
     .expect("an unconfirmed todo is confirmed by its owner");
-    let object = common::written(&caps.chain, event);
-    let mut posted = common::act(
-        &format!("{base}/api/objects"),
-        &serde_json::json!({"objects": common::signed_prints(&object)}),
-    );
-    assert_eq!(
-        common::status(&posted),
-        200,
-        "{:?}",
-        common::body_json(&mut posted)
-    );
+    for event in events {
+        let object = common::written(&caps.chain, event);
+        let mut posted = common::act(
+            &format!("{base}/api/objects"),
+            &serde_json::json!({"objects": common::signed_prints(&object)}),
+        );
+        assert_eq!(
+            common::status(&posted),
+            200,
+            "{:?}",
+            common::body_json(&mut posted)
+        );
+    }
 }
 
 /// `POST /api/objects` compiles what it adopted before answering.

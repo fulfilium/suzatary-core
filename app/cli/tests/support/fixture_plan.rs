@@ -1,17 +1,24 @@
 //! The plans a fixture's store can hold: situations with their levels, the groups over them, and
 //! the actions that move them, so the box prices each action by what it does.
 
-use anyhow::Context as _;
+use std::cell::RefCell;
+
 use chrono::Duration;
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::level::{Level, Likelihood, Share};
+use prodrome_data::level::Level;
 use prodrome_data::literal::Datetime;
-use prodrome_data::moves::{Bound, Move, mk_outcome};
+use prodrome_data::policy::Untrusted;
+use prodrome_reading::work::Link;
 use prodrome_term::fpl::{self, PRIORITY_POWER, mk_flat};
-use prodrome_todo::event::{Effects, mk_created, mk_effects_revised};
+use prodrome_todo::event::mk_created;
 use prodrome_todo::group::{Edge, Group};
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_connect::cast::CAST;
-use suzatary_record::record::{MarkupSource, Record, TodoEvent, mk_authored};
+use suzatary_record::moves::{Due as DueDay, MoveEdit, Moving};
+use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::todo::patch::Patch;
+use suzatary_signatures::believed::Preview;
+use suzatary_todo::work::revise_moves;
 
 /// A goal the plan states a level for.
 struct Situation {
@@ -129,26 +136,26 @@ pub(super) fn unrooted() -> Plan {
             Action::new(
                 "roof",
                 "Ask two roofers for a quote before the autumn rains",
-                &[("home", 0.9), ("garden", 0.7)],
+                &[("home", 0.68), ("garden", 0.65)],
             ),
-            Action::new("gutters", "Clear the gutters", &[("home", 0.7)]),
+            Action::new("gutters", "Clear the gutters", &[("home", 0.6)]),
             Action::new(
                 "seeds",
                 "Order the seeds for the vegetable beds",
-                &[("garden", 0.8)],
+                &[("garden", 0.75)],
             ),
-            Action::new("fence", "Paint the garden fence", &[("garden", 0.75)]),
-            Action::new("boiler", "Book the boiler service", &[("home", 0.65)]),
-            Action::new("annual", "File the annual return", &[("papers", 1.0)]).due(5, 0.2),
+            Action::new("fence", "Paint the garden fence", &[("garden", 0.7)]),
+            Action::new("boiler", "Book the boiler service", &[("home", 0.55)]),
+            Action::new("annual", "File the annual return", &[("papers", 0.8)]).due(5, 0.2),
             Action::new(
                 "receipts",
                 "Sort last year's receipts into the folder",
-                &[("papers", 0.6)],
+                &[("papers", 0.5)],
             ),
             Action::new(
                 "insurance",
                 "Renew the house insurance and send the new certificate to the lender",
-                &[("home", 0.6), ("papers", 0.55)],
+                &[("home", 0.55), ("papers", 0.5)],
             ),
             Action::new("novel", "Read the novel for the book club", &[]),
         ],
@@ -167,7 +174,7 @@ pub(super) fn stall() -> Plan {
         situation("books", "The books balance", 0.58),
         situation("taxes", "Taxes are filed", 0.68),
         situation("kitchen", "The kitchen works", 0.55),
-        situation("roof", "The roof keeps the rain out", 0.9),
+        situation("roof", "The roof keeps the rain out", 0.8),
         situation("teeth", "My teeth are looked after", 0.64),
         situation("spanish", "I can hold a talk in Spanish", 0.72),
     ];
@@ -225,42 +232,42 @@ fn urgent() -> Vec<Action> {
             "dentist",
             "Book the dentist for the check-up and ask whether the broken filling can be repaired \
              at the same visit instead",
-            &[("teeth", 0.85)],
+            &[("teeth", 0.8)],
         )
         .due(15, 0.5),
         Action::new(
             "hinge",
             "Order the replacement hinge for the oven door from the maker's shop, after measuring \
              the old one, because the first one did not fit",
-            &[("kitchen", 0.8)],
+            &[("kitchen", 0.65)],
         ),
         Action::new(
             "collect",
             "Collect the oven hinge from the depot",
-            &[("kitchen", 0.85)],
+            &[("kitchen", 0.65)],
         )
         .waits("todo:life/hinge"),
         Action::new(
             "match",
             "Match receipts to the accounts",
-            &[("books", 0.83)],
+            &[("books", 0.79)],
         ),
         Action::new(
             "jars",
             "Order the jars for the winter market before the maker closes for the holidays",
-            &[("shelves", 0.78)],
+            &[("shelves", 0.74)],
         )
         .due(-3, 0.6),
         Action::new(
             "labels",
             "Print the new labels for the jam",
-            &[("shelves", 0.75)],
+            &[("shelves", 0.73)],
         )
         .due(-6, 0.65),
         Action::new(
             "supplier",
             "Agree the spring prices with the fruit supplier",
-            &[("shelves", 0.8)],
+            &[("shelves", 0.74)],
         )
         .due(25, 0.55)
         .waits("their price list"),
@@ -312,39 +319,25 @@ impl Plan {
             .collect()
     }
 
-    /// The link that moves `situation` from its own level to `level`.
-    fn reach(&self, situation: &str, level: f64) -> anyhow::Result<Move> {
-        let now = self
-            .situations
-            .iter()
-            .find(|s| s.id == situation)
-            .context("a situation of the plan")?
-            .level;
-        Ok(Move {
-            bound: Bound::Closes {
-                share: Share::new((level - now) / (1.0 - now))?,
-            },
-            likelihood: Likelihood::CERTAIN,
-        })
-    }
-
-    fn effects(&self, action: &Action, now: fpl::Instant) -> anyhow::Result<Effects> {
-        let links = action.moves.iter().map(|(situation, level)| {
-            Ok((TodoId::new(*situation)?, self.reach(situation, *level)?))
+    /// What a person says of `action`: the level of each goal with it done, and its deadline with
+    /// the level once that has passed.
+    fn moving(action: &Action, now: fpl::Instant) -> anyhow::Result<Moving> {
+        let missed = action.due.map(|due| Level::new(due.missed)).transpose()?;
+        let links = action.moves.iter().map(|(situation, done)| {
+            Ok(MoveEdit::Set(Link {
+                goal: TodoId::new(*situation)?,
+                now: None,
+                done: Some(Level::new(*done)?),
+                missed,
+            }))
         });
-        Ok(match action.due {
-            None => Effects::Open {
-                moves: links.collect::<anyhow::Result<_>>()?,
-            },
-            Some(Due { days, missed }) => Effects::Due {
-                deadline: fpl::datetime_of(now + Duration::days(days))?,
-                moves: links
-                    .map(|link| {
-                        let (id, reach) = link?;
-                        Ok((id, mk_outcome(reach, Level::new(missed)?)?))
-                    })
-                    .collect::<anyhow::Result<_>>()?,
-            },
+        Ok(Moving {
+            todo: action.id.clone(),
+            edits: links.collect::<anyhow::Result<_>>()?,
+            due: action.due.map_or(Patch::Keep, |due| {
+                Patch::Set(DueDay::Day(Zone::UTC.day(now + Duration::days(due.days))))
+            }),
+            why: String::new(),
         })
     }
 
@@ -357,6 +350,11 @@ impl Plan {
         made_at: Datetime,
     ) -> anyhow::Result<()> {
         let owner = CAST.owner.actor;
+        let held = RefCell::new(Preview::of(Vec::new())?);
+        let write = |event: TodoEvent| {
+            held.borrow_mut().ahead(event.clone())?;
+            write(event).map_err(anyhow::Error::from)
+        };
         let record = |id: &str, kind, title: &str, detail: &str, spec, waits: &str| {
             write(mk_created(id, born_at, owner, "", "")?)?;
             write(mk_authored(
@@ -411,10 +409,17 @@ impl Plan {
                 action.waits,
             )?;
             if serves {
-                let effects = self.effects(action, now)?;
-                write(mk_effects_revised::<Record>(
-                    &action.id, made_at, owner, effects, "",
-                )?)?;
+                let moment = Moment {
+                    at: made_at,
+                    zone: Zone::UTC,
+                };
+                let moving = Self::moving(action, now)?;
+                let sides = held.borrow().sides().clone();
+                let events = revise_moves(&sides, &moving, moment, owner, &Untrusted::none())
+                    .map_err(|refused| anyhow::anyhow!("{}: {refused:?}", action.id))?;
+                for event in events {
+                    write(event)?;
+                }
             }
         }
         Ok(())

@@ -979,7 +979,9 @@ fn a_replay_at_each_instant_is_the_open_list_at_that_instant() {
     a_chain(&root);
     a_situation_with(&root, "calmhome", 1, fpl::mk_flat(0.2).expect("a term"));
     a_group_over(&root, "everything", "calmhome", 1);
-    appended(&root, "events", moving("parkingpermit", "calmhome"));
+    for event in holding("parkingpermit", "calmhome", 0.2) {
+        appended(&root, "events", event);
+    }
     let instance = an_instance(&root);
     let run = |args: &[&str]| {
         let output = crate::binary::keyed()
@@ -1085,27 +1087,20 @@ fn a_group_of(
     a_plain(id, "todo", group.term().clone())
 }
 
-/// `todo` closes nine tenths of the shortfall of `situation`.
-pub(crate) fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
-    let done = prodrome_data::moves::Move {
-        bound: prodrome_data::moves::Bound::Closes {
-            share: prodrome_data::level::Share::new(0.9).expect("a share"),
-        },
-        likelihood: prodrome_data::level::Likelihood::CERTAIN,
-    };
-    prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
-        todo,
-        at(2),
-        "ada",
-        prodrome_todo::event::Effects::Open {
-            moves: std::collections::BTreeMap::from([(
-                prodrome_data::event::TodoId::new(situation).expect("an id"),
-                done,
-            )]),
-        },
-        "moves",
-    )
-    .expect("valid")
+/// `situation` seen at `level` while `todo`, with nothing of it done, leaves a tenth of it.
+pub(crate) fn holding(
+    todo: &str,
+    situation: &str,
+    level: f64,
+) -> [suzatary_record::record::TodoEvent; 2] {
+    use prodrome_todo::event::{Left, Over, mk_cost_revised, mk_goal_read};
+    let left = Left::new(0.1).expect("a part");
+    let over = Over::new([(id(todo), left)].into()).expect("one todo");
+    let seen = fpl::mk_flat(level).expect("a term");
+    [
+        mk_cost_revised(todo, at(2), "ada", id(situation), left, "moves").expect("a cost"),
+        mk_goal_read(situation, at(2), "ada", seen, over, "moves").expect("a reading"),
+    ]
 }
 
 /// A box whose `life` and `work` each hold a root over a situation and an action that moves it,
@@ -1125,7 +1120,9 @@ fn a_box_with_a_total(name: &str) -> PathBuf {
         "events",
         a_group_of("everything", vec![Edge::to(id("calmhome"))]),
     );
-    appended(&root, "events", moving("parkingpermit", "calmhome"));
+    for event in holding("parkingpermit", "calmhome", 0.2) {
+        appended(&root, "events", event);
+    }
     appended(
         &root,
         "events-work",
@@ -1141,7 +1138,9 @@ fn a_box_with_a_total(name: &str) -> PathBuf {
         "events-work",
         a_plain("deploy", "todo", fpl::mk_absent()),
     );
-    appended(&root, "events-work", moving("deploy", "shipped"));
+    for event in holding("deploy", "shipped", 0.4) {
+        appended(&root, "events-work", event);
+    }
     let named = |store: &str, todo: &str| Edge {
         member: Referent::In {
             store: id(store),
@@ -1259,7 +1258,9 @@ fn gaps_list_the_unmoved_low_situation_first_from_the_plan_the_prices_read() {
                 .to_vec(),
         ),
     );
-    appended(&root, "events", moving("parkingpermit", "calmhome"));
+    for event in holding("parkingpermit", "calmhome", 0.1) {
+        appended(&root, "events", event);
+    }
     let instance = an_instance(&root);
     let run = |verb: &[&str]| {
         let output = crate::binary::keyed()

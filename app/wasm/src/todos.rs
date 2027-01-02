@@ -256,7 +256,7 @@ mod tests {
     use prodrome_wasm_exports::{Opening, Replica};
     use suzatary_base::chains::ChainName;
     use suzatary_record::record::{
-        ChainEvent, MarkupSource, Record, chain_vocabulary, mk_authored, stored,
+        ChainEvent, MarkupSource, chain_vocabulary, mk_authored, stored,
     };
     use suzatary_store::store::{Prodrome as _, Reads as _};
     use suzatary_stores::stores::{Healthy, InMemory};
@@ -372,12 +372,10 @@ mod tests {
     }
 
     /// The thirty days' law: the curve's knot at now is the number the page shows. A situation
-    /// judged at 30% with finished work linked to it that gives 70% reads 70% in both.
+    /// seen at 30% while a todo held it down from 70% reads 70% in both once the todo is done.
     #[test]
     fn the_curve_at_now_is_the_number_on_the_page() {
-        use prodrome_data::level::{Likelihood, Share};
-        use prodrome_data::moves::{Bound, Move};
-        use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
+        use prodrome_todo::event::{Left, Over, mk_completed, mk_cost_revised, mk_goal_read};
 
         let store = InMemory::<ChainEvent, Healthy>::at(chain_vocabulary());
         let day =
@@ -403,24 +401,22 @@ mod tests {
             .expect("a record");
             store.append(stored(record)).expect("appended");
         }
-        let gives_seventy = Move {
-            bound: Bound::Closes {
-                share: Share::new(4.0 / 7.0).expect("a share"),
-            },
-            likelihood: Likelihood::CERTAIN,
-        };
-        let calm = prodrome_data::event::TodoId::new("calm").expect("an id");
-        let linked = mk_effects_revised::<Record>(
-            "sweep",
+        let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
+        let left = Left::new(3.0 / 7.0).expect("a part");
+        let cost = mk_cost_revised("sweep", judged, "ada", id("calm"), left, "moves");
+        store
+            .append(stored(cost.expect("a cost")))
+            .expect("appended");
+        let seen = mk_goal_read(
+            "calm",
             judged,
             "ada",
-            Effects::Open {
-                moves: [(calm, gives_seventy)].into(),
-            },
+            prodrome_term::fpl::mk_flat(0.3).expect("a term"),
+            Over::new([(id("sweep"), left)].into()).expect("one todo"),
             "moves",
         )
-        .expect("effects");
-        store.append(stored(linked)).expect("appended");
+        .expect("a reading");
+        store.append(stored(seen)).expect("appended");
         let done =
             mk_completed("sweep", day("2026-11-20T12:00:00"), "ada", "").expect("a completion");
         store.append(stored(done)).expect("appended");
