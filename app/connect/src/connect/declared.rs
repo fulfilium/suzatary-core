@@ -318,24 +318,28 @@ impl Declared {
                 email,
                 setup.kept_for(choice),
             ))?,
-            Entry::Alone if self.asked_already(&manifest, email) => {
-                return Err(Refused::Unwritten {
-                    template: connection.id().as_str().to_owned(),
-                    why: "the sign-in its mail has here reads it already",
-                });
+            Entry::Alone => {
+                if let Some(held) = self.asked_already(&manifest, email) {
+                    return Err(Refused::Unwritten {
+                        template: connection.id().as_str().to_owned(),
+                        why: match held.account() {
+                            None => "the sign-in its mail has here reads it already",
+                            Some(_) => "a sign-in it has here reads it already",
+                        },
+                    });
+                }
             }
-            Entry::Alone => {}
         }
         self.plugins.push(manifest);
         Ok(())
     }
 
-    /// Whether a sign-in held for `email` is asked for what `table` asks.
-    fn asked_already(&self, table: &Manifest, email: &EmailAddress) -> bool {
+    /// The table whose sign-in, held for `email`, is asked for what `table` asks.
+    fn asked_already(&self, table: &Manifest, email: &EmailAddress) -> Option<&Manifest> {
         let holder = AccountEmail::folded(email);
         (self.plugins.iter())
             .filter(|held| self.holder(held).as_ref() == Some(&holder))
-            .any(|held| covers(&self.plugins, held, table))
+            .find(|held| covers(&self.plugins, held, table))
     }
 
     /// Whether a sign-in declared for its address already reads what `connection` would sign in
@@ -360,7 +364,7 @@ impl Declared {
                 let named = (&table, choice);
                 (fragment.account_manifest(&self.release, setup, named, email)).ok()
             })
-            .is_some_and(|table| self.asked_already(&table, email))
+            .is_some_and(|table| self.asked_already(&table, email).is_some())
     }
 
     fn add_account(&mut self, account: MailAccount) -> Result<(), Refused> {
