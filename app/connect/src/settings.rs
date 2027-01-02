@@ -68,29 +68,30 @@ impl Settables {
                 )
             });
         let credentials = plugins.iter().flat_map(|manifest| {
+            let signed_in = manifest.allowed().auth_code_grant();
+            let signs = signed_in.map(|(grant, _)| grant.name());
+            // The two secrets that make the client of an authorization-code grant.
+            let clients = signed_in.into_iter().flat_map(|(_, flow)| {
+                let (id, secret) = flow.client();
+                [id, secret]
+            });
             let grants = manifest
                 .allowed()
                 .grants()
                 .map(suzatary_services::plugin::Grant::name);
-            // The two secrets that make the client of an authorization-code grant.
-            let clients = manifest
-                .allowed()
-                .auth_code_grant()
-                .into_iter()
-                .flat_map(|(_, flow)| {
-                    let (id, secret) = flow.client();
-                    [id, secret]
-                });
             manifest
                 .allowed()
                 .credentials()
                 .chain(grants)
                 .chain(clients)
-                .map(|name| {
-                    (
-                        name.as_str().to_owned(),
-                        Declaration::Plugin(manifest.name().clone()),
-                    )
+                .map(move |name| {
+                    let plugin = manifest.name().clone();
+                    let by = if Some(name) == signs {
+                        Declaration::SignIn(plugin)
+                    } else {
+                        Declaration::Plugin(plugin)
+                    };
+                    (name.as_str().to_owned(), by)
                 })
         });
         std::iter::once(model)
@@ -406,7 +407,9 @@ mod tests {
             keep in proptest::sample::subsequence(vec!["a", "b", "c"], 0..=3),
         ) {
             let k = |by: &Declaration| match by {
-                Declaration::Plugin(name) => keep.contains(&name.as_str()),
+                Declaration::Plugin(name) | Declaration::SignIn(name) => {
+                    keep.contains(&name.as_str())
+                }
                 Declaration::Model
                 | Declaration::Coding
                 | Declaration::DataPush
