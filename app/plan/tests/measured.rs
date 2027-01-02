@@ -22,7 +22,6 @@ fn source() -> impl Strategy<Value = Source> {
             repository,
             workflow: workflow()
         }),
-        Just(Source::MovesComeTrue {}),
     ]
 }
 

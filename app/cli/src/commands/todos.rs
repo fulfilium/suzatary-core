@@ -14,7 +14,6 @@ use prodrome_fpl::fpl::{self, Prodrome};
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{GlobalTodo, Reference, TodoRef};
 use suzatary_base::zone::Zone;
-use suzatary_plan::came_true::DEFAULT_AFTER;
 use suzatary_plan::gapped::gapped;
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
@@ -28,8 +27,6 @@ use suzatary_record::wire::Work;
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, percent};
-
-mod moves;
 
 use super::at::At;
 use super::store_at::StoreAt;
@@ -77,28 +74,16 @@ pub enum Action {
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
-    ///
-    /// With `--moves`, no frames: each todo done after `--from` claims, for each goal that it
-    /// moves, the level that the plan gives the goal just after the completion. The next judgment
-    /// of that goal within `--after` days answers: the claim came true, did not, or is unknown
-    /// where nobody judged the goal. Only a todo whose `--after` days have passed by `--at` is
-    /// read. It prints counts and goal ids only.
     Replay {
         /// The first instant, an ISO date or instant (UTC).
         #[arg(long, value_name = "INSTANT", value_parser = super::at::instant)]
         from: Datetime,
         /// The step between instants: a count and `d`, `h` or `m`, as `1d`.
-        #[arg(long, value_name = "STEP", value_parser = step, required_unless_present = "moves", conflicts_with = "moves")]
-        every: Option<chrono::Duration>,
+        #[arg(long, value_name = "STEP", value_parser = step)]
+        every: chrono::Duration,
         /// Print each instant as one JSON record.
-        #[arg(long, conflicts_with = "moves")]
-        json: bool,
-        /// Check the levels that finished todos claimed against the next judgment of each goal.
         #[arg(long)]
-        moves: bool,
-        /// Days past each completion in which a judgment answers; default 7.
-        #[arg(long, value_name = "DAYS", requires = "moves")]
-        after: Option<NonZeroU32>,
+        json: bool,
     },
 }
 
@@ -154,32 +139,14 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             )
         }
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
-        Action::Replay {
-            from,
-            every,
-            json,
-            moves,
-            after,
-        } => match (every, *moves) {
-            (None, true) => moves::run(
-                &read,
-                args.chain.as_deref(),
-                *from,
-                args.at.or_now(),
-                after.unwrap_or(DEFAULT_AFTER),
-            ),
-            (Some(every), false) => replay(
-                &read,
-                args.chain.as_deref(),
-                *from,
-                *every,
-                args.at.or_now(),
-                *json,
-            ),
-            (None, false) | (Some(_), true) => {
-                bail!("replay takes --every or --moves, not both or neither")
-            }
-        },
+        Action::Replay { from, every, json } => replay(
+            &read,
+            args.chain.as_deref(),
+            *from,
+            *every,
+            args.at.or_now(),
+            *json,
+        ),
     }
 }
 

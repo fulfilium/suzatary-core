@@ -8,8 +8,6 @@ use prodrome_data::topo::reach;
 use serde::{Deserialize, Serialize};
 use suzatary_base::repo_ids::RepoName;
 
-use crate::came_true::CameTrue;
-
 /// The actor a measured level is written as.
 pub const ACTOR: &str = "measure";
 
@@ -56,10 +54,6 @@ pub enum Source {
         repository: RepoName,
         workflow: String,
     },
-    /// Share of the moves of actions closed in the window that came true, among those known.
-    // Braces, so that serde refuses another source's field here too.
-    #[serde(rename = "store.moves_come_true")]
-    MovesComeTrue {},
 }
 
 impl Source {
@@ -74,7 +68,6 @@ impl Source {
             Source::GatesWithin20m { .. } => "github.gates_within_20m",
             Source::GreenNights { .. } => "github.green_nights",
             Source::RedsFromChange { .. } => "github.reds_from_change",
-            Source::MovesComeTrue {} => "store.moves_come_true",
         }
     }
 }
@@ -130,8 +123,6 @@ pub enum Unread {
     NoGreenGates,
     #[error("no gate run was red in the window")]
     NoReds,
-    #[error("no move of an action closed in the window is known yet")]
-    NoMovesKnown,
 }
 
 /// The two readings that fix a level's scale: `r1` is the reading at the level 0.1, `r9` the
@@ -502,15 +493,4 @@ pub fn reds_from_change(runs: &[Run], window: Window) -> Result<Reading, Unread>
         return Err(Unread::NoReds);
     }
     Ok(Reading(count(stayed) / count(reds)))
-}
-
-/// Share of the known claims that came true.
-///
-/// # Errors
-/// No claim is known: none was made, or no judgment of its goal was written since.
-pub fn moves_come_true(came: &CameTrue) -> Result<Reading, Unread> {
-    came.overall()
-        .share()
-        .and_then(Reading::new)
-        .ok_or(Unread::NoMovesKnown)
 }
