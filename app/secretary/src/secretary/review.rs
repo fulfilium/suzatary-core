@@ -8,7 +8,6 @@ use super::surface::{SecretaryVerb, Subset};
 use super::verbs::{answered, listed, standing};
 use crate::secretary::Secretary;
 use suzatary_base::conversation_id::{ConversationId, Daily};
-use suzatary_base::reference::ProposalRef;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Zone;
 use suzatary_cards::notify::Push;
@@ -19,7 +18,8 @@ use suzatary_conversations::secretary::found::{Found, Unreadable};
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Decision, Entry, Outcome, Review, Stored};
 use suzatary_conversations::secretary::verb_name::Effect;
-use suzatary_inbox::secretary::changes::Changeset;
+use suzatary_inbox::secretary::inbox::{self, Object};
+use suzatary_inbox::secretary::turn::Turn as Waits;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::{asked_by_the_box, noted};
@@ -73,7 +73,10 @@ impl Reviewed {
 }
 
 /// The question the review asks, as a person turn; the rule itself stays in `SECRETARY.md`.
-const ASK: &str = "Review the triage agent's open cards, below. Withdraw duplicates and noise \
+const ASK: &str = "Review the cards below. A card with `refused` is one I said yes to and the \
+                   box did not take: write it again with triage_correct so that it is the same \
+                   change, or say with triage_withdraw, in plain words, why it cannot be done and \
+                   what I can do instead. The others are the triage agent's open cards. Withdraw duplicates and noise \
                    with triage_withdraw, naming the card and WHY. When a card should stand \
                    but says something wrong, and its sources or my todos settle what is right, \
                    correct it with triage_correct. A question only I can answer stays on its \
@@ -81,12 +84,18 @@ const ASK: &str = "Review the triage agent's open cards, below. Withdraw duplica
                    in your brief. Then tell me, in a few sentences, what you withdrew, what you \
                    corrected, and what you left for me and why. When in doubt, leave it.";
 
+/// What a card the box refused tells its person when a whole round left it as it was.
+const UNMADE: &str = "This could not be done, and the secretary found no other way to write it.";
+const INSTEAD: &str = "Say in a reply what you would like to happen, or dismiss it.";
+
 const UNSPOKEN: &str = "The secretary left this standing and did not say why.";
 
 /// What a review round may call: the reads, and the two verbs that settle a triage card. Its
 /// turn holds the cards' words, which came out of mail anyone can send, so it holds no verb that
 /// writes to a chain, remembers, sends or files a card of its own: whatever a card says, the round
-/// can withdraw it, or have it say what the agent could have filed on the same todo.
+/// can withdraw it, or have it say what the agent could have filed on the same todo. A card the box
+/// refused it can write again or hand back: who a mail goes to is no field of the rewriting, and a
+/// yes holds for the same change alone ([`suzatary_inbox::secretary::sameness`]).
 pub(crate) const SURFACE: Subset = Subset {
     allows: |verb| {
         verb.class().powers().effect == Effect::Reads
@@ -124,7 +133,7 @@ pub fn pass(
 /// while the model is under a limit, and nothing when today's round already holds every card.
 fn review(
     caps: &Secretary<'_>,
-    cards: &NonEmpty<(ProposalRef, Changeset)>,
+    cards: &NonEmpty<Object>,
     deployment: &Deployment,
     settables: &Settables,
     chains: &[Bound<'_>],
@@ -137,11 +146,9 @@ fn review(
     let id = round.id.clone();
     let opened = round.open(caps)?;
     let known = held(&opened);
-    if cards
-        .as_slice()
-        .iter()
-        .all(|(card, _)| known.contains(&card.to_string()))
-    {
+    if cards.as_slice().iter().all(|card| {
+        card.turn() != Waits::Secretary && known.contains(&card.asked.asked.to_string())
+    }) {
         // Every card was held earlier today and none is new, so the model has nothing to decide.
         return Ok(Run::Done(Reviewed {
             stored: opened,
@@ -222,7 +229,7 @@ fn review(
         Some(answered) => (answered.stored, answered.rounds),
         None => (conversations::read(caps.conversations, &id)?, 0),
     };
-    let standing = hold_the_rest(caps, &id, &after)?;
+    let standing = hold_the_rest(caps, &id, &after, cards)?;
 
     let stored = conversations::read(caps.conversations, &id)?;
     Ok(Run::Done(Reviewed {
@@ -275,18 +282,32 @@ fn note_unreadable(caps: &Secretary<'_>, zone: Zone) -> Result<Option<Push>, Ref
 }
 
 /// Write down what is still open, one line per card per day, with the secretary's own words as
-/// the reason.
+/// the reason. A refused card among `cards`, which the round was shown, goes back to its person,
+/// so none waits for a second round.
 fn hold_the_rest(
     caps: &Secretary<'_>,
     id: &ConversationId,
     answered: &Stored,
+    cards: &NonEmpty<Object>,
 ) -> Result<usize, Refusal> {
+    for card in cards.as_slice() {
+        if card.turn() == Waits::Secretary {
+            inbox::tell(
+                caps.inbox,
+                &card.id,
+                &transcript::writer(),
+                caps.clock.now(),
+                UNMADE,
+                INSTEAD,
+            )?;
+        }
+    }
     let why = said(answered);
     let known = held(answered);
     let held = standing(caps.inbox)?;
-    for (card, changeset) in &held {
-        if !known.contains(&card.to_string()) {
-            decided(caps, id, card, changeset, Decision::Held, &why)?;
+    for card in &held {
+        if !known.contains(&card.asked.asked.to_string()) {
+            decided(caps, id, card, Decision::Held, &why)?;
         }
     }
     Ok(held.len())
@@ -296,8 +317,7 @@ fn hold_the_rest(
 pub(crate) fn decided(
     caps: &Secretary<'_>,
     id: &ConversationId,
-    card: &ProposalRef,
-    changeset: &Changeset,
+    card: &Object,
     decision: Decision,
     why: &str,
 ) -> Result<(), Refusal> {
@@ -306,8 +326,8 @@ pub(crate) fn decided(
         id,
         &Entry::Reviewed {
             at: caps.clock.now(),
-            chain: changeset.chain().to_owned(),
-            batch: card.to_string(),
+            chain: card.asked.proposal.chain().unwrap_or_default().to_owned(),
+            batch: card.asked.asked.to_string(),
             decision,
             why: Words::kept(why.to_owned()),
         },

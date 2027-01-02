@@ -11,9 +11,11 @@ use suzatary_conversations::secretary::store::{Decision, Settle};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::Withdrawal;
-use suzatary_topics::secretary::filed::standing_card;
+use suzatary_inbox::secretary::turn::Turn;
+use suzatary_topics::secretary::filed::reviewed;
 
-/// Withdraw one of the triage agent's cards, with the reason recorded.
+/// Withdraw one of the triage agent's cards, with the reason recorded, or hand a card the box
+/// refused back to the owner with what they can do.
 pub struct TriageWithdraw;
 
 #[derive(Deserialize, JsonSchema)]
@@ -22,6 +24,8 @@ pub struct TriageWithdrawArgs {
     why: String,
     /// The triage card filed later that asks the same.
     replaced_by: Option<String>,
+    /// For a card with `refused` alone: what the owner can do, in a sentence.
+    instead: Option<String>,
 }
 
 impl Verb for TriageWithdraw {
@@ -39,7 +43,11 @@ impl Verb for TriageWithdraw {
         another price on the same sources, and the next brief offers the owner each withdrawal \
         back as a card that applies it after all; when in doubt, leave it. A card the owner has \
         tapped, even one whose tap failed, is his and cannot be withdrawn. You cannot perform a \
-        card; only the owner's tap does.";
+        card; only the owner's tap does.\n\n\
+        A card with `refused` is one the owner said yes to and the box did not take. When you \
+        cannot write it again with `triage_correct`, name it here: `why` then says in plain words \
+        why it could not be done, and `instead`, REQUIRED, what they can do. The owner reads both \
+        on the card, once, and can answer it. Name no file, no table and no todo id.";
 
     fn run(call: &Call<'_>, args: TriageWithdrawArgs) -> Result<Value, Refusal> {
         let why = args.why.trim().to_owned();
@@ -64,7 +72,34 @@ impl Verb for TriageWithdraw {
             .transpose()?;
         let caps = call.caps;
         let fold = inbox::fold(caps.inbox)?;
-        let (object, changeset) = standing_card(&fold, &card)?;
+        let object = reviewed(&fold, &card)?;
+        let instead = args
+            .instead
+            .as_deref()
+            .map(str::trim)
+            .filter(|said| !said.is_empty());
+        if object.turn() == Turn::Secretary {
+            let (Some(instead), None) = (instead, &replaced_by) else {
+                return Err(Refusal::bad_request(
+                    "the owner said yes to this card and the box refused it: say in `instead` \
+                     what they can do, and name no `replaced_by`",
+                ));
+            };
+            let by = suzatary_lines::secretary::transcript::writer();
+            inbox::tell(caps.inbox, &object.id, &by, caps.clock.now(), &why, instead)?;
+            review::decided(caps, call.conversation, object, Decision::Held, &why)?;
+            return Ok(json!({
+                "told": card.to_string(),
+                "why": why,
+                "instead": instead,
+                "next": "The card waits for the owner again with your words on it.",
+            }));
+        }
+        if instead.is_some() {
+            return Err(Refusal::bad_request(
+                "`instead` is for a card the box refused, and nobody has answered this one",
+            ));
+        }
         let withdrawal = match replaced_by {
             None => Withdrawal::NoLongerNeeded { why: why.clone() },
             Some(by) => {
@@ -92,7 +127,7 @@ impl Verb for TriageWithdraw {
             objects: suzatary_conversations::nonempty::NonEmpty::of(vec![reviewed.clone()])
                 .ok_or_else(|| Refusal::internal("one card"))?,
         };
-        review::decided(caps, call.conversation, &card, changeset, decision, &why)?;
+        review::decided(caps, call.conversation, object, decision, &why)?;
         Ok(json!({
             "withdrawn": reviewed,
             "why": why,

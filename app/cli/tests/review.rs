@@ -440,7 +440,8 @@ fn a_corrected_act_comes_back_only_on_a_new_source() {
     let moved = an_update(&caps, fourth(), later);
     assert!(!open(&caps, &same.card) && open(&caps, &moved.card));
     let fold = inbox::fold(&caps.inbox).expect("the inbox reads");
-    let (card, changeset) = filed::standing_card(&fold, &moved.card).expect("it waits");
+    let card = filed::reviewed(&fold, &moved.card).expect("it waits");
+    let changeset = filed::triage_card(card).expect("the agent's");
     let bodies: Vec<_> = changeset
         .acts()
         .iter()
