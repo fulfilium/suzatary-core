@@ -120,28 +120,6 @@ fn month_number(token: &str) -> Option<u32> {
     })
 }
 
-/// The obsolete American zone abbreviations, as the "HHMM"-shaped integer [`hhmm_to_minutes`]
-/// reads.
-fn named_zone(token: &str) -> Option<i32> {
-    Some(match token.to_ascii_uppercase().as_str() {
-        "UT" | "UTC" | "GMT" | "Z" => 0,
-        "AST" | "EDT" => -400,
-        "ADT" => -300,
-        "EST" | "CDT" => -500,
-        "CST" | "MDT" => -600,
-        "MST" | "PDT" => -700,
-        "PST" => -800,
-        _ => return None,
-    })
-}
-
-/// An "HHMM"-style signed integer (`-500`, `330`) to minutes east of UTC.
-fn hhmm_to_minutes(value: i32) -> i32 {
-    let sign = if value < 0 { -1 } else { 1 };
-    let magnitude = value.abs();
-    sign * ((magnitude / 100) * 60 + magnitude % 100)
-}
-
 /// A `Date:` header's fields as `CPython` reads them, never shifted or validated against a
 /// calendar ([`ParsedDate::to_naive_datetime`] does that).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,8 +131,6 @@ pub(crate) struct ParsedDate {
     pub hour: u32,
     pub minute: u32,
     pub second: u32,
-    /// Minutes east of UTC, or `None` when the header named no zone the grammar resolves.
-    pub tz_offset_minutes: Option<i32>,
 }
 
 impl ParsedDate {
@@ -172,16 +148,6 @@ impl ParsedDate {
             0,
         )
         .ok()
-    }
-
-    /// Seconds since the epoch, for newest-first ordering only, never the hash. A missing zone
-    /// reads as UTC rather than the box's local zone, so the order does not depend on the box.
-    #[must_use]
-    pub(crate) fn epoch_seconds(self) -> Option<i64> {
-        let date = chrono::NaiveDate::from_ymd_opt(self.year, self.month, self.day)?;
-        let naive = date.and_hms_opt(self.hour, self.minute, self.second)?;
-        let offset_seconds = i64::from(self.tz_offset_minutes.unwrap_or(0)) * 60;
-        Some(naive.and_utc().timestamp() - offset_seconds)
     }
 }
 
@@ -262,15 +228,6 @@ pub(crate) fn parse_rfc2822_date(text: &str) -> Option<ParsedDate> {
         year += if year > 68 { 1900 } else { 2000 };
     }
 
-    let numeric_tz = tz.parse::<i32>().ok();
-    let raw_offset = named_zone(&tz).or(numeric_tz);
-    let tz_offset_minutes = match raw_offset {
-        // "-0000" means unknown, not UTC.
-        Some(0) if tz.starts_with('-') => None,
-        Some(v) => Some(hhmm_to_minutes(v)),
-        None => None,
-    };
-
     Some(ParsedDate {
         year,
         month,
@@ -278,7 +235,6 @@ pub(crate) fn parse_rfc2822_date(text: &str) -> Option<ParsedDate> {
         hour,
         minute,
         second,
-        tz_offset_minutes,
     })
 }
 
@@ -391,6 +347,18 @@ mod tests {
         assert_eq!(date_line, "date:not a date");
     }
 
+    /// A letter is found by the day its sender's clock showed, whatever instant that was.
+    #[test]
+    fn a_letters_day_is_its_senders_and_not_its_instants() {
+        for (written, day) in [
+            ("Mon, 6 Mar 2023 23:47:00 -0800", "date:2023-03-06"),
+            ("Tue, 7 Mar 2023 00:10:00 +0800", "date:2023-03-07"),
+        ] {
+            let form = canonical_form(&message(&format!("Date: {written}\r\nFrom: a@x.test"), ""));
+            assert_eq!(form.lines().next(), Some(day), "{written}");
+        }
+    }
+
     #[test]
     fn an_rfc_2047_encoded_subject_hashes_the_same_as_its_decoded_form() {
         let encoded = message(
@@ -408,15 +376,12 @@ mod tests {
         assert_eq!(canonical_hash(&encoded), canonical_hash(&decoded));
     }
 
-    /// A two-digit year takes `CPython`'s cutoff, not `mail_parser`'s (68 is 2068, not 1968), and a
-    /// named US zone resolves to its fixed offset.
+    /// A two-digit year takes `CPython`'s cutoff, not `mail_parser`'s (68 is 2068, not 1968).
     #[test]
     fn a_date_reads_as_cpython_reads_it() {
         let parsed = parse_rfc2822_date("7 Sep 68 12:00:00 +0000").expect("parses");
         assert_eq!(parsed.year, 2068);
         let parsed = parse_rfc2822_date("7 Sep 69 12:00:00 +0000").expect("parses");
         assert_eq!(parsed.year, 1969);
-        let parsed = parse_rfc2822_date("Mon, 7 Sep 2026 12:00:00 EST").expect("parses");
-        assert_eq!(parsed.tz_offset_minutes, Some(-5 * 60));
     }
 }

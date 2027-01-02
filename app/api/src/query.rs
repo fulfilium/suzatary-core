@@ -13,6 +13,7 @@ use prodrome_store::store::frontier;
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
+use suzatary_mail::mail::Cursor;
 use suzatary_mail::mail::mailbox::Named;
 use suzatary_store::replica::pulled::{MOST_TIPS, TIPS_PREFIX};
 
@@ -204,23 +205,14 @@ pub fn about(raw: Option<&str>) -> Result<Option<Reference>, Refusal> {
         .map_err(|failed| Refusal::bad_request(format!("about: {failed}")))
 }
 
-/// A mail page's cursor: the instant the last page ended at, or `None` for the newest mail.
-pub fn before(raw: Option<&str>) -> Result<Option<Datetime>, Refusal> {
+/// A mail page's cursor: the last row of the page before, or `None` for the newest mail.
+pub fn before(raw: Option<&str>) -> Result<Option<Cursor>, Refusal> {
     let Some(text) = raw.filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
-    let parsed = fpl::parse_iso(text).map_err(|_| {
-        Refusal::bad_request(format!(
-            "before must be an ISO datetime, got {}",
-            shown(text)
-        ))
-    })?;
-    fpl::datetime_of(parsed).map(Some).map_err(|_| {
-        Refusal::bad_request(format!(
-            "before must be an ISO datetime, got {}",
-            shown(text)
-        ))
-    })
+    text.parse()
+        .map(Some)
+        .map_err(|why| Refusal::bad_request(format!("before: {why}, got {}", shown(text))))
 }
 
 /// The notmuch query of `/api/mail/search`, passed through verbatim, so the only check is that it

@@ -1,6 +1,6 @@
 //! A mailbox of one account, which holds what a test says it does.
 
-use suzatary_base::capability::{Datetime, Nothing};
+use suzatary_base::capability::Nothing;
 use suzatary_held::mail_error::MailError;
 use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, Disposed, MailMessage, MailRow};
@@ -33,7 +33,7 @@ impl Mailbox for Sent {
         &self,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Nothing.inbox(account, limit, before)
     }
@@ -42,7 +42,7 @@ impl Mailbox for Sent {
         query: &Query,
         _account: Option<&str>,
         _limit: usize,
-        _before: Option<Datetime>,
+        _before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         let written = match self {
             Self::To(written) => written,
