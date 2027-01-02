@@ -20,6 +20,17 @@ pub struct StoreAt {
 }
 
 impl StoreAt {
+    /// Refuses `--store`, for a verb that works on the whole instance.
+    pub(crate) fn unnamed(&self) -> anyhow::Result<()> {
+        match &self.store {
+            Some(dir) => bail!(
+                "--store {} names one store, and this verb takes every chain of the instance file",
+                dir.display()
+            ),
+            None => Ok(()),
+        }
+    }
+
     /// `by_path` of the named directory, else `mounted` of the instance file, opened only then.
     pub(crate) fn or_instance<T>(
         &self,
