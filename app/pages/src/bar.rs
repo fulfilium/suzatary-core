@@ -105,7 +105,8 @@ impl Model {
         open.map(|o| Route::parse(&o.page.href).page())
     }
 
-    /// The first reading of the conversations pulls them all from the box, so the app's start never asks for it.
+    /// Reading the conversations opens the words of each, so the bar asks only where one is named: in Home, or over an
+    /// open conversation.
     fn reads_talks(&self) -> bool {
         let homes = self.beside.as_ref().map(|beside| &beside.homes);
         let home = matches!(
@@ -115,10 +116,9 @@ impl Model {
                 ..
             })
         );
-        let [_, _, secretary, ..] = destination::all();
         home || self
             .opened()
-            .any(|page| destination::of(&page) == secretary)
+            .any(|page| matches!(page, Page::Conversation { .. }))
     }
 
     /// What an open page is about, or a talk is about.
