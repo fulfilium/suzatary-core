@@ -1,5 +1,5 @@
-//! A Google calendar of an account whose mail is elsewhere: its cards over a real server, a
-//! scratch instance file and a scripted provider.
+//! A Google calendar signed in on its own, beside mail that is Proton's or Gmail's: its cards
+//! over a real server, a scratch instance file and a scripted provider.
 
 use crate::common;
 use common::scene::{Live, World, check, has, is, lacks, text};
@@ -65,6 +65,9 @@ mbsyncrc = "mbsyncrc"
 last_sync = "/tmp/suzatary-calendar-alone-last-sync.json"
 heartbeat = ".local/state/triage-heartbeat"
 
+"#;
+
+const PROTON: &str = r#"
 [[mail.accounts]]
 email = "ada@example.test"
 subdir = "ada-at-example-test"
@@ -73,6 +76,54 @@ channel = "proton"
 smtp_user = "ada@example.test"
 send_addresses = ["ada@example.test"]
 inbox_folders = ["Inbox"]
+"#;
+
+/// Ada's mail read through Gmail, whose sign-in asks Google for mail alone.
+const GMAIL: &str = r#"
+[[mail.accounts]]
+email = "ada@example.test"
+subdir = "ada-at-example-test"
+sync = "plugin"
+plugin = "gmail"
+inbox_folders = ["INBOX"]
+
+[[plugins]]
+name = "gmail"
+from = "data:plugins/gmail"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+origins = ["https://gmail.googleapis.com"]
+
+[[plugins.grants]]
+name = "PLUGIN_GMAIL_ACCOUNT"
+purpose = ["read", "send"]
+parts = ["mail"]
+origin = "https://gmail.googleapis.com"
+paths = ["/gmail/v1/"]
+[plugins.grants.flow]
+kind = "auth-code"
+authorize = "https://auth.example.test/authorize"
+token = "https://auth.example.test/token"
+client-id = "PLUGIN_GMAIL_CLIENT_ID"
+client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
+parts = [{ name = "mail", sentence = "its mail", scopes = ["https://www.googleapis.com/auth/gmail.modify"] }]
+"#;
+
+/// A table written by hand that adds events, through the grant of [`GMAIL`]'s mail.
+const INSERTS: &str = r#"
+[[plugins]]
+name = "googlecalendarinsert"
+from = "data:plugins/googlecalendarinsert"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+origins = ["https://www.googleapis.com"]
+
+[[plugins.grants]]
+name = "PLUGIN_GMAIL_ACCOUNT"
+purpose = ["send"]
+parts = ["mail"]
+origin = "https://www.googleapis.com"
+paths = ["/calendar/v3/calendars/"]
 "#;
 
 /// The box's secret store: what the cards write, and what a sign-in keeps.
@@ -154,19 +205,25 @@ impl std::ops::Deref for Scene {
 /// A started server whose provider answers each traded code with the next of `answers`. The
 /// GitHub tokens, which every deployment declares, are held, so each card is the calendar's.
 fn scene(tag: &str, answers: Vec<Resp>) -> Scene {
-    scene_of(tag, answers, World::ada(tag))
+    scene_of(tag, answers, World::ada(tag), PROTON)
 }
 
-/// [`scene`] served in `world`.
-fn scene_of(tag: &str, answers: Vec<Resp>, world: World) -> Scene {
+/// [`scene`] served in `world`, for a box whose mail is `mail`.
+fn scene_of(tag: &str, answers: Vec<Resp>, world: World, mail: &str) -> Scene {
     let path = suzatary_testkit::this_test().join(format!("calendar-{tag}.toml"));
-    std::fs::write(&path, INSTANCE).expect("a scratch instance");
+    std::fs::write(&path, format!("{INSTANCE}{mail}")).expect("a scratch instance");
     let secrets = Arc::new(SecretRecorder::new());
     for name in [
         suzatary_connect::settings::DATA_PUSH_TOKEN,
         suzatary_services::repos::TOKEN,
     ] {
         secrets.hold(name, "held");
+    }
+    // A mail connected already holds the client its sign-in was made with.
+    if mail.starts_with(GMAIL) {
+        for name in ["PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET"] {
+            secrets.hold(name, "held");
+        }
     }
     let edits = Arc::new(suzatary_cli::instance::InstanceEdits::new(
         path.clone(),
@@ -292,14 +349,32 @@ fn connect() -> Act {
     }
 }
 
-/// An account whose mail is Proton's gets its Google calendar by one card: the table alone is
-/// written, the sign-in asks to read calendars and nothing wider, and nothing asks again.
+/// An account whose mail's sign-in does not read its Google calendar gets it by one card: the
+/// table alone is written, the sign-in asks to read calendars and nothing wider, nothing asks
+/// again, and the mail's table stays as it was.
 #[test]
 fn a_calendar_alone_is_signed_in_by_its_card() {
-    let s = scene(
-        "signed",
+    for (tag, mail) in [("proton", PROTON), ("gmail", GMAIL)] {
+        signed_in_beside(tag, mail);
+    }
+}
+
+fn signed_in_beside(tag: &str, mail: &str) {
+    let s = scene_of(
+        tag,
         vec![granted(ADA, &format!("openid email {READONLY}"))],
+        World::ada(tag),
+        mail,
     );
+    let gmails = |file: &str| {
+        let file: toml::Table = toml::from_str(file).expect("toml");
+        (file.get("plugins").and_then(toml::Value::as_array).cloned())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|table| table["name"].as_str() == Some("gmail"))
+            .collect::<Vec<_>>()
+    };
+    let before = gmails(&s.file());
     common::asked(&s.fakes, "connect", connect());
     s.tapped("connect", 0, &json!({}), "acted");
     text(
@@ -309,7 +384,11 @@ fn a_calendar_alone_is_signed_in_by_its_card() {
     );
     // The component asks for JSON, so the table's sign-in admits the header it sends.
     let file: toml::Table = toml::from_str(&s.file()).expect("toml");
-    let table = file["plugins"][0].as_table().expect("the table").clone();
+    let table = (file["plugins"].as_array().expect("tables").iter())
+        .find(|table| table["name"].as_str() == Some("googlecalendar"))
+        .and_then(toml::Value::as_table)
+        .expect("the calendar's table")
+        .clone();
     let manifest = Manifest::from_table(table).expect("a manifest");
     let accept = ("Accept".to_owned(), "application/json".to_owned());
     Headers::admit(manifest.allowed(), vec![accept]).expect("declared");
@@ -321,6 +400,18 @@ fn a_calendar_alone_is_signed_in_by_its_card() {
     );
 
     s.given_a_client();
+    // The mail's line and the calendar's are one address's: the sign-in is drawn on the calendar's.
+    let (at, _) = s.card("auth_code");
+    // The card says which of the address's sign-ins it is: its mail is signed in already.
+    let card = common::reading(&s.base, SETUP.as_str(), &[])["proposals"][at].to_string();
+    assert!(
+        card.contains(&format!("The calendar of {ADA} is connected"))
+            && card.contains(&format!("Sign in for the calendar of {ADA}")),
+        "{card}"
+    );
+    let drawn = format!("proposal:{}/{at}\"", SETUP.as_str());
+    let holds = |group| json!(s.lines(Some(group))).to_string().contains(&drawn);
+    assert!(holds("calendar") && !holds("mail"), "{:?}", s.lines(None));
     let (at, location) = s.at_google();
     let asked = location.replace("%3A", ":").replace("%2F", "/");
     assert!(asked.contains(READONLY), "{asked}");
@@ -358,6 +449,7 @@ fn a_calendar_alone_is_signed_in_by_its_card() {
     let file = s.file();
     assert!(!file.contains(&format!("account = \"{ADA}\"")), "{file}");
     assert_eq!(file.matches("[[mail.accounts]]").count(), 1, "{file}");
+    assert_eq!(gmails(&file), before, "the mail's table is not touched");
 }
 
 /// A grant for another account, or without the calendar, is refused with words that say what to
@@ -401,7 +493,13 @@ fn a_wrong_or_narrower_grant_is_kept_nowhere() {
 /// for a link the box refuses.
 #[test]
 fn a_pasted_google_link_becomes_a_sign_in_and_the_card_that_asked_goes() {
-    let s = scene("pasted", Vec::new());
+    for (tag, mail) in [("pasted", PROTON), ("pasted-gmail", GMAIL)] {
+        pasted_beside(tag, mail);
+    }
+}
+
+fn pasted_beside(tag: &str, mail: &str) {
+    let s = scene_of(tag, Vec::new(), World::ada(tag), mail);
     let calendar = Connection::parse("ics", &["Work".to_owned()]).expect("a link");
     common::asked(
         &s.fakes,
@@ -507,9 +605,30 @@ fn a_signed_in_calendar_s_link_is_taken_out() {
 }
 
 /// A calendar signed in on its own is read only, so an event for it is refused in words that say
-/// where to add it, and no card is filed.
+/// where to add it, and no card is filed; where a table adds events for the account, it is filed.
 #[test]
 fn an_event_is_refused_for_a_calendar_the_box_only_reads() {
+    let refused = asked_for_an_event("reads-only", PROTON);
+    check(
+        "the verb says why, and files nothing",
+        &refused,
+        &[("/proposals", is(json!([])))],
+    );
+    assert!(
+        refused
+            .to_string()
+            .contains("has no permission to add to it"),
+        "{refused}"
+    );
+    check(
+        "a table that inserts still inserts",
+        &asked_for_an_event("inserts", &format!("{GMAIL}{INSERTS}")),
+        &[("/proposals/0/act/kind", is("calendar_event"))],
+    );
+}
+
+/// The conversation once an event is asked for the calendar signed in beside `mail`.
+fn asked_for_an_event(tag: &str, mail: &str) -> Value {
     let event = json!({
         "act": "calendar_event", "account": ADA, "provider": "google", "title": "Dentist",
         "start": "2026-10-20T14:00:00Z", "end": "2026-10-20T14:45:00Z",
@@ -520,20 +639,15 @@ fn an_event_is_refused_for_a_calendar_the_box_only_reads() {
             .to_string(),
         json!({ "say": "Add it in Google Calendar." }).to_string(),
     ]);
-    let tag = "reads-only";
-    let s = scene_of(tag, Vec::new(), World::ada(tag).model(model));
+    // The box lists the instance's mail account, as the deployed one does.
+    let mailbox = common::FakeMailbox::new().with_accounts(vec![ADA.to_owned()]);
+    let world = World::ada(tag)
+        .model(model)
+        .faked(|fakes| fakes.mailbox(mailbox));
+    let s = scene_of(tag, Vec::new(), world, mail);
     common::asked(&s.fakes, "connect", connect());
     s.tapped("connect", 0, &json!({}), "acted");
 
     let id = common::opened(&s.base, "The dentist");
-    let after = common::said(&s.base, &id, "put the dentist in my calendar");
-    check(
-        "the verb says why, and files nothing",
-        &after,
-        &[("/proposals", is(json!([])))],
-    );
-    assert!(
-        after.to_string().contains("has no permission to add to it"),
-        "{after}"
-    );
+    common::said(&s.base, &id, "put the dentist in my calendar")
 }

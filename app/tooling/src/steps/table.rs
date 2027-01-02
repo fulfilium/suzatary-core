@@ -91,6 +91,10 @@ pub const CRATE_READS: &[(&str, &str)] = &[
     ("suzatary-io-typeset", "app/api/tests/web"),
     ("suzatary-wasm", "app/io-chains/tests/fixtures/written-0.11"),
     ("suzatary-plugin", "app/io-mail/tests/fixtures"),
+    (
+        "suzatary-connect",
+        "app/cli/tests/support/googlecalendar.toml",
+    ),
     ("suzatary-tooling", "app/release.toml"),
     ("suzatary-tooling", "CHANGELOG.md"),
 ];

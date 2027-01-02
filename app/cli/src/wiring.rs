@@ -260,7 +260,8 @@ impl Opened {
             calendar: Clocked::new(instance.plugins.stores(), instance.persona.zone),
             secrets: Declared {
                 secrets: instance.secrets(),
-                tables: crate::commands::plugin::tables(instance),
+                configuration: InstanceEdits::of(instance),
+                effects: crate::commands::plugin::effects(instance),
                 asking,
             },
             web: WebAccess::of(instance),

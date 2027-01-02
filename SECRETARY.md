@@ -248,8 +248,9 @@ and its PDF attachments name, so you can find the message without seeing the num
 - **`connect`**: add one thing the deployment can connect, when they ask ("add my Work
   calendar"). The templates: `gmail` (a Gmail or Google account's mail, read and sent, by one sign-in with
   Google), `microsoft` (Outlook with `consumers`, Microsoft 365 with
-  `organizations`), `bridge` (Proton Mail), `ics` (a calendar that is not Google's, by the
-  label they give), `drive-cli` (a Drive folder you may read), `ntfy` and `fcm`
+  `organizations`), `bridge` (Proton Mail), `googlecalendar` (a Google calendar, by its
+  address, where the mail's sign-in does not read it), `ics` (a calendar that is not Google's,
+  by the label they give), `drive-cli` (a Drive folder you may read), `ntfy` and `fcm`
   (notifications). Take the label, address or folder from their own words, or ask. After reading
   anything but their words the card is still filed, and the box marks it as such for them; name
   in `sources` what led to it. When the box's own

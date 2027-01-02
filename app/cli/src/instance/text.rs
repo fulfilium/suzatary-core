@@ -2,7 +2,7 @@
 //! keeps every byte it does not name.
 
 use suzatary_connect::settings::EditError;
-use toml_edit::{ArrayOfTables, DocumentMut, Item, TableLike, Value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, TableLike, Value};
 
 pub(super) fn parse(text: &str) -> Result<DocumentMut, EditError> {
     text.parse()
@@ -45,6 +45,20 @@ pub(super) fn plugin_mut<'d>(
         .as_array_of_tables_mut()?
         .iter_mut()
         .find(|plugin| named(plugin, name))
+}
+
+/// Places `table` and every table under it after all that a file holds. One parsed from another
+/// text keeps its place there, and would be written between the tables of this one, which would
+/// then read as its own.
+pub(super) fn placed_last(table: &mut Table) {
+    table.set_position(usize::MAX);
+    for (_, item) in table.iter_mut() {
+        match item {
+            Item::Table(under) => placed_last(under),
+            Item::ArrayOfTables(under) => under.iter_mut().for_each(placed_last),
+            Item::None | Item::Value(_) => {}
+        }
+    }
 }
 
 /// `table` appended to the list of tables `key` of `parent`, as that list is spelled (tables,

@@ -598,7 +598,9 @@ one again.
 
 A Google calendar takes no link: the person adds "a Google calendar, by signing in with
 Google", whether or not Google has their mail, and the box asks Google for reading calendars
-alone. The Google choice appears only on a box that holds the `googlecalendar` bundle, which
+alone. The calendar's sign-in is its own, with its own client, even where their mail's is
+Google's too. Only a mail table written by hand to ask Google for `calendar.readonly` reads the
+calendar already, and the box then says so. The Google choice appears only on a box that holds the `googlecalendar` bundle, which
 a new box does not. Ask which company holds the calendar before you offer either.
 
 For every other calendar the app ships the connector `ics`, a `source` that reads secret iCal
