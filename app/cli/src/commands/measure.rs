@@ -7,8 +7,6 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use inputs::{Failed, Github};
-use prodrome_data::instant::Instant;
-use prodrome_data::literal::ProdromeError;
 use suzatary_api::authored::{self, Levelling};
 use suzatary_base::capability::Clock as _;
 use suzatary_io_local::clock::SystemClock;
@@ -36,8 +34,6 @@ enum Unset {
     Unread(#[from] Unread),
     #[error(transparent)]
     Input(#[from] Failed),
-    #[error(transparent)]
-    Store(#[from] ProdromeError),
 }
 
 pub fn run(path: &Path) -> anyhow::Result<()> {

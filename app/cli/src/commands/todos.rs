@@ -2,7 +2,6 @@
 //! and the agent's dedup read; an unconfirmed triage-authored todo is marked where it stands,
 //! never moved or sunk.
 
-use std::num::NonZeroU32;
 use std::path::Path;
 
 use anyhow::bail;
