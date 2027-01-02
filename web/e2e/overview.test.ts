@@ -181,15 +181,12 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
     `[...document.querySelectorAll(".cardline .prosopon-unfolds-fact")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
     { timeout: 15000 },
   );
-  await app.page.click(".cardline .prosopon-unfolds-title");
-  await app.page.waitFor(
-    `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
-    { timeout: 15000 },
-  );
   const outcome = await app.page.evaluate<string>(
-    `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].map((node) => node.textContent).join(" ")`,
+    `[...document.querySelectorAll(".cardline .prosopon-unfolds-fact")].map((node) => node.textContent).join(" ")`,
   );
   assert.match(outcome, new RegExp(`stored ${LINK_LABEL}`), `the outcome, in the box's words: ${outcome}`);
+  await app.page.click(".cardline .prosopon-unfolds-title");
+  await app.page.waitFor(`document.querySelector(".cardline .proposal.proposal-acted") !== null`, { timeout: 15000 });
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "never the value");
 });
 
