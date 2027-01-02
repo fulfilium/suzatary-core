@@ -18,18 +18,19 @@ pub(crate) enum Lies {
 /// A card on its way is still `Standing` here, so it is whole.
 #[must_use]
 pub(crate) fn lies(row: &ProposalRow) -> Lies {
+    // A session that runs or has reported can still be dropped, whatever the card's own state says.
+    if matches!(
+        row.coding,
+        Some(CodingSession::Fired { .. } | CodingSession::Reported { .. })
+    ) {
+        return Lies::Whole;
+    }
     match row.state {
         ProposalState::Standing
+        | ProposalState::Started
         | ProposalState::Failed
         | ProposalState::Refused
         | ProposalState::Unfinished => Lies::Whole,
-        ProposalState::Started => match &row.coding {
-            // A session that runs or has reported can still be dropped.
-            None | Some(CodingSession::Fired { .. } | CodingSession::Reported { .. }) => {
-                Lies::Whole
-            }
-            Some(CodingSession::Merged { .. } | CodingSession::Dropped { .. }) => Lies::Over,
-        },
         ProposalState::Sent
         | ProposalState::Applied
         | ProposalState::Acted
