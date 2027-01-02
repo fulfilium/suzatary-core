@@ -152,6 +152,11 @@ impl std::ops::Deref for Scene {
 /// A started server whose provider answers each traded code with the next of `answers`. The
 /// GitHub tokens, which every deployment declares, are held, so each card is the calendar's.
 fn scene(tag: &str, answers: Vec<Resp>) -> Scene {
+    scene_of(tag, answers, World::ada(tag))
+}
+
+/// [`scene`] served in `world`.
+fn scene_of(tag: &str, answers: Vec<Resp>, world: World) -> Scene {
     let path = suzatary_testkit::this_test().join(format!("calendar-{tag}.toml"));
     std::fs::write(&path, INSTANCE).expect("a scratch instance");
     let secrets = Arc::new(SecretRecorder::new());
@@ -172,7 +177,7 @@ fn scene(tag: &str, answers: Vec<Resp>) -> Scene {
         wall: Wall::System,
     };
     let (held, declared) = (Arc::clone(&secrets), Arc::clone(&edits));
-    let live = World::ada(tag)
+    let live = world
         .faked(|fakes| fakes.configuration(edits))
         .served_over(move |fakes, server| {
             server
@@ -215,8 +220,10 @@ impl Scene {
             .iter()
             .enumerate()
             .find(|(_, card)| card["state"] == "standing" && card["act"]["kind"] == kind)
-            .map(|(at, card)| (at, card["proposal"].as_str().expect("an id").to_owned()))
-            .unwrap_or_else(|| panic!("no standing {kind} card: {read}"))
+            .map_or_else(
+                || panic!("no standing {kind} card: {read}"),
+                |(at, card)| (at, card["proposal"].as_str().expect("an id").to_owned()),
+            )
     }
 
     fn standing(&self) -> Vec<Value> {
@@ -328,6 +335,21 @@ fn a_calendar_alone_is_signed_in_by_its_card() {
             .any(|(name, _)| name == "PLUGIN_GOOGLECALENDAR_ACCOUNT"),
         "the grant is kept"
     );
+
+    // Taken out again, the table goes and the mail stays.
+    let Act::Connect { connection } = connect() else {
+        unreachable!("a connect act")
+    };
+    common::asked(&s.fakes, "disconnect", Act::Disconnect { connection });
+    s.read(
+        "the card offers no mail to delete: the address's mail is another connection's",
+        "disconnect",
+        &[("/proposals/0/act/cached", is("nothing"))],
+    );
+    s.tapped("disconnect", 0, &json!({}), "acted");
+    let file = s.file();
+    assert!(!file.contains(&format!("account = \"{ADA}\"")), "{file}");
+    assert_eq!(file.matches("[[mail.accounts]]").count(), 1, "{file}");
 }
 
 /// A grant for another account, or without the calendar, is refused with words that say what to
@@ -431,5 +453,37 @@ fn a_signed_in_calendar_s_link_is_taken_out() {
     assert!(
         standing.iter().all(|card| card["act"]["kind"] != "connect"),
         "{standing:?}"
+    );
+}
+
+/// A calendar signed in on its own is read only, so an event for it is refused in words that say
+/// where to add it, and no card is filed.
+#[test]
+fn an_event_is_refused_for_a_calendar_the_box_only_reads() {
+    let event = json!({
+        "act": "calendar_event", "account": ADA, "provider": "google", "title": "Dentist",
+        "start": "2026-10-20T14:00:00Z", "end": "2026-10-20T14:45:00Z",
+        "why": "Ada asked for it", "sources": "briefing:2026-09-02",
+    });
+    let model = common::FakeModel::saying_owned([
+        json!({ "say": "One moment.", "calls": [{ "verb": "propose_act", "args": event }] })
+            .to_string(),
+        json!({ "say": "Add it in Google Calendar." }).to_string(),
+    ]);
+    let tag = "reads-only";
+    let s = scene_of(tag, Vec::new(), World::ada(tag).model(model));
+    common::asked(&s.fakes, "connect", connect());
+    s.tapped("connect", 0, &json!({}), "acted");
+
+    let id = common::opened(&s.base, "The dentist");
+    let after = common::said(&s.base, &id, "put the dentist in my calendar");
+    check(
+        "the verb says why, and files nothing",
+        &after,
+        &[("/proposals", is(json!([])))],
+    );
+    assert!(
+        after.to_string().contains("has no permission to add to it"),
+        "{after}"
     );
 }
