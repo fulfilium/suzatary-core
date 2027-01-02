@@ -819,7 +819,7 @@ wanted() {
     grep -qE "E2E_(BASE_${1^^}\b|${1^^}_)" "${sources[@]}"
   fi
 }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before copied long)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before copied long ended)
 # Journey 8 (web/e2e/journeys.test.ts) runs over a copy of the box's stores; the tree half sets none.
 [[ -z "${SUZATARY_E2E_COPY:-}" ]] || fixtures+=(copy)
 chosen=()
@@ -851,6 +851,8 @@ lines_shape=(
 begin lines && start lines --stock lone "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 # web/e2e/longlist.test.ts: a priced list whose whole fold is more than a tab keeps.
+# web/e2e/takenback.bench.ts: one conversation of cards the box took back.
+begin ended && start ended --taken-back "${SUZATARY_E2E_TAKEN_BACK:-300}"
 begin long && start long --stock planned --todos life=600,why=400
 begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
