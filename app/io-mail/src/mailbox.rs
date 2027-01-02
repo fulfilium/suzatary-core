@@ -321,7 +321,7 @@ impl Notmuch {
         let from = before.map(|cursor| stamp_of(cursor.date()));
         let below = match from {
             None => query.to_owned(),
-            Some(at) => format!("({query}) and date:@0..@{at}"),
+            Some(at) => narrowed(query, &format!("date:@0..@{at}")),
         };
         let above = from.map_or_else(String::new, |at| format!("@{}", at + COPIES_APART));
         let state = self.load_state()?;
@@ -333,7 +333,8 @@ impl Notmuch {
                 Some(oldest) if !exhausted => self.stamp(oldest)?,
                 Some(_) | None => 0,
             };
-            let messages = self.load_messages(&format!("({query}) and date:@{floor}..{above}"))?;
+            let messages =
+                self.load_messages(&narrowed(query, &format!("date:@{floor}..{above}")))?;
             let rows: Vec<MailRow> = newest(messages, None)
                 .iter()
                 .map(|m| row_of(m, state.as_ref()))
@@ -745,7 +746,16 @@ pub(crate) fn by_id_query<'a>(ids: impl IntoIterator<Item = &'a str>) -> String 
 fn scoped_query(query: &str, account: Option<&MailAccount>) -> String {
     match account {
         None => query.to_owned(),
-        Some(a) => format!("({query}) and ({})", a.query()),
+        Some(a) => narrowed(query, &format!("({})", a.query())),
+    }
+}
+
+/// The letters of `query` that `term` holds too. `*` is every letter only when it stands alone.
+fn narrowed(query: &str, term: &str) -> String {
+    if query.trim() == "*" {
+        term.to_owned()
+    } else {
+        format!("({query}) and {term}")
     }
 }
 
@@ -1602,5 +1612,9 @@ mod tests {
             }
             assert_eq!(paged, whole, "pages of {size}");
         }
+
+        let every = Query::new("*").expect("a query");
+        let found = mailbox.search(&every, None, 50, None).expect("a search");
+        assert_eq!(found, whole, "a search for every letter");
     }
 }

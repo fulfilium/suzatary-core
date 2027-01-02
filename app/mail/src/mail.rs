@@ -58,7 +58,7 @@ pub struct MailRow {
     pub sender: String,
     /// The Subject, RFC 2047 decoded.
     pub subject: String,
-    /// The instant it was written at, `None` when its Date header would not parse (`""` on the
+    /// The instant it was written at, `None` when notmuch reads no instant after 1970 in its Date header (`""` on the
     /// wire).
     #[serde(with = "date")]
     #[ts(type = "string")]
