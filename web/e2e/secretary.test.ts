@@ -268,18 +268,30 @@ app.scene("a proposal card shows the exact text that would be sent, and the tap 
     await app.page.evaluate<string>(`document.querySelector(".proposalconfirm").textContent`),
     new RegExp(counsel.email.replace(/\./g, "\\.")),
   );
-  await app.page.click(".proposal .act-send.confirming");
-  await app.page.waitFor(`document.querySelector(".proposal-sent") !== null`, { timeout: 15000 });
-
   // `$SUZATARY_E2E_SENT` holds one line per message that would have gone.
   const recorded = process.env["SUZATARY_E2E_SENT"] ?? "";
   assert.notEqual(recorded, "", "the suite names a recorder file");
   // Counted by subject: the recorder is shared with the Inbox's retry scenes.
-  const lines = readFileSync(recorded, "utf8")
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT);
+  const gone = (): readonly string[] =>
+    (existsSync(recorded) ? readFileSync(recorded, "utf8") : "")
+      .split("\n")
+      .filter(Boolean)
+      .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT);
+  // The box's drawing of the card reaches the page only once the mail has gone.
+  const release = await app.page.holdRequests(["/api/secretary/drawn"]);
+  try {
+    await app.page.click(".proposal .act-send.confirming");
+    for (let waited = 0; gone().length === 0 && waited < 30000; waited += 100) await new Promise((done) => setTimeout(done, 100));
+    await app.page.untilHeld();
+  } finally {
+    await release();
+  }
+  await app.page.waitFor(`document.querySelector(".proposal-sent") !== null`, { timeout: 15000 });
+  const page = await app.page.evaluate<string>(`document.body.innerText`);
+  assert.equal(/\d+ updates? · Show/.test(page), false, "the outcome of the person's own tap is no notice");
+  assert.equal(/\bUndo\b/.test(page), false, "a sent mail offers no way back");
+
+  const lines = gone();
   assert.equal(lines.length, 1, "exactly one message would have gone");
   const sent = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
   assert.deepEqual(sent["to"], [counsel.email]);

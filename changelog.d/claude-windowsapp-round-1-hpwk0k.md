@@ -12,3 +12,7 @@
 
 - "Beside…", and the second Secretary in the bar: what you open stands beside what was there where the screen has room.
 - The arrangement of pages a device kept from before this version: the app opens at Todos, once.
+
+### Fixed
+
+- A card shows what became of it as soon as the box has done it. Until now a mail that had gone could still offer "Undo" for some seconds.
