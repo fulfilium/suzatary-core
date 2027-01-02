@@ -713,8 +713,6 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`(() => { const f = document.getElementById("edit-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
       await page.type(`#serves-missed-${long}`, "31");
-      await page.click(EDIT_SAVE);
-      await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
       await snap("moves-form-date");
       await page.type(`#serves-missed-${near}`, "53");
       await centre(".serves");
@@ -770,8 +768,7 @@ const SHOTS: readonly Shot[] = [
         await snap(`moves-ended-${verb}`);
         const level = verb === "cancel" ? "40%" : "80%";
         await page.navigate(`${WRITE_BASE}/#/todo/${goal}`);
-        await page.waitFor(`document.querySelector(".pricebox")?.textContent.includes("${level}") === true`, { timeout: 30000 });
-        await page.evaluate(`document.querySelector(".whytree").scrollIntoView({ block: "center" })`);
+        await page.waitFor(`document.querySelector("#view")?.textContent.includes("Why this number, ${level.replace("%", ".0%")}") === true`, { timeout: 30000 });
         await snap(`moves-ended-${verb}-goal`);
       }
     },

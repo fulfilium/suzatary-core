@@ -34,7 +34,8 @@ struct Component {
     members: &'static [&'static str],
 }
 
-/// The end of an action's time, in days from now, and the level a missed one leaves.
+/// The end of an action's time, in days from now, and the level a missed one leaves its first
+/// situation: one deadline has one say, so the others follow from it.
 #[derive(Clone, Copy)]
 struct Due {
     days: i64,
@@ -323,14 +324,18 @@ impl Plan {
     /// the level once that has passed.
     fn moving(action: &Action, now: fpl::Instant) -> anyhow::Result<Moving> {
         let missed = action.due.map(|due| Level::new(due.missed)).transpose()?;
-        let links = action.moves.iter().map(|(situation, done)| {
-            Ok(MoveEdit::Set(Link {
-                goal: TodoId::new(*situation)?,
-                now: None,
-                done: Some(Level::new(*done)?),
-                missed,
-            }))
-        });
+        let links = action
+            .moves
+            .iter()
+            .enumerate()
+            .map(|(place, (situation, done))| {
+                Ok(MoveEdit::Set(Link {
+                    goal: TodoId::new(*situation)?,
+                    now: None,
+                    done: Some(Level::new(*done)?),
+                    missed: missed.filter(|_| place == 0),
+                }))
+            });
         Ok(Moving {
             todo: action.id.clone(),
             edits: links.collect::<anyhow::Result<_>>()?,
