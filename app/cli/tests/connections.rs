@@ -631,8 +631,8 @@ fn a_google_calendar_s_link_is_never_stored() {
                 ("/proposals", Want::Len(1)),
             ],
         );
-    // A connected account's calendar link is retired by a card of its own; one not connected is
-    // refused and asks for nothing.
+    // A connected account's calendar link is retired by a card of its own. This release has no
+    // Google sign-in, so one not connected is refused and asks for nothing.
     s.tap(setup, 0, &google("ada%40example.test")).expect(
         200,
         &[
