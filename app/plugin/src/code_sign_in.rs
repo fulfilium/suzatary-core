@@ -100,7 +100,8 @@ impl CodeSignIn {
             return Err(OauthError::Refused {
                 code: "no_part".to_owned(),
                 description: format!(
-                    "the provider granted none of the {} the box asked for",
+                    "the provider granted none of the {} the box asked for (allow it on the \
+                     provider's page)",
                     self.asked.iter().cloned().collect::<Vec<_>>().join(", ")
                 ),
             });
