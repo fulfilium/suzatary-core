@@ -119,8 +119,8 @@ impl Holds for TriageSurface {
         exist (`context` lists each with its level now and its last reason). `+filing=0.7` \
         says that `filing` stands at 0.7 once this todo is done and all else is as it is \
         now, so the level must be above the one `filing` has now; the further above, the more \
-        the todo is worth. `+filing=0.7/0.4` also says that `filing` stands at 0.4 if the todo \
-        misses its deadline; a todo with a `due` needs that second level for each goal. Terms \
+        the todo is worth. `+filing=0.7/0.4` also says that `filing` stands at 0.4 once the \
+        deadline has passed; a todo with a `due` needs that second level for each goal. Terms \
         are separated by commas. `due`: the deadline of the todo, a day. You declare no \
         situation and do not set the level that one has now: the secretary does. A todo with no `moves` \
         moves no situation and has no price.\n\

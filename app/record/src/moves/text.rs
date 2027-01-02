@@ -1,7 +1,7 @@
 //! The text a person or a model writes a todo's moves in, parsed once into the edit types.
 //!
 //! `+goal=0.7` states the level of the goal once the todo is done, `+goal=0.5..0.7` also its level
-//! now, and `+goal=0.7/0.4` also its level if the todo misses its deadline. A level that is left out,
+//! now, and `+goal=0.7/0.4` also its level once the deadline has passed. A level that is left out,
 //! as in `+goal=0.5..` or `+goal=/0.4`, stays as it is. `-goal` drops the link. Terms are
 //! comma-separated.
 

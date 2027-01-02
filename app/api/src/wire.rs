@@ -451,7 +451,7 @@ pub struct Levelled {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "edit", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Gives {
-    /// The level of the goal now, once the todo is done, and if the todo misses its deadline. One
+    /// The level of the goal now, with the todo done, and once the deadline has passed. One
     /// that is absent is not said.
     Set {
         goal: String,

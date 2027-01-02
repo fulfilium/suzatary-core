@@ -212,26 +212,21 @@ A MOVE links a todo to a situation and states a level: `+filing=0.7` says that `
 prints for it now: the open todo holds the situation down by that much. `due` is the
 todo's deadline. A todo with one also needs, for each situation, the level once the deadline has
 passed: `+filing=0.7/0.4`. Name only situations `context` lists. Two ways to do the same thing are
-one todo: each open todo on a situation holds it down on its own, and a link is refused when all
-of them done would put the situation above 100%. You declare no situation and do
-not set the level one has now: the secretary does.
+one todo: a link is refused when all todos done would put the situation above 100%. You declare no
+situation and do not set the level one has now: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
 for a missed deadline (`/<level>`) must still encode the STAKES. A trivial dated item — an RSVP, a
 dining form, a survey with a cutoff — leaves its situation at 60%+ even on its last day
-(the owner, 2026-08-25: "dining preferences is not urgent no matter what"). If
-missing the deadline would genuinely hurt, a low level; if it would merely be moot,
-a high one.
+(the owner, 2026-08-25: "dining preferences is not urgent no matter what"). A deadline
+that hurts when missed: a low level; one merely moot: a high one.
 
 To revisit one you or an earlier run wrote: **`todo_show(todo_id)`** returns its
 current fields, and **`todo_update(todo_id, ...)`** changes only the ones you
-name. Changing a cycle requires a fresh `rationale` — a change without a
-reason is exactly the edit that loses the information. `clear_waiting_on=True`
+name. Changing a cycle requires a fresh `rationale`. `clear_waiting_on=True`
 unblocks; that is the usual update, when a reply resolves what a todo was
-waiting on. When a todo already has a `detail`, use `detail_append` — never
-`detail` — to add a fact under it: `detail` replaces the field wholesale and
-would flatten any markup already there, while `detail_append` keeps it and
-adds your sentence as a new paragraph.
+waiting on. When a todo already has a `detail`, add a fact with `detail_append`, which keeps it and
+adds a paragraph; `detail` replaces the whole field.
 
 ## Context you are given
 **`context()`** is your first call: this file, the exact vocabularies the
@@ -268,9 +263,8 @@ A todo's lifecycle state is the chain's fold, never a field you write.
 
 To close, cancel, or reopen a todo you author or find, call the **`record`** MCP
 verb: `record("completed" | "cancelled" | "moot" | "reopened", "<todo-id>", note: "...")`.
-`cancelled` says that nobody will do it, and the situations it holds down stay where they are.
-`moot` says that nothing is lost without it (the other side solved it, the event is off), and they
-rise as if it were done. When the mail does not say which, use `cancelled`.
+`cancelled`: nobody will do it, and its situations stay where they are. `moot`: nothing is lost
+without it (the event is off), and they rise. When the mail does not say which, use `cancelled`.
 Each one goes onto the todo's CARD, not onto the chain: it changes
 nothing until {{persona.name}} taps the card. A `record` on a todo you added in an
 open card joins that card, after the add, so one tap adds it and closes it.

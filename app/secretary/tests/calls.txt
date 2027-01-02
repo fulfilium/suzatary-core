@@ -85,7 +85,7 @@ agent record [chain garbled] refused 404: no chain named '?' — this deployment
 agent record [kind missing] refused 400: kind is required
 agent record [kind null] refused 400: invalid type: unit value, expected a string
 agent record [kind mistyped] refused 400: invalid type: integer `7`, expected a string
-agent record [kind garbled] refused 400: kind must be one of completed, cancelled, reopened or tended, got '?'
+agent record [kind garbled] refused 400: kind must be one of completed, cancelled, moot, reopened or tended, got '?'
 agent record [note given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [note null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [note mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -753,7 +753,7 @@ secretary record [chain garbled] refused 404: no chain named '?' — this deploy
 secretary record [kind missing] refused 400: kind is required
 secretary record [kind null] refused 400: invalid type: unit value, expected a string
 secretary record [kind mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary record [kind garbled] refused 400: kind must be one of completed, cancelled, reopened or tended, got '?'
+secretary record [kind garbled] refused 400: kind must be one of completed, cancelled, moot, reopened or tended, got '?'
 secretary record [note given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary record [note null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary record [note mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -970,12 +970,12 @@ secretary propose_changes [tend] answered {"acts":1,"chain":"life","next":"The o
 secretary propose_changes [cancel] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
 secretary propose_changes [reprice no price] refused 400: act 1: level is required
 secretary propose_changes [reprice no rationale] refused 400: act 1: level is required
-secretary propose_changes [unknown act] refused 400: act 1: no act named 'fly' — an act is one of add, update, complete, cancel, reopen, tend, reprice, situation, moves, members, note
+secretary propose_changes [unknown act] refused 400: act 1: no act named 'fly' — an act is one of add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members, note
 secretary propose_changes [act missing] refused 400: act 1: act is required
 secretary propose_changes [todo missing] refused 400: act 1: todo is required
 secretary propose_changes [todo_id instead] refused 400: act 1: todo is required
 secretary propose_changes [not an object] refused 400: acts[0] must be an object with an `act` field
-secretary propose_changes [empty] refused 400: a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice, situation, moves, members or note
+secretary propose_changes [empty] refused 400: a changeset names at least one act — add, update, complete, cancel, moot, reopen, tend, reprice, situation, moves, members or note
 secretary propose_changes [not an array] refused 400: acts must be an array of acts, each one an object with an `act` of add, update, complete, cancel, tend, reprice, situation, moves, members or note
 secretary withdraw_proposal [valid] refused 404: conversation default has no proposal 3 (it has 0)
 secretary withdraw_proposal [index missing] refused 400: index is required

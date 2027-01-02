@@ -95,7 +95,7 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
                           mail's own content as `show` would answer it. Read the list once, as \
                           SECRETARY.md's \"Sweeping the open list\" says, and look for three \
                           things. (1) MAIL: the mail plainly says a todo is done or moot. \
-                          `complete` or `cancel` it, with the `mail:<hash>` in `sources`. (2) THE \
+                          `complete` it, or `moot` it, with the `mail:<hash>` in `sources`. (2) THE \
                           SAME REQUEST TWICE: two todos ask for the same act about the same \
                           matter, so that doing one leaves nothing to do in the other. A similar \
                           title is not that. Read both whole before you decide. `cancel` the one \

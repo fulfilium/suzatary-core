@@ -54,20 +54,22 @@ impl Verb for ProposeChanges {
         repricing across rows. When in doubt, propose. SECRETARY.md has the \
         rule.\n\n\
         `acts` is an ARRAY of objects, each with an `act` of add, update, \
-        complete, cancel, tend, reprice, situation, moves, members or note and a `todo` naming the id — `todo` \
+        complete, cancel, moot, tend, reprice, situation, moves, members or note and a `todo` naming the id — `todo` \
         on EVERY act, not `todo_id`. An `add` takes `body` and `rationale` \
         and, for a chore, a cycle (`recur_every_days` or `periodic_every_days` with \
         `cycle_from_priority` and `cycle_to_priority`, exactly as on todo_add), \
         plus `kind`, `detail`, `waiting_on`, `parent` (as on todo_add); an `update` takes only \
-        what changes; `complete`, `cancel` and `tend` (a pass at a recurring \
-        todo, which stays open) take an optional `note`; a `reprice` sets a SITUATION's level (a todo of kind \
+        what changes; `complete`, `cancel`, `moot` and `tend` (a pass at a recurring \
+        todo, which stays open) take an optional `note`. Nobody will do the todo after a `cancel` or a \
+        `moot`: its goals stay where they are after a `cancel`, and rise after a `moot`, which says \
+        that nothing is lost without it; a `reprice` sets a SITUATION's level (a todo of kind \
         situation, a fact with a level): `level` as a whole percentage ('35%') and `rationale`, the \
         reason for it; a `situation` declares one, with `todo` its new id, `title` (Typst markup), \
         `component` (the group that holds it), `level` ('70%') and `why`, in one act; a `moves` \
         states what a todo does for its goals: `moves` is the text `+s=0.7,+t=0.6/0.3,-u`. \
         `+s=0.7` links the todo to the situation s and says that s stands at 0.7 once the todo is \
         done, all else as it is now, so the level is above the one s has now; `/0.3` is the level \
-        of the situation if the todo misses its deadline, and a todo with a deadline needs it for \
+        of the situation once the deadline has passed, and a todo with a deadline needs it for \
         each goal; `-u` drops the link. `due` is a day or `none` (absent keeps the deadline) and \
         `why` the reason. Completing the todo raises its goals by itself: propose no `reprice` \
         for it; a `members` names a GROUP as its `todo` and the todos to attach to \
