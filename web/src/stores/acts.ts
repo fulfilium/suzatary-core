@@ -44,13 +44,13 @@ export namespace acts {
   // The word of this device's key for the key of a phone app, which the tap that says yes to it carries.
   export const vouch = async (writes_as: string, key: string) => ({ type: "Endorsed", ...(await storesync.vouch(writes_as, key)) })
 
-  // Resolves once the replica holds the write, a change with its row and the todo it is about; rejects in the words of
+  // Resolves once the replica holds the write, a change with its row; rejects in the words of
   // whatever refused to keep it.
   export const keep = async (a: Act): Promise<Kept> => {
     switch (a.type) {
       case "Write": {
-        const { row, todo } = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
-        return todo === null ? { row } : { row, todo }
+        const { row } = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
+        return { row }
       }
       case "Topic":
         await storesync.decide({ type: "Topic", write: a.write }, time.moment(), 0)
@@ -72,6 +72,6 @@ export namespace acts {
     }
   }
 
-  type Kept = { readonly row?: string; readonly todo?: string }
+  type Kept = { readonly row?: string }
 }
 export default acts

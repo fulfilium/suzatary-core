@@ -1072,7 +1072,7 @@ impl Model {
         view! { Div "todohead" [
             self.fulfil(e),
             body,
-            view! { Code "todoid" [e.todo.as_str()] },
+            e.authored.is_none().then(|| view! { Code "todoid" [e.todo.as_str()] }),
             chips(e),
             self.held_by(),
             note.map(|n| told("", n)),

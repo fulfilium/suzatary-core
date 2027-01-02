@@ -128,11 +128,7 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
   );
 
   await app.page.navigate(`${WRITE_BASE}/#/todo/e2echangesettest`);
-  await app.page.waitFor(`document.querySelector(".todoid") !== null`, { timeout: 15000 });
-  assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".todoid").textContent`),
-    "e2echangesettest",
-  );
+  await app.page.waitFor(`document.querySelector(".todoview .todolead") !== null`, { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".chip.done")?.textContent ?? ""`),
     /completed/i,
