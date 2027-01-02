@@ -113,7 +113,7 @@ const KEPT: [Kept; 6] = [
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Fold,
-    Added,
+    Added(Added),
     Act(parts::Asked),
     Reread,
     Priced,
@@ -123,6 +123,13 @@ pub enum Ask {
     NewDate(String),
     /// The edit of this todo.
     Edited(String),
+}
+
+/// What the notice of a new todo says, fixed by the page that sends its write.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Added {
+    pub title: String,
+    pub under: Option<Parent>,
 }
 
 viewtree::kinded!(Ask: Fold, Added, Act, Reread, Priced, Level, NewDate, Edited);
@@ -153,8 +160,8 @@ enum Setup {
     Unfinished { done: usize, of: usize },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Parent {
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Parent {
     todo: String,
     title: String,
 }
@@ -820,6 +827,11 @@ impl Model {
                 vec![alert(why)]
             }
             Ok(price) => {
+                let added = Added {
+                    title: parts::title_of(body),
+                    // A restored draft may have named its goal before the fold was read.
+                    under: s.parent.as_ref().map(|p| self.parent_of(p.todo.clone())),
+                };
                 let todo = NewTodo {
                     fields: TodoFields {
                         body: body.to_owned(),
@@ -836,7 +848,7 @@ impl Model {
                 self.sheet.said.1.edited();
                 self.adding = Adding::Writing;
                 vec![runtime::act(
-                    Ask::Added,
+                    Ask::Added(added),
                     Act::Write {
                         chain: self.chain.clone(),
                         when: When::Now,
@@ -1108,8 +1120,8 @@ impl Model {
                 }
                 Err(words) => self.late.refused(&todo, words),
             },
-            Ask::Added => match answered::<Written>(answer) {
-                Ok(Written { todo, .. }) => self.added(todo.as_deref()),
+            Ask::Added(added) => match answered::<Written>(answer) {
+                Ok(Written { .. }) => self.added(added),
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = (About::Whole, Refusal::default());
@@ -1125,20 +1137,15 @@ impl Model {
         }
     }
 
-    /// The tab keeps the todo: the sheet goes down and says so, by its id where it has one.
-    fn added(&mut self, todo: Option<&str>) -> Vec<Fx> {
+    /// The tab keeps the todo: the sheet goes down and the notice names it.
+    fn added(&mut self, Added { title, under }: Added) -> Vec<Fx> {
         self.adding = Adding::Typing;
-        let named = todo.unwrap_or("the todo");
-        let said = match &self.sheet.parent {
-            Some(p) => format!("added {named} under {}", p.todo),
-            None => format!("added {named}"),
+        let what = match &under {
+            Some(goal) => format!("added under {}", parts::clipped(&goal.title)),
+            None => "added".to_owned(),
         };
-        let group = self
-            .sheet
-            .parent
-            .as_ref()
-            .map(|p| p.todo.clone())
-            .filter(|g| self.holds_group(g));
+        let said = parts::notice_of(&what, &title);
+        let group = under.map(|g| g.todo).filter(|g| self.holds_group(g));
         self.sheet.open_on(String::new());
         if let Some(group) = &group {
             self.last.clone_from(group);

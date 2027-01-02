@@ -45,9 +45,8 @@ export namespace storeset {
   export type Line = Sealing
   // A line kept: its conversation, and the name of the words said in it, null where the tab could not spell them.
   export type LineTold = { readonly conversation: string; readonly line: string | null }
-  // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
-  // the id the core gave it.
-  export type Decided = { readonly row: string; readonly todo: string | null }
+  // The row the journal keeps a decision under.
+  export type Decided = { readonly row: string }
   // What a device this person trusts says of a new one: its own key, and its signature over the new key's registration.
   export type Vouched = { readonly key: string; readonly signature: string }
   // The stream reads the lines and the topics, never the asks, so it does not wait for their restore.
@@ -127,8 +126,6 @@ export namespace storeset {
     readonly lends: (chain: string) => decisions.Lends
     readonly handOver: (chain: string) => Promise<void>
     readonly first: () => Promise<Todos>
-    // The todo the first of the unsent changes `names` is about.
-    readonly todoOf: (chain: string, names: readonly string[]) => string | null
   }
 
   export const of = (
@@ -477,7 +474,6 @@ export namespace storeset {
     const hearsAsks = (): void => void readies.Asks.get().catch(() => {})
 
     const decide = async (chosen: decisions.Chosen, at: string, actor: string, holdMs: number): Promise<Decided> => {
-      let todo: string | null = null
       if (chosen.type === "Ask") hearsAsks()
       else if (chosen.type !== "Write") void readies.All.get().catch(() => {})
       const begun = performance.now()
@@ -487,12 +483,11 @@ export namespace storeset {
       say({ type: "Wrote", names: [id] })
       if (decisions.isForm(chosen)) {
         const spelling = performance.now()
-        const formed = await decided.formed(place, id)
-        if (place.type === "Chain" && formed.type === "Spelled") todo = chains.todoOf(place.chain, formed.names)
+        await decided.formed(place, id) // throws the core's words for a form it refuses
         measure("write:spelled", spelling, { store })
       }
       void handOver(place).catch(() => {})
-      return { row: id, todo }
+      return { row: id }
     }
 
     const asked = async (): Promise<string> => {
