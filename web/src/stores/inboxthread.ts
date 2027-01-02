@@ -26,6 +26,8 @@ export namespace inboxthread {
     readonly drawn: () => Promise<InboxThread>
     // This device's taps that the box has not answered; none before the store is open.
     readonly taps: () => readonly OwnTap[]
+    // Resolves once the store holds what the pages kept before the call.
+    readonly caughtUp: () => Promise<void>
     // Those that are late on their way to it, or that it refused.
     readonly unsent: () => readonly Held[]
     // What this device keeps for it and cannot read; nothing before the store is open.
@@ -142,6 +144,7 @@ export namespace inboxthread {
     let opened: (opening: inboxstore.Opening) => void = () => {}
     let holds: (program: InboxThread) => void = () => {}
     let taps: () => readonly OwnTap[] = () => []
+    let caughtUp = (): Promise<void> => Promise.resolve()
     let left: () => LeftObject[] = () => []
     let door: Door = "Knows"
     const opening = new Promise<inboxstore.Opening>(ok => (opened = ok))
@@ -171,6 +174,7 @@ export namespace inboxthread {
       holds(program)
       if (refused !== "") moved()
       taps = () => tapsOf(program)
+      caughtUp = kept.caughtUp
       const device_ = inboxstore.own(kept, signs)
       const says = (now: Door): void => {
         if (now === "AwaitsTrust") opened(by)
@@ -189,6 +193,7 @@ export namespace inboxthread {
       // The open store wins: of two settled, a race takes the first.
       drawn: () => Promise.race([held, refusal.then(() => Promise.reject(new Error(refused)))]),
       taps: () => taps(),
+      caughtUp: () => caughtUp(),
       left: () => left(),
       unsent: () => taps().flatMap(tap => unsent(tap, door)),
       heard: () => {

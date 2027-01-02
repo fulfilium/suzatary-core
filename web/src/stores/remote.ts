@@ -71,7 +71,7 @@ export namespace remote {
         const named = writes.recent()
         // The worker answers question `id` with what that question's kind answers.
         waiting.set(id, { ok: (v, s) => ok({ v: v as questions.Answer<K>, at: writesAt(named, s.waiting, s.refused) }), no })
-        port.postMessage({ id, lane, question })
+        port.postMessage({ id, lane, question, wrote: named.at(-1) })
       })
     const module = async (): Promise<WebAssembly.Module> => {
       const m = await handed
