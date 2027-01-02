@@ -244,6 +244,13 @@ pub(crate) fn preview(body: &str) -> String {
     body.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The words of a body the store has not read yet; its source where it holds none.
+#[must_use]
+pub(crate) fn title_of(body: &str) -> String {
+    let text = suzatary_base::escape::markup_text(body);
+    if text.is_empty() { preview(body) } else { text }
+}
+
 /// Its title in words: the core's reading of its markup, never rendered; the id with no record.
 #[must_use]
 pub(crate) fn headline(e: &Entry) -> String {
@@ -652,6 +659,19 @@ const UNDO_WINDOW_MS: u64 = 8000;
 /// The characters of a title that a notice shows, so that it stays a line or two and covers little of the list.
 const TITLE_SHOWN: usize = 40;
 
+/// A title cut to what a notice shows.
+pub(crate) fn clipped(title: &str) -> String {
+    match clip(title, TITLE_SHOWN) {
+        (cut, true) => format!("{}…", cut.trim_end()),
+        (whole, false) => whole,
+    }
+}
+
+/// A notice that says `what` of the todo titled `title`.
+pub(crate) fn notice_of(what: &str, title: &str) -> String {
+    format!("{what}: {}", clipped(title))
+}
+
 /// The notice of an act the device keeps under `row`: what was done to which todo, with an Undo for as long as one works.
 pub(crate) fn said<A>(
     acting: Acting,
@@ -659,10 +679,7 @@ pub(crate) fn said<A>(
     row: String,
     undo: impl FnOnce(Undone) -> A,
 ) -> Vec<Effect<A>> {
-    let words = |said: &str| match clip(title, TITLE_SHOWN) {
-        (cut, true) => format!("{said}: {}…", cut.trim_end()),
-        (whole, false) => format!("{said}: {whole}"),
-    };
+    let words = |said: &str| notice_of(said, title);
     match acting {
         Acting::Verb(v) => {
             let words = words(v.past());
