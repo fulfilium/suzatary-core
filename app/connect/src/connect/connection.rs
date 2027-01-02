@@ -11,7 +11,7 @@ use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::account_email::AccountEmail;
-use suzatary_services::plugin::Release;
+use suzatary_services::plugin::{Entry, Release};
 
 const MODEL_KEY: &str = "model";
 
@@ -152,15 +152,47 @@ impl Connection {
         }
     }
 
+    /// The address of the mail account it writes, and so of the mail that can go with it. A
+    /// sign-in with no mail writes none, though the address may have mail by another connection.
+    #[must_use]
+    pub fn mail_address(&self) -> Option<&str> {
+        match (&self.template.table, &self.params) {
+            (Table::Proton, Params::Address(email)) => Some(email.as_str()),
+            (Table::Plugin(_, setup), Params::Address(email) | Params::Plugin { email, .. }) => {
+                match setup.entry {
+                    Entry::Mail { .. } => Some(email.as_str()),
+                    Entry::Alone => None,
+                }
+            }
+            (
+                Table::Proton | Table::Plugin(..),
+                Params::Nothing | Params::Label(_) | Params::Folder(_) | Params::Sender(_),
+            )
+            | (Table::Proton, Params::Plugin { .. })
+            | (Table::Link(_) | Table::Folder | Table::Always | Table::Model | Table::Sender, _) => {
+                None
+            }
+        }
+    }
+
     /// The register its health is read from, in the use the tables of `declared` make of it; none
     /// for what the box records no use of.
     #[must_use]
     pub fn source(&self, declared: &Declared) -> Option<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Proton | Table::Plugin(..), Params::Address(email))
-            | (Table::Plugin(..), Params::Plugin { email, .. }) => {
+            (Table::Proton, Params::Address(email)) => {
                 Some(SourceKey::Mail(AccountEmail::folded(email)))
             }
+            (
+                Table::Plugin(fragment, setup),
+                Params::Address(email) | Params::Plugin { email, .. },
+            ) => match setup.entry {
+                Entry::Mail { .. } => Some(SourceKey::Mail(AccountEmail::folded(email))),
+                Entry::Alone => {
+                    let table = declared.signed_in(&fragment.plugin, email)?;
+                    declared.running(table.name())?.1.key(table.name())
+                }
+            },
             (Table::Link(fragment), Params::Label(label)) => {
                 let (table, role) = declared.running(&fragment.plugin)?;
                 let credential = CredentialName::link(&fragment.plugin, label);
@@ -191,6 +223,11 @@ impl Connection {
                 format!("your {} calendar", label.shown())
             }
             (Table::Link(_), Params::Label(label)) => format!("the {} link", label.shown()),
+            (Table::Plugin(_, setup), Params::Address(email) | Params::Plugin { email, .. })
+                if setup.entry == Entry::Alone && template.group == Group::Calendar =>
+            {
+                format!("{email}'s calendar")
+            }
             (_, Params::Address(email) | Params::Plugin { email, .. }) => email.to_string(),
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
             (_, Params::Sender(sender)) => format!("the Firebase sender {}", sender.as_str()),
@@ -216,11 +253,14 @@ impl Connection {
                 super::catalog::grouped(self.template.group, fragment.plugin.as_str())
             ),
             (Table::Proton, _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
-            (Table::Plugin(fragment, _), _) => format!(
-                "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
-                fragment.plugin,
-                self.key().name
-            ),
+            (Table::Plugin(fragment, setup), _) => match setup.entry {
+                Entry::Mail { .. } => format!(
+                    "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
+                    fragment.plugin,
+                    self.key().name
+                ),
+                Entry::Alone => format!("a sign-in for {}, with no mail,", self.key().name),
+            },
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
             (Table::Sender, _) => "fcm_sender in [notify]".to_owned(),
             (Table::Always, _) => "nothing: every deployment has one".to_owned(),

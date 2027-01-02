@@ -22,6 +22,7 @@ use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_io_mail::tables::{CodeBegun, Tables};
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_plugin::{CodeSignIn, Effects};
 
@@ -65,7 +66,8 @@ impl Entering {
     }
 
     /// The plugin tables as the instance file declares them now, and the address the file writes
-    /// for the account `email`, when its table declares `grant`: the grant is kept under that one.
+    /// for the account `email`, when a table signed in to it declares `grant`: the grant is kept
+    /// under that one.
     fn table_of(
         &self,
         grant: &str,
@@ -75,17 +77,12 @@ impl Entering {
             .configuration
             .declared()
             .map_err(|failed| format!("the instance file does not read: {failed}"))?;
-        let held = (declared.accounts.named(email.as_str()))
-            .ok_or_else(|| format!("{email} is not an account the instance file declares"))?;
-        let reads = (held.plugin())
-            .and_then(|by| {
-                (declared.plugins.iter()).find(|manifest| manifest.name().as_str() == by.plugin)
-            })
-            .is_some_and(|manifest| manifest.allowed().granted(grant).is_some());
-        if !reads {
-            return Err(format!("{email}'s table declares no grant {grant}"));
-        }
-        let written = held.email.address().clone();
+        let asked = AccountEmail::folded(email);
+        let written = (declared.plugins.iter())
+            .filter(|table| table.allowed().granted(grant).is_some())
+            .find_map(|table| declared.holder(table).filter(|held| *held == asked))
+            .ok_or_else(|| format!("the instance file declares no sign-in {grant} for {email}"))?;
+        let written = written.address().clone();
         Ok((Tables::new(declared.plugins, self.effects.clone()), written))
     }
 

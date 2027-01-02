@@ -271,7 +271,11 @@ impl Secrets for Remembering<'_> {
     fn mail_grants(&self, account: &MailAccount) -> MailGrants {
         self.answers.answer(
             |given| &mut given.grants,
-            &account.email.to_string(),
+            &format!(
+                "{} {}",
+                account.email,
+                account.plugin().map_or("", |by| by.plugin.as_str())
+            ),
             || self.store.mail_grants(account),
         )
     }

@@ -1508,6 +1508,12 @@ impl SecretRecorder {
         Self::default()
     }
 
+    /// Holds `value` under `name`, as a write the scene did not watch would have.
+    pub fn hold(&self, name: &str, value: &str) {
+        let mut calls = self.calls.lock().expect("not poisoned");
+        calls.push((name.to_owned(), value.to_owned()));
+    }
+
     #[must_use]
     pub fn cleared(&self) -> Vec<String> {
         self.cleared.lock().expect("not poisoned").clone()
@@ -2923,6 +2929,8 @@ pub struct Server {
     watching: Option<PathBuf>,
     reveal: Option<Arc<dyn suzatary_held::held_value::Reveal + Send + Sync>>,
     mounts: suzatary_cli::instance::Mounts,
+    /// What a table's sign-in reaches; a world that scripts no provider reaches nothing.
+    provider: Option<suzatary_plugin::Effects>,
 }
 
 pub struct Reaching {
@@ -3028,6 +3036,7 @@ impl Server {
             drive: None,
             firing: None,
             mounts: suzatary_cli::instance::Mounts::default(),
+            provider: None,
             keys: Some(cast_keys()),
             models: Reaching::default(),
             checks: None,
@@ -3152,6 +3161,14 @@ impl Server {
         }
     }
 
+    /// The provider a table's sign-in trades its code with.
+    pub fn provided(self, provider: suzatary_plugin::Effects) -> Self {
+        Self {
+            provider: Some(provider),
+            ..self
+        }
+    }
+
     pub fn mounting(self, mounts: suzatary_cli::instance::Mounts) -> Self {
         Self { mounts, ..self }
     }
@@ -3255,7 +3272,7 @@ impl Server {
         );
         let entering = serve::oauth::Entering::new(
             Arc::clone(&self.settings.edits) as _,
-            inert_effects(),
+            self.provider.unwrap_or_else(inert_effects),
             &self.deploying.app_url,
         );
         let vault = Arc::new(FakeVault::default());

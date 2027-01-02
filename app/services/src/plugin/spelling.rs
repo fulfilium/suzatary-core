@@ -9,7 +9,7 @@ use suzatary_health::health::plugin::ManifestError;
 
 /// Texts, lists and tables only, so a spelling compares by `Eq`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Spelling {
+pub enum Spelling {
     Text(String),
     List(Vec<Spelling>),
     Map(BTreeMap<String, Spelling>),

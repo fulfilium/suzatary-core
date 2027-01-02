@@ -38,8 +38,22 @@ pub enum Steps {
 pub struct Account {
     pub choice: Option<Choice>,
     pub consents: Vec<SignIn>,
-    rest: BTreeMap<String, Spelling>,
-    pub kept: BTreeMap<String, Vec<Kept>>,
+    /// The headers its table lets the component send, whatever the group.
+    pub headers: Vec<String>,
+    pub entry: Entry,
+}
+
+/// What an account's sign-in brings beside its table, which the setup's group says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    /// `group = "mail"`: a `[[mail.accounts]]` entry names the table, which holds the mail keys
+    /// `rest`, and the entry keeps the folders of `kept`, by choice.
+    Mail {
+        rest: BTreeMap<String, Spelling>,
+        kept: BTreeMap<String, Vec<Kept>>,
+    },
+    /// Any other group: the table alone, which names the account it is signed in as.
+    Alone,
 }
 
 /// What a step tells the owner: each text at most [`MAX_SETUP_TEXT`] bytes, shown as text.
@@ -141,7 +155,10 @@ impl Account {
         let mut table: Table = std::iter::once(("name", plugin.to_string()))
             .chain(pin.spelled())
             .map(|(key, value)| (key.to_owned(), text(value)))
-            .chain(fill(&self.rest))
+            .chain(match &self.entry {
+                Entry::Mail { rest, .. } => fill(rest),
+                Entry::Alone => Vec::new(),
+            })
             .collect();
         if !origins.is_empty() {
             let origins = origins.iter().map(|origin| text(origin.to_string()));
@@ -156,6 +173,10 @@ impl Account {
             )
         });
         table.insert("grants".to_owned(), Value::Array(grants.collect()));
+        if !self.headers.is_empty() {
+            let headers = self.headers.iter().cloned().map(text);
+            table.insert("headers".to_owned(), Value::Array(headers.collect()));
+        }
         Some(table)
     }
 
@@ -180,9 +201,12 @@ impl Account {
 
     #[must_use]
     pub fn kept_for(&self, option: Option<&str>) -> &[Kept] {
-        option
-            .and_then(|option| self.kept.get(option))
-            .map_or(&[], Vec::as_slice)
+        match &self.entry {
+            Entry::Mail { kept, .. } => option
+                .and_then(|option| kept.get(option))
+                .map_or(&[], Vec::as_slice),
+            Entry::Alone => &[],
+        }
     }
 }
 
@@ -265,11 +289,12 @@ impl Setup {
             .filter_map(|key| table.remove(key).map(|value| (key, value)))
             .collect();
         let kept = table.remove("kept");
+        let headers = table.remove("headers");
         let steps = steps(
             plugin,
-            params,
+            (group, params),
             take(&mut table, "steps", "steps as a list of tables")?,
-            (account_rest, kept),
+            (account_rest, kept, headers),
         )?;
         rest(table)?;
         if let Steps::Account(account) = &steps {
@@ -501,9 +526,9 @@ enum Flow {
 /// The steps of the shape `params` names, refusing a step of any other kind by its name.
 fn steps(
     plugin: &PluginName,
-    params: Params,
+    (group, params): (Group, Params),
     value: Value,
-    (account_rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
+    (account_rest, kept, headers): (Vec<(&'static str, Value)>, Option<Value>, Option<Value>),
 ) -> Result<Steps, ManifestError> {
     let mut parsed = Vec::new();
     for mut step in tables(value, "steps as a list of tables")? {
@@ -531,12 +556,22 @@ fn steps(
         rest(step)?;
     }
     match params {
-        Params::Label => match (account_rest.into_iter().next(), kept) {
-            (Some((key, _)), _) => Err(ManifestError::SetupKey(key.to_owned())),
-            (None, Some(_)) => Err(ManifestError::SetupKey("kept".to_owned())),
-            (None, None) => link(parsed).map(Steps::Link),
-        },
-        Params::Account(choice) => account(plugin, parsed, choice, (account_rest, kept)),
+        Params::Label => {
+            let account_key = (account_rest.first().map(|(key, _)| *key))
+                .or(kept.map(|_| "kept"))
+                .or(headers.map(|_| "headers"));
+            match account_key {
+                Some(key) => Err(ManifestError::SetupKey(key.to_owned())),
+                None => link(parsed).map(Steps::Link),
+            }
+        }
+        Params::Account(choice) => {
+            let headers = headers
+                .map(|value| strings(value, "headers as a list of texts"))
+                .transpose()?
+                .unwrap_or_default();
+            account(plugin, parsed, choice, (group, account_rest, kept), headers)
+        }
     }
 }
 
@@ -567,7 +602,8 @@ fn account(
     plugin: &PluginName,
     parsed: Vec<Step>,
     choice: Option<(String, Vec<String>)>,
-    (rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
+    (group, rest, kept): (Group, Vec<(&'static str, Value)>, Option<Value>),
+    headers: Vec<String>,
 ) -> Result<Steps, ManifestError> {
     let (mut asked_choice, mut consents, mut clients) = (None, Vec::new(), Vec::new());
     for step in parsed {
@@ -593,18 +629,52 @@ fn account(
         return Err(ManifestError::SetupMissing("consent step"));
     }
     let consents = signed_in(plugin, consents, clients)?;
-    let rest = rest
-        .into_iter()
-        .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
-        .collect::<Result<_, _>>()?;
     let options = choice.as_ref().map_or(&[][..], |(_, options)| options);
-    let kept = kept_folders(kept, options)?;
+    let entry = entry(group, &consents, (rest, kept), options)?;
     Ok(Steps::Account(Account {
         choice: choice.map(|(name, options)| Choice { name, options }),
-        kept,
         consents,
-        rest,
+        headers,
+        entry,
     }))
+}
+
+fn entry(
+    group: Group,
+    consents: &[SignIn],
+    (rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
+    options: &[String],
+) -> Result<Entry, ManifestError> {
+    match group {
+        Group::Mail => Ok(Entry::Mail {
+            rest: rest
+                .into_iter()
+                .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
+                .collect::<Result<_, _>>()?,
+            kept: kept_folders(kept, options)?,
+        }),
+        Group::Storage
+        | Group::Calendar
+        | Group::Drive
+        | Group::Models
+        | Group::Notifications
+        | Group::Coding
+        | Group::Plugins
+        | Group::Box => {
+            let mail_key = (rest.first().map(|(key, _)| *key)).or(kept.map(|_| "kept"));
+            if let Some(key) = mail_key {
+                return Err(ManifestError::SetupKey(key.to_owned()));
+            }
+            // A device code is kept per slot of a mail account, so only an authorization code
+            // can be held by a table alone.
+            match consents.iter().find_map(SignIn::slot) {
+                Some(_) => Err(ManifestError::SetupUnhosted(
+                    "device-code sign-in with no mail account".to_owned(),
+                )),
+                None => Ok(Entry::Alone),
+            }
+        }
+    }
 }
 
 /// Each consent as the sign-in its flow makes it: a slot is taken once, an authorization-code
@@ -864,7 +934,10 @@ mod tests {
         };
         let setup = Setup::parse(&PluginName::known("ics"), table).expect("its setup");
         assert_eq!(setup.group(), Group::Calendar);
-        assert_eq!(setup.title(), "a calendar, by its secret iCal link");
+        assert_eq!(
+            setup.title(),
+            "a calendar that is not Google's, by its secret link"
+        );
         assert_eq!(
             setup.origins(),
             [Origin::parse("https://outlook.office365.com").expect("an origin")]
@@ -1025,15 +1098,18 @@ mod tests {
         let Steps::Account(account) = setup.steps() else {
             panic!("an account setup");
         };
+        let Entry::Mail { kept, .. } = &account.entry else {
+            panic!("a mail account's entry");
+        };
         assert_eq!(
-            account.kept["organizations"],
+            kept["organizations"],
             [Kept::Renamed {
                 leaf: "Sent".to_owned(),
                 folder: "Sent Items".to_owned()
             }]
         );
-        assert_eq!(account.kept["consumers"], [Kept::Leaf("Sent".to_owned())]);
-        assert!(!account.kept.contains_key("common"));
+        assert_eq!(kept["consumers"], [Kept::Leaf("Sent".to_owned())]);
+        assert!(!kept.contains_key("common"));
         assert_eq!(
             with("[kept]\ncommon = [\"Sent\"]\n").err(),
             Some(ManifestError::SetupKey("common".to_owned()))

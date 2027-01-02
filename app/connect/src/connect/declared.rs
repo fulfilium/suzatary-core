@@ -7,9 +7,10 @@ use suzatary_base::drive_path::DrivePath;
 use suzatary_base::sender::Sender;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused, SourceKey};
-use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+use suzatary_mail::mail::account::{MailAccount, Roster};
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_services::plugin::{Account, Manifest, Release, Role};
+use suzatary_services::plugin::{Account, Entry, Manifest, Release, Role};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
 /// this value.
@@ -104,20 +105,22 @@ impl Declared {
             .map(|params| made(TemplateId::Proton.template(), params)),
         );
         for manifest in &self.plugins {
-            let bundle = TemplateId::Bundle(manifest.name().clone());
-            if let Ok(template) = super::template(&self.release, &bundle) {
+            let bundle = TemplateId::Bundle(manifest.pin().from.bundle().clone());
+            let named = TemplateId::Bundle(manifest.name().clone());
+            if let Ok(template) = super::template(&self.release, &named) {
                 connections.extend(
                     self.links(manifest.name())
                         .into_iter()
                         .map(|label| made(template.clone(), Params::Label(label))),
                 );
             }
+            connections.extend(
+                super::template(&self.release, &bundle)
+                    .ok()
+                    .and_then(|template| self.account_connection(manifest, template))
+                    .map(|(template, params)| made(template, params)),
+            );
         }
-        connections.extend(
-            (self.accounts.accounts().iter())
-                .filter_map(|account| self.plugin_connection(account))
-                .map(|(template, params)| made(template, params)),
-        );
         connections.push(made(TemplateId::Model.template(), Params::Nothing));
         connections
             .into_iter()
@@ -126,24 +129,66 @@ impl Declared {
             .collect()
     }
 
-    /// The account a plugin reads, as the template its table's bundle's setup declares: the
-    /// option the table was written for is the one whose table equals the one held.
-    fn plugin_connection(&self, account: &MailAccount) -> Option<(Template, Params)> {
-        let Sync::Plugin(by) = &account.sync else {
-            return None;
+    /// Whose sign-in `table` holds: the account it names, else the mail account that names it.
+    #[must_use]
+    pub fn holder(&self, table: &Manifest) -> Option<AccountEmail> {
+        table.account().cloned().or_else(|| {
+            (self.accounts.accounts().iter())
+                .find(|account| {
+                    account
+                        .plugin()
+                        .is_some_and(|by| by.plugin == table.name().as_str())
+                })
+                .map(|account| account.email.clone())
+        })
+    }
+
+    /// The table of `bundle` that holds the sign-in of `email`.
+    #[must_use]
+    pub fn signed_in(&self, bundle: &PluginName, email: &EmailAddress) -> Option<&Manifest> {
+        let email = AccountEmail::folded(email);
+        self.plugins.iter().find(|table| {
+            table.pin().from.bundle() == bundle && self.holder(table).as_ref() == Some(&email)
+        })
+    }
+
+    /// The account whose grants answer for a sign-in of `email`: the mail account of that
+    /// address for none, and for a bundle the table of it that holds the sign-in, as an account
+    /// that table would read.
+    #[must_use]
+    pub fn signing(
+        &self,
+        bundle: Option<&PluginName>,
+        email: &EmailAddress,
+    ) -> Option<MailAccount> {
+        let Some(bundle) = bundle else {
+            return self.accounts.named(email.as_str()).cloned();
         };
-        let table = PluginName::parse(&by.plugin).ok()?;
-        let held = self.manifest(&table)?;
-        let bundle = TemplateId::Bundle(held.pin().from.bundle().clone());
-        let template = super::template(&self.release, &bundle).ok()?;
+        let table = self.signed_in(bundle, email)?;
+        Some(super::Fragment::account_entry(table.name(), email, &[]))
+    }
+
+    /// The account `table` is signed in to, as the template its bundle's setup declares: the
+    /// option the table was written for is the one whose grants sign in as the held ones do.
+    fn account_connection(
+        &self,
+        held: &Manifest,
+        template: Template,
+    ) -> Option<(Template, Params)> {
         let Table::Plugin(fragment, setup) = &template.table else {
             return None;
         };
+        let holder = match (&setup.entry, held.account()) {
+            (Entry::Mail { .. }, None) => self.holder(held)?,
+            (Entry::Alone, Some(account)) => account.clone(),
+            (Entry::Mail { .. }, Some(_)) | (Entry::Alone, None) => return None,
+        };
+        let email = holder.address().clone();
         // The option is read from the grants' flows alone, so a repin or an edit of another
         // field does not hide the account.
         let matches = |option: Option<&str>| {
             fragment
-                .account_manifest(&self.release, setup, (&table, option))
+                .account_manifest(&self.release, setup, (held.name(), option), &email)
                 .is_ok_and(|written| {
                     written.allowed().grants().all(|grant| {
                         held.allowed()
@@ -152,15 +197,14 @@ impl Declared {
                     })
                 })
         };
-        let email = account.email.address().clone();
         let params = match &setup.choice {
             Some(choice) => Params::Plugin {
-                email,
                 choice: choice
                     .options
                     .iter()
                     .find(|option| matches(Some(option)))?
                     .clone(),
+                email,
             },
             None if matches(None) => Params::Address(email),
             None => return None,
@@ -254,7 +298,7 @@ impl Declared {
         Ok(next)
     }
 
-    /// Adds the table of a plugin account and the roster entry that names it.
+    /// Adds the table of an account's sign-in, and for mail the roster entry that names it.
     fn add_plugin_account(
         &mut self,
         connection: &Connection,
@@ -267,13 +311,36 @@ impl Declared {
                 template: connection.id().as_str().to_owned(),
                 why: "no name is left for another table of that plugin",
             })?;
-        self.plugins
-            .push(fragment.account_manifest(&self.release, setup, (&table, choice))?);
-        self.add_account(super::Fragment::account_entry(
-            &table,
-            email,
-            setup.kept_for(choice),
-        ))
+        let manifest = fragment.account_manifest(&self.release, setup, (&table, choice), email)?;
+        match setup.entry {
+            Entry::Mail { .. } => self.add_account(super::Fragment::account_entry(
+                &table,
+                email,
+                setup.kept_for(choice),
+            ))?,
+            Entry::Alone if self.signs_in_with_mail(&manifest, email) => {
+                return Err(Refused::Unwritten {
+                    template: connection.id().as_str().to_owned(),
+                    why: "the sign-in its mail has here reads it already",
+                });
+            }
+            Entry::Alone => {}
+        }
+        self.plugins.push(manifest);
+        Ok(())
+    }
+
+    /// Whether the mail of `email` is read through a sign-in at the provider `table` signs in to.
+    fn signs_in_with_mail(&self, table: &Manifest, email: &EmailAddress) -> bool {
+        let token = |table: &Manifest| {
+            let (_, flow) = table.allowed().auth_code_grant()?;
+            Some(flow.token().clone())
+        };
+        let mail = (self.accounts.named(email.as_str()))
+            .and_then(MailAccount::plugin)
+            .and_then(|by| (self.plugins.iter()).find(|held| held.name().as_str() == by.plugin));
+        mail.and_then(token)
+            .is_some_and(|mail| token(table) == Some(mail))
     }
 
     fn add_account(&mut self, account: MailAccount) -> Result<(), Refused> {
@@ -301,11 +368,19 @@ impl Declared {
                 }
             }
             Table::Proton => next.accounts = next.accounts.without(&key.name),
-            Table::Plugin(..) => {
-                let read_by = self.table_of(&key.name);
-                next.accounts = next.accounts.without(&key.name);
+            Table::Plugin(fragment, setup) => {
+                let gone = match (&setup.entry, connection.params()) {
+                    (Entry::Mail { .. }, _) => {
+                        next.accounts = next.accounts.without(&key.name);
+                        self.table_of(&key.name).map(str::to_owned)
+                    }
+                    (Entry::Alone, Params::Address(email) | Params::Plugin { email, .. }) => self
+                        .signed_in(&fragment.plugin, email)
+                        .map(|held| held.name().to_string()),
+                    (Entry::Alone, _) => None,
+                };
                 next.plugins
-                    .retain(|held| Some(held.name().as_str()) != read_by);
+                    .retain(|held| Some(held.name().as_str()) != gone.as_deref());
             }
             Table::Folder => next.drive.retain(|folder| folder.to_string() != key.name),
             Table::Sender => next.sender = None,
