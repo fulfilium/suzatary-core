@@ -21,12 +21,21 @@ pub enum Join {
     Spaced,
 }
 
+/// Where white space stands beside a reading's at sign.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Space {
+    None,
+    /// Only after it: the at sign still touches the local part.
+    After,
+    Before,
+}
+
 /// One address in a text, and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address<'t> {
     range: Range<usize>,
     domain: &'t str,
-    join: Join,
+    space: Space,
 }
 
 impl<'t> Address<'t> {
@@ -44,7 +53,10 @@ impl<'t> Address<'t> {
 
     #[must_use]
     pub fn join(&self) -> Join {
-        self.join
+        match self.space {
+            Space::None => Join::Tight,
+            Space::After | Space::Before => Join::Spaced,
+        }
     }
 }
 
@@ -60,7 +72,7 @@ static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     let names = format!(r"{label}(?:[.．。｡]{label})+");
     let literal = r"\[(?:[Ii][Pp][Vv]6:)?[0-9A-Fa-f]*[.:][0-9A-Fa-f:.]*\]";
     Regex::new(&format!(
-        "(?:{local})(?:(?P<tight>{at})|(?P<spaced>{gap}*[{white}]{invisible}*{at}{gap}*|{at}{invisible}*[{white}]{gap}*))(?P<domain>{names}|{literal})"
+        "(?:{local})(?:(?P<tight>{at})|(?P<before>{gap}*[{white}]{invisible}*{at}{gap}*)|(?P<after>{at}{invisible}*[{white}]{gap}*))(?P<domain>{names}|{literal})"
     ))
     .expect("a literal pattern")
 });
@@ -71,39 +83,44 @@ fn read<'t>(found: &Captures<'t>) -> Address<'t> {
     Address {
         range: whole.range(),
         domain: domain.as_str(),
-        join: if found.name("tight").is_some() {
-            Join::Tight
+        space: if found.name("tight").is_some() {
+            Space::None
+        } else if found.name("after").is_some() {
+            Space::After
         } else {
-            Join::Spaced
+            Space::Before
         },
     }
 }
 
 /// Every address in `text`, in order, none over another.
 ///
-/// A tight address is what was written; white space beside an at sign is a guess. So a spaced
-/// reading gives way to a reading that begins inside its domain, which is then part of that
-/// one's local part: `a@ b.c@d.e` holds `b.c@d.e`, and `a@ b.c%@d.e` holds `b.c%@d.e`. A tight
-/// reading gives way to none. In a chain each spaced reading gives way to the next, so the last
-/// stands.
+/// A spaced reading gives way to one that begins inside its domain with no white space before
+/// its at sign: the word the domain ends in is then a local part (`a@ b.c%@d.e` holds
+/// `b.c%@d.e`). So `a@ b.c@ d.e@f.g` holds `d.e@f.g` alone, and in `a@ b.c. @ d.e` the first
+/// reading stands.
 pub fn addresses(text: &str) -> impl Iterator<Item = Address<'_>> {
     let first_from = move |from| EMAIL.captures_at(text, from).map(|found| read(&found));
-    let mut readings = std::iter::successors(first_from(0), move |reading| {
-        first_from(match reading.join {
-            Join::Tight => reading.range.end,
-            Join::Spaced => reading.range.end - reading.domain.len(),
-        })
-    })
-    .peekable();
+    let mut ahead = first_from(0);
     std::iter::from_fn(move || {
         loop {
-            let reading = readings.next()?;
-            let gives_way = readings
-                .peek()
-                .is_some_and(|next| next.range.start < reading.range.end);
-            if !gives_way {
-                return Some(reading);
-            }
+            let reading = ahead.take()?;
+            let end = reading.range.end;
+            let resume = match reading.join() {
+                Join::Tight => end,
+                Join::Spaced => end - reading.domain.len(),
+            };
+            ahead = match first_from(resume) {
+                Some(over) if over.range.start < end => {
+                    if over.space != Space::Before {
+                        ahead = Some(over);
+                        continue;
+                    }
+                    first_from(end)
+                }
+                clear => clear,
+            };
+            return Some(reading);
         }
     })
 }

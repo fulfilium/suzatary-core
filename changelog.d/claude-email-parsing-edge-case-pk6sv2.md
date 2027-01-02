@@ -1,3 +1,3 @@
 ### Fixed
 
-- An address is no longer half hidden when a stray at sign and a space stand before it.
+- An address written right after a stray at sign and a space is now read whole, also when a character such as `%` stands in the middle of it.

@@ -224,19 +224,19 @@ proptest! {
     }
 }
 
-/// Texts that once failed the law below: a spaced reading took the head of the tight address
-/// behind it.
+/// Texts that once failed the law below: a spaced reading took the head of a tight address.
 const KNOWN_TEXTS: [&str; 2] = ["A@ 0.a@0.A", "_@ A.a%@A.a"];
 
-/// A spaced reading gives way to a reading that begins inside its domain, and to nothing else.
+/// A spaced reading gives way only to one that begins inside its domain with no white space
+/// before its at sign.
 #[test]
-fn a_spaced_reading_gives_way_only_to_one_that_begins_in_its_domain() {
+fn a_spaced_reading_gives_way_only_to_an_overlap_touching_its_at_sign() {
     let cases: [(&str, &[&str]); 5] = [
-        ("a@ b.test%@example.test", &["b.test%@example.test"]),
         ("a@ b.test@ c.test@example.test", &["c.test@example.test"]),
-        ("a@ b.test@ c.test", &["b.test@ c.test"]),
+        ("a@ b.test%@ c.test", &["b.test%@ c.test"]),
+        ("a@ b.test% @ c.test", &["a@ b.test", "% @ c.test"]),
+        ("a@ b.test. @ c.test", &["a@ b.test", ". @ c.test"]),
         ("ada@ b.test@", &["ada@ b.test"]),
-        ("ada@ a.test, b@ c.test", &["ada@ a.test", "b@ c.test"]),
     ];
     for (text, whole) in cases {
         let found: Vec<_> = addresses(text).map(|a| &text[a.range()]).collect();
