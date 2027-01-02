@@ -109,6 +109,23 @@ client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
 parts = [{ name = "mail", sentence = "its mail", scopes = ["https://www.googleapis.com/auth/gmail.modify"] }]
 "#;
 
+/// A table written by hand that adds events, through the grant of [`GMAIL`]'s mail.
+const INSERTS: &str = r#"
+[[plugins]]
+name = "googlecalendarinsert"
+from = "data:plugins/googlecalendarinsert"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+origins = ["https://www.googleapis.com"]
+
+[[plugins.grants]]
+name = "PLUGIN_GMAIL_ACCOUNT"
+purpose = ["send"]
+parts = ["mail"]
+origin = "https://www.googleapis.com"
+paths = ["/calendar/v3/calendars/"]
+"#;
+
 /// The box's secret store: what the cards write, and what a sign-in keeps.
 struct Store(Arc<SecretRecorder>);
 
@@ -203,7 +220,7 @@ fn scene_of(tag: &str, answers: Vec<Resp>, world: World, mail: &str) -> Scene {
         secrets.hold(name, "held");
     }
     // A mail connected already holds the client its sign-in was made with.
-    if mail == GMAIL {
+    if mail.starts_with(GMAIL) {
         for name in ["PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET"] {
             secrets.hold(name, "held");
         }
@@ -576,9 +593,30 @@ fn a_signed_in_calendar_s_link_is_taken_out() {
 }
 
 /// A calendar signed in on its own is read only, so an event for it is refused in words that say
-/// where to add it, and no card is filed.
+/// where to add it, and no card is filed; where a table adds events for the account, it is filed.
 #[test]
 fn an_event_is_refused_for_a_calendar_the_box_only_reads() {
+    let refused = asked_for_an_event("reads-only", PROTON);
+    check(
+        "the verb says why, and files nothing",
+        &refused,
+        &[("/proposals", is(json!([])))],
+    );
+    assert!(
+        refused
+            .to_string()
+            .contains("has no permission to add to it"),
+        "{refused}"
+    );
+    check(
+        "a table that inserts still inserts",
+        &asked_for_an_event("inserts", &format!("{GMAIL}{INSERTS}")),
+        &[("/proposals/0/act/kind", is("calendar_event"))],
+    );
+}
+
+/// The conversation once an event is asked for the calendar signed in beside `mail`.
+fn asked_for_an_event(tag: &str, mail: &str) -> Value {
     let event = json!({
         "act": "calendar_event", "account": ADA, "provider": "google", "title": "Dentist",
         "start": "2026-10-20T14:00:00Z", "end": "2026-10-20T14:45:00Z",
@@ -589,20 +627,15 @@ fn an_event_is_refused_for_a_calendar_the_box_only_reads() {
             .to_string(),
         json!({ "say": "Add it in Google Calendar." }).to_string(),
     ]);
-    let tag = "reads-only";
-    let s = scene_of(tag, Vec::new(), World::ada(tag).model(model), PROTON);
+    // The box lists the instance's mail account, as the deployed one does.
+    let mailbox = common::FakeMailbox::new().with_accounts(vec![ADA.to_owned()]);
+    let world = World::ada(tag)
+        .model(model)
+        .faked(|fakes| fakes.mailbox(mailbox));
+    let s = scene_of(tag, Vec::new(), world, mail);
     common::asked(&s.fakes, "connect", connect());
     s.tapped("connect", 0, &json!({}), "acted");
 
     let id = common::opened(&s.base, "The dentist");
-    let after = common::said(&s.base, &id, "put the dentist in my calendar");
-    check(
-        "the verb says why, and files nothing",
-        &after,
-        &[("/proposals", is(json!([])))],
-    );
-    assert!(
-        after.to_string().contains("has no permission to add to it"),
-        "{after}"
-    );
+    common::said(&s.base, &id, "put the dentist in my calendar")
 }
