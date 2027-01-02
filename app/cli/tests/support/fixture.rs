@@ -2029,7 +2029,7 @@ impl Bulk {
     }
 }
 
-/// The conversation [`taken_back`] writes.
+/// The conversation `--taken-back` writes.
 pub const TAKEN_BACK_CONVERSATION: &str = "taken-back";
 
 /// `count` cards of one rule of the box, each filed and taken back at once, and one
