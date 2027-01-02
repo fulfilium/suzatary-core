@@ -174,16 +174,19 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(FIXTURE_VALUE), false, `a response carried the value: ${exchange.url}`);
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "the value never reached the page");
 
-  // The card is answered once, so its conversation page is read in the scene that answered it.
+  // The card is answered once, so its conversation page is read in the scene that answered it. It is over there:
+  // one line, which says how it ended and opens to the card.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/setup`);
   await app.page.waitFor(
-    `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
+    `[...document.querySelectorAll(".cardline .prosopon-unfolds-fact")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
     { timeout: 15000 },
   );
   const outcome = await app.page.evaluate<string>(
-    `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].map((node) => node.textContent).join(" ")`,
+    `[...document.querySelectorAll(".cardline .prosopon-unfolds-fact")].map((node) => node.textContent).join(" ")`,
   );
   assert.match(outcome, new RegExp(`stored ${LINK_LABEL}`), `the outcome, in the box's words: ${outcome}`);
+  await app.page.click(".cardline .prosopon-unfolds-title");
+  await app.page.waitFor(`document.querySelector(".cardline .proposal.proposal-acted") !== null`, { timeout: 15000 });
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "never the value");
 });
 

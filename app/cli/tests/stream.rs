@@ -5,12 +5,11 @@
 use crate::common;
 use common::ada;
 
-use std::io::BufRead;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use common::{FakeModel, Fakes, Gate};
+use common::{FakeModel, Fakes, Gate, subscribe};
 
 fn writer(tag: &str, model: FakeModel) -> (String, Arc<suzatary_server::serve::Workers>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
@@ -27,30 +26,6 @@ fn open(base: &str) -> String {
 
 fn say(base: &str, id: &str, text: &str) {
     let _ = common::say(base, id, text);
-}
-
-/// Subscribe synchronously: `.call()` returns once the headers arrive, which for
-/// `Sse::into_response()` is after `Workers::subscribe` ran, so a later `say` cannot race the
-/// subscription.
-fn subscribe(url: &str) -> mpsc::Receiver<String> {
-    let response = common::agent()
-        .get(url)
-        .call()
-        .expect("the stream connects");
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let reader = std::io::BufReader::new(response.into_body().into_reader());
-        for line in reader.lines() {
-            let Ok(line) = line else { break };
-            let Some(data) = line.strip_prefix("data: ") else {
-                continue;
-            };
-            if tx.send(data.to_owned()).is_err() {
-                break;
-            }
-        }
-    });
-    rx
 }
 
 /// The next frame, as parsed JSON; a timeout is a failure, not a retry.

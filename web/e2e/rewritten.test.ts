@@ -92,7 +92,8 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
 
   // The tap on the card that stands was sent as it was.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${standing}`);
-  await app.page.waitFor(`document.querySelector('${card}')?.textContent.includes("Applied: 1 change")`, { timeout: 30000 });
+  // It is over, so the page that draws it anew has it on its line.
+  await app.page.waitFor(`document.querySelector(".cardline .prosopon-unfolds-fact")?.textContent.includes("Applied: 1 change")`, { timeout: 30000 });
 
   // A new question and a new tap are performed, as they were before the rewrite.
   await ask("lease", "a new question after the rewrite");
