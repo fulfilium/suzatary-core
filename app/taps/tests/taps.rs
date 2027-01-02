@@ -4,7 +4,7 @@ use prodrome_data::event::{Envelope, Hash, seal_hash};
 use proptest::prelude::*;
 use proptest::sample::subsequence;
 use prosopon::kept::{Device, Given, Thing};
-use prosopon_store::server::Gives;
+use prosopon_store::server::{Gives, server};
 use prosopon_store::shelf::Folded;
 use suzatary_inbox::drawn::{a_response, asked};
 use suzatary_inbox::secretary::acts::Act;
@@ -193,7 +193,8 @@ proptest! {
         }),
         tells in any::<bool>(),
     ) {
-        let store = opening::kept(&Device::Lasting { things: things.clone() }).expect("the genesis is kept");
+        let device = Device::Lasting { things: things.clone() };
+        let store = opening::kept(&device).expect("the genesis is kept");
         let store = serde_json::to_value(store).expect("a print");
         let whole = opens(&store, things);
         let slices = reads(&if tells { told() } else { store }, shuffled);
@@ -205,6 +206,31 @@ proptest! {
         prop_assert_eq!(whole.len(), 50);
         prop_assert_eq!(whole, slices);
     }
+}
+
+/// A device that has heard the whole Inbox opens it without the box, and then sends the box nothing of it.
+#[test]
+fn a_device_that_has_the_inbox_sends_none_of_it_back() {
+    let heard = opens(&told(), Vec::new());
+    let things: Vec<_> = given(&heard)
+        .into_iter()
+        .filter_map(|given| match given {
+            Given::Root(root) => Some(root),
+            Given::Unsigned(_) | Given::Replace { .. } => None,
+        })
+        .flat_map(|root| std::iter::once(root.thing).chain(root.rests))
+        .collect();
+    let device = Device::Lasting {
+        things: things.clone(),
+    };
+    let store = serde_json::to_value(opening::kept(&device)).expect("a print");
+    let again = opens(&store, things);
+    let sent = match again.letters().expect("letters").remove(&server()) {
+        Some(Gives::Server(posted)) => posted.0.prints.len(),
+        Some(Gives::Device(_)) => panic!("the box is told nothing of a device"),
+        None => 0,
+    };
+    assert_eq!(sent, 0);
 }
 
 proptest! {
