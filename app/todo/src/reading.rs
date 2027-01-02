@@ -11,7 +11,7 @@ use chrono::{NaiveDateTime, NaiveTime};
 use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{Explanation, Note, Scalar};
 use prodrome_fpl::observe::{Observation, Rounding};
-use prodrome_reading::groups::{Account, Accounted, Cause, Happened, Located};
+use prodrome_reading::groups::{Account, Accounted, Located};
 use prodrome_term::fpl::{Delta, total_seconds};
 use prodrome_term::term::{CurvePoint, KernelF};
 use schemars::JsonSchema;
@@ -171,6 +171,7 @@ fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
         }
         KernelF::Conj { terms, .. } => numbered("Part", terms.iter()),
         KernelF::Mean { members, .. } => numbered("Part", members.iter().map(|m| &m.term)),
+        KernelF::Least { terms } if falls(terms).is_some() => Vec::new(),
         KernelF::Least { terms } => numbered("Version", terms.iter()),
         KernelF::Offset { term, .. }
         | KernelF::Importance { term, .. }
@@ -247,6 +248,23 @@ fn offset_says(v: &str, delta: f64) -> String {
     )
 }
 
+/// The deadline of a `Least` that is one fall to a deadline, from a level stated before it: the
+/// shape [`prodrome_reading::course::course`] reads, here in the explanation of it.
+fn falls(terms: &[Explanation]) -> Option<Instant> {
+    let [felt, fall] = terms else {
+        return None;
+    };
+    match (&*felt.node, &*fall.node) {
+        (KernelF::Flat { .. }, KernelF::Decay { end_date, .. }) => Some(*end_date),
+        _ => None,
+    }
+}
+
+/// A fall to a deadline in one sentence.
+fn falling(z: Zone, v: &str, end: Instant) -> String {
+    format!("{v} now, and more urgent each day until {}.", due(z, end))
+}
+
 /// One node in one plain sentence, its own number first.
 fn says(reader: Reader<'_>, node: &Explanation) -> String {
     let z = reader.zone;
@@ -254,17 +272,15 @@ fn says(reader: Reader<'_>, node: &Explanation) -> String {
     match &*node.node {
         KernelF::Absent => "Nobody has said how urgent this is yet.".to_owned(),
         KernelF::Flat { .. } => format!("{v}, the same whatever the date."),
-        KernelF::Decay { end_date, .. } => {
-            format!(
-                "{v} now, and more urgent each day until {}.",
-                due(z, *end_date)
-            )
-        }
+        KernelF::Decay { end_date, .. } => falling(z, &v, *end_date),
         KernelF::Curve { points } => format!("{v} now, set by date: {}.", through(z, points)),
-        KernelF::Least { terms } => format!(
-            "{v}. {} versions disagree, and the most urgent one counts until you choose.",
-            terms.len()
-        ),
+        KernelF::Least { terms } => match falls(terms) {
+            Some(end) => falling(z, &v, end),
+            None => format!(
+                "{v}. {} versions disagree, and the most urgent one counts until you choose.",
+                terms.len()
+            ),
+        },
         KernelF::Conj { .. } | KernelF::Mean { .. } => format!("{v}. {PULLS}"),
         KernelF::Offset { delta, .. } => offset_says(&v, *delta),
         KernelF::Gate { .. } => {
@@ -343,8 +359,8 @@ pub enum Why {
         says: String,
         parts: Vec<Part>,
     },
-    /// The plan's level. Of a goal: where it was judged, and the finished todos that moved it since.
-    /// Of a group: its members.
+    /// The plan's level. Of a goal: its level with its open work done, and the todos that hold it
+    /// down until then. Of a group: its members.
     Leveled {
         /// The heading, with the level.
         heading: String,
@@ -359,7 +375,7 @@ pub enum Why {
 pub enum Explaining<'a> {
     Tree(&'a Explained),
     /// Leveled by the plan: the number is the level of the account, and the explanation is of the
-    /// function that level starts from.
+    /// function a person wrote.
     Planned(&'a Explained, &'a Accounted<Located>),
     /// On a loop, with the Prodrome's sentence for it.
     OnLoop(&'a str),
@@ -374,15 +390,9 @@ fn head(mut node: &Explanation) -> &Explanation {
     node
 }
 
-/// "Why this number" for a todo as `explaining` reads it, its todos named by `titled` and the
-/// function of each member of a group given by `explained`.
+/// "Why this number" for a todo as `explaining` reads it, its todos named by `titled`.
 #[must_use]
-pub fn why(
-    z: Zone,
-    explaining: Explaining<'_>,
-    titled: &dyn Fn(&str) -> String,
-    explained: &dyn Fn(&Located) -> Option<Explained>,
-) -> Why {
+pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String) -> Why {
     let (Explained(root), account) = match explaining {
         Explaining::Tree(tree) => (tree, None),
         Explaining::Planned(tree, account) => (tree, Some(account)),
@@ -412,13 +422,21 @@ pub fn why(
         Some(Accounted::Group { members, .. }) => Why::Leveled {
             heading,
             says: PULLS.to_owned(),
-            steps: by_member(reader, members, explained),
+            steps: by_member(reader, members),
         },
-        Some(moved @ Accounted::Todo(account)) if moved.moved() => Why::Leveled {
+        Some(Accounted::Todo(own)) if !own.factors.is_empty() => Why::Leveled {
             heading,
-            says: judged(reader, account, Some(price)),
-            steps: steps(account, titled),
+            says: unexplained(own),
+            steps: holding(own, titled),
         },
+        // The work that held it down is done, so the number a person wrote is not the level.
+        Some(Accounted::Todo(own)) if reads(Some(own.level())) != reads(root.value) => {
+            Why::Priced {
+                heading,
+                says: "No open todo holds it down.".to_owned(),
+                parts: Vec::new(),
+            }
+        }
         Some(Accounted::Todo(_)) | None => Why::Priced {
             heading,
             says: says(reader, price),
@@ -430,56 +448,37 @@ pub fn why(
     }
 }
 
-/// What the level of a todo started from: what its function gives, and the day a person last set
-/// it. The steps that moved it follow.
-fn judged(
-    reader: Reader<'_>,
-    account: &Account<Located>,
-    function: Option<&Explanation>,
-) -> String {
-    let moving = function.filter(|node| !matches!(*node.node, KernelF::Flat { .. }));
-    let day = account
-        .judged
-        .map(|at| reader.zone.wall(at).format("%b %-d"));
-    let from = reads(account.from);
-    let start = match (moving, day) {
-        (None, Some(day)) => format!("It was set to {from} on {day}."),
-        (None, None) => format!("It started at {from}."),
-        (Some(node), Some(day)) => format!("{} It was set on {day}.", says(reader, node)),
-        (Some(node), None) => says(reader, node),
-    };
-    format!("{start} What changed it since:")
+/// What the level of a goal is with its open work done, and how much of the rest no todo explains.
+fn unexplained(account: &Account<Located>) -> String {
+    let full = account.full;
+    let with = format!("With all of this done it would be {}.", pct(full));
+    match pct(1.0 - full) {
+        none if none == pct(0.0) => with,
+        rest => format!("{with} No todo explains the other {rest}."),
+    }
 }
 
-/// Each todo that changed a level, with the level after it.
-fn steps(account: &Account<Located>, titled: &dyn Fn(&str) -> String) -> Vec<Part> {
-    account
-        .steps
-        .iter()
-        .map(|Happened { by, cause, level }| {
-            let happened = match cause {
-                Cause::Done(_) => "done",
-                Cause::Missed(_) => "missed",
-                Cause::Recurs => "due again",
-            };
-            Part {
-                says: format!(
-                    "{}: {happened}, which made it {}.",
-                    titled(by.1.as_str()),
-                    reads(*level)
-                ),
-                parts: Vec::new(),
-            }
+/// Each open todo that holds a goal down, with the level of the goal once that todo is done. The
+/// one that holds it down the most stands first.
+fn holding(account: &Account<Located>, titled: &dyn Fn(&str) -> String) -> Vec<Part> {
+    let mut factors: Vec<&(Located, f64)> = account.factors.iter().collect();
+    factors.sort_by(|(_, one), (_, other)| one.total_cmp(other));
+    factors
+        .into_iter()
+        .map(|(by, left)| Part {
+            says: format!(
+                "{}: with this done it would be {}.",
+                titled(by.1.as_str()),
+                // A cost leaves more than nothing, so the level has this factor in it.
+                pct(account.level() / left)
+            ),
+            parts: Vec::new(),
         })
         .collect()
 }
 
-/// The members of a group, each with its level and, where finished work moved it, how.
-fn by_member(
-    reader: Reader<'_>,
-    members: &[(Located, Accounted<Located>)],
-    explained: &dyn Fn(&Located) -> Option<Explained>,
-) -> Vec<Part> {
+/// The members of a group, each with its level and, where open work holds it down, the work.
+fn by_member(reader: Reader<'_>, members: &[(Located, Accounted<Located>)]) -> Vec<Part> {
     members
         .iter()
         .map(|(member, account)| Part {
@@ -489,19 +488,12 @@ fn by_member(
                 reads(account.level())
             ),
             parts: match account {
-                Accounted::Todo(own) if account.moved() => {
-                    let function = explained(member);
-                    vec![Part {
-                        says: judged(
-                            reader,
-                            own,
-                            function.as_ref().map(|Explained(root)| head(root)),
-                        ),
-                        parts: steps(own, reader.titled),
-                    }]
-                }
-                Accounted::Group { members, .. } if account.moved() => {
-                    by_member(reader, members, explained)
+                Accounted::Todo(own) if account.held_down() => vec![Part {
+                    says: unexplained(own),
+                    parts: holding(own, reader.titled),
+                }],
+                Accounted::Group { members, .. } if account.held_down() => {
+                    by_member(reader, members)
                 }
                 Accounted::Todo(_) | Accounted::Group { .. } => Vec::new(),
             },
@@ -546,7 +538,7 @@ mod tests {
 
     use chrono::Duration;
     use prodrome_fpl::fpl::explained;
-    use prodrome_term::fpl::{Env, mk_decay};
+    use prodrome_term::fpl::{Env, mk_decay, mk_flat, mk_least};
     use proptest::prelude::*;
 
     fn at(s: &str) -> Instant {
@@ -569,7 +561,7 @@ mod tests {
                 .expect("a decay");
             let closed = prodrome_fpl::fpl::Closed::of(&term).expect("closed");
             let env = Env::new();
-            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))), &str::to_owned, &|_| None);
+            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))), &str::to_owned);
             let t0 = at("2026-09-01T00:00:00") + Duration::minutes(from);
             let next = prodrome_fpl::observe::next_change(&closed, t0, &env, SHOWN);
             let Some(changes) = next.at else {
@@ -582,6 +574,22 @@ mod tests {
             prop_assert_eq!(page(t), page(t0));
             prop_assert!(next.exact, "a decay is exact");
             prop_assert_ne!(page(changes), page(t0));
+        }
+
+        /// A deadline reads the same date in the same words as a bare fall and as a fall under
+        /// what the todo is felt to be, which is the form that a stored deadline moves to.
+        #[test]
+        fn a_deadline_reads_the_same_in_both_forms(days in 1i64..30, from in 0i64..40 * 24 * 60) {
+            let end = at("2026-09-30T00:00:00");
+            let bare = mk_decay(0.98, 0.0, end, Duration::days(days), None).expect("a decay");
+            let under = mk_least(vec![mk_flat(0.98).expect("a flat"), bare.clone()]).expect("a least");
+            let now = at("2026-09-01T00:00:00") + Duration::minutes(from);
+            let page = |term| {
+                let closed = prodrome_fpl::fpl::Closed::of(term).expect("closed");
+                let read = Explained::of(explained(&closed, now, &Env::new()));
+                why(Zone::UTC, Explaining::Tree(&read), &str::to_owned)
+            };
+            prop_assert_eq!(page(&under), page(&bare));
         }
     }
 }

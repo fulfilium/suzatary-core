@@ -52,7 +52,7 @@ impl Evidence {
 /// Whether `act` ends what its todo asks for, or sets the level a situation holds.
 pub(crate) fn settles(act: &Act) -> bool {
     match act {
-        Act::Complete { .. } | Act::Cancel { .. } | Act::Reprice { .. } => true,
+        Act::Complete { .. } | Act::Cancel { .. } | Act::Moot { .. } | Act::Reprice { .. } => true,
         Act::Add { .. }
         | Act::Update { .. }
         | Act::Reopen { .. }
@@ -231,6 +231,7 @@ fn moves_over(act: &Act) -> bool {
         Act::Add { .. }
         | Act::Complete { .. }
         | Act::Cancel { .. }
+        | Act::Moot { .. }
         | Act::Reopen { .. }
         | Act::Tend { .. }
         | Act::Reprice { .. }

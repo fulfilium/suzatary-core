@@ -595,23 +595,23 @@ const SHOTS: readonly Shot[] = [
         }
         await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "center" })`);
       };
-      await shown(todo, 0, "Now60%", "If you do it70%");
+      await shown(todo, 0, "Now60%", "With this done70%");
       await snap("moves-linked-goal");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
-      await shown(todo, 1, "If you do it70%", "40%");
+      await shown(todo, 1, "With this done70%", "40%");
       await snap("moves-linked-due");
       const far = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       atTheTerminal(["todo", "update", todo, "--due", far]);
-      await shown(todo, 0, "If you do it70%", "If you don't, by ", "40%");
+      await shown(todo, 0, "With this done70%", "If not done by ", "40%");
       await snap("moves-linked-far");
       atTheTerminal(["todo", "update", todo, "--due", due]);
-      // Three goals: two that the missed day lowers, and one that it leaves where it is.
+      // Three goals that one missed day lowers, each by its own measure.
       atTheTerminal(["situation", "add", long, "--body", "The garden is ready before the first warm week of the spring", "--level", "0.45", "--why", "Declared by the gallery."]);
       atTheTerminal(["situation", "add", calm, "--body", "A quiet week", "--level", "0.5", "--why", "Declared by the gallery."]);
       atTheTerminal(["todo", "add", three, "--body", "Clear the shed"]);
-      atTheTerminal(["todo", "update", three, "--moves", `+${situation}=0.8/0.3,+${long}=0.9/0.2,+${calm}=0.6/0.5`, "--due", due]);
-      await shown(three, 2, "A quiet week", "20%");
+      atTheTerminal(["todo", "update", three, "--moves", `+${situation}=0.8/0.48,+${long}=0.9/0.18,+${calm}=0.6/0.44`, "--due", due]);
+      await shown(three, 3, "A quiet week", "18%");
       await page.evaluate(`{ const goals = document.querySelector(".todomoves"); goals.style.scrollMarginTop = "160px"; goals.scrollIntoView({ block: "start" }) }`);
       await snap("moves-linked-three");
     },
@@ -653,7 +653,7 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "add", falls, "--body", "Plant the beds", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "The season closes."]);
       const dig = "digbeds";
       atTheTerminal(["todo", "add", dig, "--body", "Dig the beds"]);
-      atTheTerminal(["todo", "update", dig, "--moves", `+${falls}=0.95`]);
+      atTheTerminal(["todo", "update", dig, "--moves", `+${falls}=0.7..`]);
       atTheTerminal(["todo", "done", dig]);
       for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"], [group, "thirty-group"], [falls, "thirty-falls"]] as const) {
         await page.navigate(`${WRITE_BASE}/api/about`);
@@ -712,11 +712,9 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.getElementById("edit-due") !== null`);
       await page.evaluate(`(() => { const f = document.getElementById("edit-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
-      await page.type(`#serves-missed-${long}`, "30");
-      await page.click(EDIT_SAVE);
-      await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
+      await page.type(`#serves-missed-${long}`, "31");
       await snap("moves-form-date");
-      await page.type(`#serves-missed-${near}`, "55");
+      await page.type(`#serves-missed-${near}`, "53");
       await centre(".serves");
       await snap("moves-form-two");
       const release = await page.holdRequests(["/objects"]);
@@ -726,8 +724,8 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(UNSENT, { timeout: 15000 });
       await snap("moves-form-sent");
       await release();
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If you don\'t, by ")`);
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("With this done65%") === true`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If not done by ")`);
       await centre(".todomoves");
       await snap("moves-form-saved");
       await openEditSheet(page);
@@ -745,6 +743,34 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Every paper") === false`, { timeout: 30000 });
       await centre(".todomoves");
       await snap("moves-form-undone");
+    },
+  },
+  // The two ways to close a todo undone where it holds a goal down, and what each leaves of the goal.
+  {
+    name: "moves-ended",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelector("${ROWS}") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      for (const [verb, goal, todo] of [["cancel", "drycellar", "pumpcellar"], ["moot", "warmporch", "sealporch"]] as const) {
+        atTheTerminal(["situation", "add", goal, "--body", goal === "drycellar" ? "A dry cellar" : "A warm porch", "--level", "0.4", "--why", "Declared by the gallery."]);
+        atTheTerminal(["todo", "add", todo, "--body", goal === "drycellar" ? "Pump out the cellar" : "Seal the porch"]);
+        atTheTerminal(["todo", "update", todo, "--moves", `+${goal}=0.8`]);
+        await page.navigate(`${WRITE_BASE}/api/about`);
+        await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+        await page.waitFor(`document.querySelector(".actrow .act-${verb}") !== null`, { timeout: 30000 });
+        await page.evaluate(`document.querySelector(".actrow").scrollIntoView({ block: "center" })`);
+        await snap(`moves-ended-${verb}-asks`);
+        await page.click(`.actrow .act-${verb}`);
+        await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 15000 });
+        await snap(`moves-ended-${verb}`);
+        const level = verb === "cancel" ? "40%" : "80%";
+        await page.navigate(`${WRITE_BASE}/#/todo/${goal}`);
+        await page.waitFor(`document.querySelector("#view")?.textContent.includes("Why this number, ${level.replace("%", ".0%")}") === true`, { timeout: 30000 });
+        await snap(`moves-ended-${verb}-goal`);
+      }
     },
   },
   // Add a subtodo over typed words: the sheet keeps them.

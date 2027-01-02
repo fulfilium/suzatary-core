@@ -53,9 +53,9 @@ pub enum Reverses {
     },
 }
 
-impl From<Option<crate::authoring::Reversal>> for Reverses {
-    fn from(reversal: Option<crate::authoring::Reversal>) -> Self {
-        use crate::authoring::Reversal;
+impl From<Option<crate::undo::Reversal>> for Reverses {
+    fn from(reversal: Option<crate::undo::Reversal>) -> Self {
+        use crate::undo::Reversal;
         match reversal {
             None => Self::Nothing,
             Some(Reversal::Undo { of }) => Self::Undo { of: of.to_hex() },

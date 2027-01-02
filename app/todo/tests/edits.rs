@@ -4,31 +4,31 @@
 
 use proptest::prelude::*;
 
-use prodrome_data::event::{Actor, Hash, TodoId};
+use prodrome_data::event::{Actor, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_data::level::Level;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Stores};
-use prodrome_reading::view;
 use prodrome_reading::work::Link;
+use prodrome_reading::{fold, view};
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
+use prodrome_todo::event::{Left, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::capability::Parses;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::moves::{MoveEdit, Moving};
-use suzatary_record::record::{MarkupSource, TodoEvent, event_of, mk_authored};
+use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_signatures::chain_set::Levels;
-use suzatary_todo::authoring::{
-    NewTodo, build_subtodo, confirm_todo, revise_effects, undo, update_todo,
-};
+use suzatary_todo::authoring::{NewTodo, build_subtodo, confirm_todo, update_todo};
 use suzatary_todo::held::Held;
 use suzatary_todo::one_store::in_force;
+use suzatary_todo::undo::undo;
 use suzatary_todo::waits::Waits;
+use suzatary_todo::work::revise_moves;
 
 const TODO: &str = "filething";
 
@@ -163,24 +163,43 @@ fn history(steps: &[(Act, Writer, Rests)]) -> Preview {
 
 type Register = (Vec<Term>, Vec<Datetime>);
 
-/// The spec register: each candidate, and the instant of each judgment in force.
+fn after_all(chain: &Preview, events: Vec<TodoEvent>) -> Preview {
+    events
+        .into_iter()
+        .fold(chain.clone(), |chain, event| after(&chain, event))
+}
+
+/// The spec register: each candidate, and the instant of each write in force.
 fn judged(chain: &Preview) -> Register {
     register(chain, &untrusted())
 }
 
 fn register(chain: &Preview, policy: &Untrusted) -> Register {
     let id = TodoId::new(TODO).expect("an id");
-    let (nodes, bodies) = chain.sides();
     let specs = Believed::of(chain.sides(), at(23), policy)
         .expect("folds")
         .specs
         .remove(&id);
-    let entries = view::entries(nodes, bodies, at(23), policy).expect("reads");
-    let entry = entries
-        .into_iter()
-        .find(|entry| entry.key == id)
-        .expect("the todo");
-    (specs.unwrap_or_default(), entry.reading.judged)
+    (specs.unwrap_or_default(), spec_writes(chain, &id, policy))
+}
+
+/// The instant of each write in force of the spec of `todo`, in order.
+fn spec_writes(chain: &Preview, todo: &TodoId, policy: &Untrusted) -> Vec<Datetime> {
+    let folded = prodrome_dag::registers::fold(&chain.sides().0);
+    let mut writes: Vec<Datetime> = folded
+        .prodromes()
+        .values()
+        .filter_map(|prodrome| prodrome.get(todo))
+        .flat_map(|stream| {
+            fold::read(stream, Some(instant_of(at(23))), policy)
+                .spec_writes()
+                .into_iter()
+                .map(|stamp| stamp.event.header.at)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    writes.sort();
+    writes
 }
 
 fn held(chain: &Preview) -> Held {
@@ -238,15 +257,13 @@ proptest! {
     ) {
         let mut chain = history(&steps);
         let before = judged(&chain);
-        let mut stream = vec![(Hash::of_bytes(&[0]), event_of(held(&chain).record().clone()))];
         for (index, edit) in edits.iter().enumerate() {
             let event = edited(&chain, &edit.patch(), 10 + index).expect("an edit of the words");
-            chain = after(&chain, event.clone());
-            stream.push((Hash::of_bytes(&[1]), event));
+            chain = after(&chain, event);
             prop_assert_eq!(&judged(&chain), &before);
         }
-        let undone = undo(&stream, TODO, at(15), "ada", &untrusted()).expect("an undo");
-        prop_assert_eq!(&judged(&after(&chain, undone)), &before);
+        let undone = undo(chain.sides(), TODO, at(15), "ada", &untrusted()).expect("an undo");
+        prop_assert_eq!(&judged(&after_all(&chain, undone)), &before);
     }
 
     /// Confirming keeps every number, a claimed one included, and judges only where an untrusted
@@ -263,7 +280,7 @@ proptest! {
                 writes.contains(&event.header.at) && event.header.actor.as_str() == "triage"
             })
         });
-        let next = after(&chain, confirmed);
+        let next = after_all(&chain, confirmed);
         let (kept, held_by) = register(&next, &Untrusted::default());
         if theirs {
             prop_assert_eq!(&kept, &specs[..1]);
@@ -317,13 +334,13 @@ fn stated(todo: &str, kind: &str, spec: Term) -> TodoEvent {
     .expect("a record")
 }
 
-/// What an edit of a goal's words keeps: its level now, the instants it was judged at, the effects
-/// of each todo that moves it, and each group that no group holds.
+/// What an edit of a goal's words keeps: its level now, the instants it was stated at, what each
+/// todo leaves of it, and each group that no group holds.
 #[derive(Debug, PartialEq)]
 struct Kept {
     level: Option<f64>,
-    judged: Vec<Datetime>,
-    links: Vec<(TodoId, Vec<Effects>)>,
+    stated: Vec<Datetime>,
+    links: Vec<(TodoId, Left)>,
     tops: Vec<TodoId>,
 }
 
@@ -348,18 +365,11 @@ fn kept(chain: &Preview) -> Kept {
     };
     Kept {
         level: levels.value(row).expect("it links"),
-        judged: row.reading.judged.clone(),
+        stated: spec_writes(chain, &goal, &untrusted()),
         links: read
             .entries
             .iter()
-            .filter(|entry| {
-                entry
-                    .reading
-                    .effects
-                    .iter()
-                    .any(|held| held.situations().contains(&&goal))
-            })
-            .map(|entry| (entry.key.clone(), entry.reading.effects.clone()))
+            .filter_map(|entry| Some((entry.key.clone(), *entry.reading.costs.get(&goal)?)))
             .collect(),
         tops: groups
             .iter()
@@ -369,7 +379,7 @@ fn kept(chain: &Preview) -> Kept {
     }
 }
 
-/// A goal judged at 60% with two links, one of them done since, in a group: 80% now.
+/// A goal set to 60% with two links, one of them done since, in a group: 80% now.
 fn a_goal_with_links() -> Preview {
     let goal = TodoId::new(TODO).expect("an id");
     let top = Group::new(-4.0, vec![Edge::to(goal.clone())]).expect("a group");
@@ -383,7 +393,8 @@ fn a_goal_with_links() -> Preview {
     for (todo, done) in [("first", 0.8), ("second", 0.7)] {
         let link = Link {
             goal: goal.clone(),
-            done: Level::new(done).expect("a level"),
+            now: None,
+            done: Level::new(done).ok(),
             missed: None,
         };
         let moving = Moving {
@@ -392,8 +403,8 @@ fn a_goal_with_links() -> Preview {
             due: Patch::Keep,
             why: String::new(),
         };
-        let linked = revise_effects(chain.sides(), &moving, moment(2), "ada", &untrusted());
-        chain = after(&chain, linked.expect("a link"));
+        let linked = revise_moves(chain.sides(), &moving, moment(2), "ada", &untrusted());
+        chain = after_all(&chain, linked.expect("a link"));
     }
     after(
         &chain,
@@ -401,7 +412,7 @@ fn a_goal_with_links() -> Preview {
     )
 }
 
-/// The level of a goal is its last judgment and the links closed since: an edit of its words and a
+/// The level of a goal is what was last said of it and the links closed since: an edit of its words and a
 /// subtodo beside it change none of that.
 #[test]
 fn a_goal_keeps_its_level_and_its_links() {
@@ -411,7 +422,7 @@ fn a_goal_keeps_its_level_and_its_links() {
         (before.level.expect("a level") - 0.8).abs() < 1e-9,
         "{before:?}"
     );
-    assert_eq!(before.judged, vec![at(1)]);
+    assert_eq!(before.stated, vec![at(2)]);
     assert_eq!(before.links.len(), 2);
     assert_eq!(before.tops, vec![TodoId::new("above").expect("an id")]);
 

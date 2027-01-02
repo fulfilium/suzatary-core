@@ -2,6 +2,8 @@
 //! and the agent's dedup read; an unconfirmed triage-authored todo is marked where it stands,
 //! never moved or sunk.
 
+mod migrate_costs;
+
 use std::path::Path;
 
 use anyhow::bail;
@@ -66,7 +68,7 @@ pub enum Action {
     /// The situations of each store's objective that may need actions nobody wrote down: one line
     /// each, `chain situation pull cover`, the largest pull first and, at one pull, the lowest
     /// cover first. The pull is the value of the plan with the situation raised by 0.2, over the
-    /// value of the plan. The cover is the share of that rise that open actions already claim. A
+    /// value of the plan. The cover is how much of that rise the open todos bring once done. A
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
@@ -84,6 +86,13 @@ pub enum Action {
         #[arg(long)]
         json: bool,
     },
+    /// Move every chain of the instance file to the form in which a todo costs a goal, once, with
+    /// every writer stopped. It writes nothing where a goal would read another level.
+    MigrateCosts {
+        /// Print what the move would do to each chain, and write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 struct Listing {
@@ -94,9 +103,8 @@ struct Listing {
     zone: Zone,
 }
 
-/// A declared store that is absent is reported and the list succeeds; one that is there and does
-/// not read, or the `--chain` store not read, fails the command after the rows that did read.
-pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
+/// The stores that `args` names, of the instance at `path` or of one directory.
+fn listing(path: &Path, args: &Args) -> anyhow::Result<Listing> {
     let read = args.store.or_instance(
         path,
         |dir| {
@@ -126,20 +134,37 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             names.join(", ")
         );
     }
+    Ok(read)
+}
+
+/// A declared store that is absent is reported and the list succeeds; one that is there and does
+/// not read, or the `--chain` store not read, fails the command after the rows that did read.
+pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     match &args.action {
+        Action::MigrateCosts { dry_run } => {
+            args.store.unnamed()?;
+            if let Some(name) = &args.chain {
+                bail!("--chain {name} names one chain, and migrate-costs moves them all together");
+            }
+            migrate_costs::run(path, *dry_run)
+        }
         Action::Open { json, objective } => {
             let shape = if *json { Shape::Json } else { Shape::Grouped };
             open_todos(
-                &read,
+                &listing(path, args)?,
                 args.chain.as_deref(),
                 args.at.or_now(),
                 shape,
                 objective.as_ref(),
             )
         }
-        Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
+        Action::Gaps => gaps(
+            &listing(path, args)?,
+            args.chain.as_deref(),
+            args.at.or_now(),
+        ),
         Action::Replay { from, every, json } => replay(
-            &read,
+            &listing(path, args)?,
             args.chain.as_deref(),
             *from,
             *every,

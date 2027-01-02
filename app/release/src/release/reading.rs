@@ -240,11 +240,12 @@ fn gathered<'a>(
                 None
             }
             EventKind::SpecRevised { spec, .. } => Some(spec),
+            EventKind::GoalRead(read) => Some(&read.spec),
             EventKind::Authored(payload) => Some(&payload.spec),
             EventKind::Created { .. }
             | EventKind::Reopened { .. }
             | EventKind::Tended { .. }
-            | EventKind::EffectsRevised { .. }
+            | EventKind::CostRevised(_)
             | EventKind::EntryRevised(_) => None,
         };
         if let Some(spec) = spec.filter(|_| releases.contains(todo.as_str())) {

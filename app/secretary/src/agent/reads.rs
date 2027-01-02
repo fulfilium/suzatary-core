@@ -344,8 +344,9 @@ fn note_of(event: &TodoEvent) -> &str {
         | EventKind::Cancelled { note }
         | EventKind::Reopened { note }
         | EventKind::Tended { note }
-        | EventKind::SpecRevised { note, .. }
-        | EventKind::EffectsRevised { note, .. } => note,
+        | EventKind::SpecRevised { note, .. } => note,
+        EventKind::CostRevised(revised) => &revised.note,
+        EventKind::GoalRead(read) => &read.note,
         EventKind::EntryRevised(revised) => &revised.note,
         EventKind::Authored(record) => &record.note,
     }

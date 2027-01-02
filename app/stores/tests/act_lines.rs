@@ -383,6 +383,6 @@ fn an_adopted_record_is_noted_by_what_it_replaces() {
     assert_eq!(verbs(posted("File it now", "seen"), true), ["updated"]);
     assert!(verbs(posted("File it", "seen"), false).is_empty());
     let of = prodrome_data::event::Hash::new("a".repeat(64)).expect("a hash");
-    let undo = suzatary_todo::authoring::Reversal::Undo { of }.note();
+    let undo = suzatary_todo::undo::Reversal::Undo { of }.note();
     assert!(verbs(posted("File it now", &undo), true).is_empty());
 }

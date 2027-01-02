@@ -109,6 +109,7 @@ impl Act {
             Act::Reprice { todo, .. } => Request::Reprice { todo },
             Act::Complete { .. }
             | Act::Cancel { .. }
+            | Act::Moot { .. }
             | Act::Reopen { .. }
             | Act::Tend { .. }
             | Act::Situation { .. }

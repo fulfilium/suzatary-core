@@ -11,15 +11,13 @@ use std::time::{Duration, Instant};
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, TodoId, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Level, Likelihood, Share};
 use prodrome_data::literal::Datetime;
-use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self as linking, Prodrome};
 use prodrome_fpl::observe::Observation;
 use prodrome_term::fpl;
 use prodrome_term::term::{Term, TermF};
-use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_effects_revised};
+use prodrome_todo::event::{Left, mk_cancelled, mk_completed, mk_cost_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_api::routes;
 use suzatary_base::capability::{Rejected, RenderError, Typeset};
@@ -29,7 +27,7 @@ use suzatary_lines::parts::scoped;
 use suzatary_plan::listed::{Store, listed};
 use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::Kept;
-use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
+use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::{ChainSet, Read};
 use suzatary_todo::render::{Cached, Html, Render};
@@ -109,19 +107,6 @@ fn id(name: &str) -> TodoId {
     TodoId::new(name).expect("an id")
 }
 
-fn level(value: f64) -> Level {
-    Level::new(value).expect("a level")
-}
-
-fn gain(share: f64) -> Move {
-    Move {
-        bound: Bound::Closes {
-            share: Share::new(share).expect("a share"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    }
-}
-
 fn begun(seed: u32) -> (Hash, Vec<(Hash, Envelope)>) {
     let genesis = Envelope::Genesis(mk_genesis("todos", &format!("{seed:032x}")).expect("genesis"));
     let home = seal_hash(&genesis);
@@ -151,26 +136,13 @@ fn component(name: &str, members: &[String]) -> TodoEvent {
     record("todo", name, group.term().clone())
 }
 
-/// The effects of open todo `t`: one to three situations, and a deadline for every fifth.
-fn effects_of(t: usize) -> Effects {
-    let moves: Vec<(TodoId, Move)> = (0..=t % 3)
-        .map(|k| (id(&format!("s{}", (t * 7 + k * 5) % SITUATIONS)), gain(0.9)))
-        .collect();
-    if t.is_multiple_of(5) {
-        let due = mk_outcome(gain(1.0), level(0.1)).expect("an outcome");
-        Effects::Due {
-            deadline: at(20 + u32::try_from(t % 8).expect("small")),
-            moves: moves.into_iter().map(|(s, _)| (s, due)).collect(),
-        }
-    } else {
-        Effects::Open {
-            moves: moves.into_iter().collect::<BTreeMap<_, _>>(),
-        }
-    }
+/// The one to three situations that open todo `t` holds down.
+fn goals_of(t: usize) -> impl Iterator<Item = TodoId> {
+    (0..=t % 3).map(move |k| id(&format!("s{}", (t * 7 + k * 5) % SITUATIONS)))
 }
 
-/// The price of open todo `t` by its own spec, in the four shapes the live chain holds: a decay
-/// toward a deadline (the exact fragment), a `Conj` of two, a `Recur` of its tendings and a
+/// The price of open todo `t` by its own spec, in the four shapes the live chain holds: a level
+/// that falls toward a deadline (the exact fragment), a `Conj` of two, a `Recur` of its tendings and a
 /// `Within`, whose next change the core searches for.
 fn priced_as(t: usize) -> Term {
     let lead = 24 + i64::try_from(t % 30).expect("small") * 12;
@@ -179,7 +151,7 @@ fn priced_as(t: usize) -> Term {
         fpl::mk_decay(0.05, 0.9, due, chrono::Duration::hours(lead + 24), None).expect("a decay")
     };
     match t % 4 {
-        0 => decay(lead),
+        0 => fpl::mk_least(vec![fpl::mk_flat(0.5).expect("a flat"), decay(lead)]).expect("a least"),
         1 => fpl::mk_conj(vec![decay(lead), decay(lead / 2)], -4.0).expect("a conj"),
         2 => fpl::mk_recur(
             format!("t{t}"),
@@ -227,9 +199,11 @@ fn life(rewrites: u32) -> Vec<(Hash, Envelope)> {
     }));
     let mut preview = with(home, objects, events);
     for t in 0..OPEN {
-        let revised =
-            mk_effects_revised::<Record>(&format!("t{t}"), at(2), "ada", effects_of(t), "moves");
-        preview.ahead(revised.expect("effects")).expect("ahead");
+        for goal in goals_of(t) {
+            let left = Left::new(0.9).expect("a part");
+            let cost = mk_cost_revised(&format!("t{t}"), at(2), "ada", goal, left, "moves");
+            preview.ahead(cost.expect("a cost")).expect("ahead");
+        }
     }
     for d in 0..rewrites {
         let when = Datetime::new(2026, 9, 2, 1, d, 0, 0).expect("an instant");

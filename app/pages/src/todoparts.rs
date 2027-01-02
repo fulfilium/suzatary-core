@@ -21,7 +21,10 @@ use prosopon::answered;
 pub enum Verb {
     Done,
     Tend,
+    /// Nobody will do it: a goal it holds down keeps its level.
     Cancel,
+    /// Nobody needs it any more: a goal it holds down rises as if it were done.
+    Moot,
     Reopen,
     /// Take an unconfirmed record as this login's own.
     Confirm,
@@ -53,6 +56,7 @@ impl Verb {
             Verb::Done => "Done",
             Verb::Tend => "Did it",
             Verb::Cancel => "Cancel",
+            Verb::Moot => "Not needed",
             Verb::Reopen => "Reopen",
             Verb::Confirm => "Confirm",
         }
@@ -65,6 +69,7 @@ impl Verb {
             Verb::Done => "act act-done",
             Verb::Tend => "act act-tend",
             Verb::Cancel => "act act-cancel",
+            Verb::Moot => "act act-moot",
             Verb::Reopen => "act act-reopen",
             Verb::Confirm => "act act-confirm",
         }
@@ -76,6 +81,7 @@ impl Verb {
             Verb::Done => "Done",
             Verb::Tend => "Did it",
             Verb::Cancel => "Cancelled",
+            Verb::Moot => "Not needed",
             Verb::Reopen => "Reopened",
             Verb::Confirm => "Confirmed",
         }
@@ -87,6 +93,7 @@ impl Verb {
             Verb::Done => Spelled::Lifecycle(Lifecycle::Completed),
             Verb::Tend => Spelled::Lifecycle(Lifecycle::Tended),
             Verb::Cancel => Spelled::Lifecycle(Lifecycle::Cancelled),
+            Verb::Moot => Spelled::Lifecycle(Lifecycle::Moot),
             Verb::Reopen => Spelled::Lifecycle(Lifecycle::Reopened),
             Verb::Confirm => Spelled::Confirm,
         }
@@ -96,16 +103,17 @@ impl Verb {
     #[must_use]
     pub(crate) const fn back(self) -> Back {
         match self {
-            Verb::Done | Verb::Cancel | Verb::Reopen => Back::Act,
+            Verb::Done | Verb::Cancel | Verb::Moot | Verb::Reopen => Back::Act,
             Verb::Tend => Back::Held { ms: 5_000 },
             Verb::Confirm => Back::Never,
         }
     }
 
-    const ALL: [Verb; 5] = [
+    const ALL: [Verb; 6] = [
         Verb::Done,
         Verb::Tend,
         Verb::Cancel,
+        Verb::Moot,
         Verb::Reopen,
         Verb::Confirm,
     ];
@@ -117,6 +125,7 @@ impl Verb {
             Verb::Done => "done",
             Verb::Tend => "tend",
             Verb::Cancel => "cancel",
+            Verb::Moot => "moot",
             Verb::Reopen => "reopen",
             Verb::Confirm => "confirm",
         }
@@ -131,7 +140,7 @@ impl Verb {
         match self {
             Verb::Done => "complete",
             Verb::Tend => "do again",
-            Verb::Cancel => "cancel",
+            Verb::Cancel | Verb::Moot => "cancel",
             Verb::Reopen => "reopen",
             Verb::Confirm => "confirm",
         }
@@ -153,7 +162,9 @@ pub(crate) fn finish(e: &Entry) -> Verb {
 #[must_use]
 pub(crate) fn applicable(e: &Entry) -> Vec<Verb> {
     let mut acts = if is_open(e) {
-        vec![finish(e), Verb::Cancel]
+        // Only where it holds a goal down do the two ways to close it undone differ.
+        let moot = (!e.moves.is_empty()).then_some(Verb::Moot);
+        [finish(e), Verb::Cancel].into_iter().chain(moot).collect()
     } else {
         vec![Verb::Reopen]
     };
@@ -287,7 +298,8 @@ pub(crate) fn event_word(kind: &str) -> &str {
         "Tended" => "Done once",
         "Authored" => "Words written",
         "SpecRevised" => "Price changed",
-        "EffectsRevised" => "Goals it helps changed",
+        "CostRevised" => "What it does for a goal changed",
+        "GoalRead" => "Level set",
         "EntryRevised" => "A note changed",
         said => said,
     }
@@ -530,7 +542,10 @@ impl Acting {
             Acting::Verb(Verb::Done) => Goes::Pile { said: "Done" },
             Acting::Verb(Verb::Tend) => Goes::Pile { said: "Did it" },
             Acting::Verb(Verb::Cancel) => Goes::Pile { said: "Cancelled" },
-            Acting::Verb(Verb::Reopen) | Acting::Undo(Verb::Done | Verb::Cancel) => Goes::List,
+            Acting::Verb(Verb::Moot) => Goes::Pile { said: "Not needed" },
+            Acting::Verb(Verb::Reopen) | Acting::Undo(Verb::Done | Verb::Cancel | Verb::Moot) => {
+                Goes::List
+            }
             Acting::Verb(Verb::Confirm)
             | Acting::Undo(Verb::Tend | Verb::Reopen | Verb::Confirm)
             | Acting::UndoLast

@@ -2,13 +2,23 @@
 //! The library names a todo by its store; a reading of one store's todos holds no other, so the
 //! name only has to be the same in the groups it builds and in each question it asks.
 
-use prodrome_data::event::TodoId;
+use std::collections::BTreeMap;
+
+use prodrome_dag::policy::Policy;
+use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::instant::instant_of;
+use prodrome_data::policy::{Standing, Untrusted};
+use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl::{Prodrome, Stores};
+use prodrome_reading::fold;
 use prodrome_reading::groups::{Groups, Located, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Referent;
 use serde::Serialize;
-use suzatary_record::record::Entry;
+use suzatary_base::capability::Datetime;
+use suzatary_record::record::{Entry, Node, TodoEvent};
+
+use crate::work;
 
 /// The store that a reading of one store's todos names it by.
 pub const HOME: Prodrome = Prodrome::Legacy;
@@ -17,6 +27,33 @@ pub const HOME: Prodrome = Prodrome::Legacy;
 #[must_use]
 pub fn at(id: &TodoId) -> Located {
     (HOME, id.clone())
+}
+
+/// A store's policy with every write it does not confirm a claim, content records included:
+/// what the store confirms.
+pub struct Believing<'a, P>(pub &'a P);
+
+impl<E: Schema, P: Policy<E>> Policy<E> for Believing<'_, P> {
+    fn standing(&self, object: &Hash, event: &E) -> Standing {
+        if self.0.confirms(object, event) {
+            Standing::Binds
+        } else {
+            Standing::Claims
+        }
+    }
+}
+
+/// [`Believing`], with a write that judges no level a claim: what the store holds somebody to.
+struct Judging<'a, P>(Believing<'a, P>);
+
+impl<P: Policy<TodoEvent>> Policy<TodoEvent> for Judging<'_, P> {
+    fn standing(&self, object: &Hash, event: &TodoEvent) -> Standing {
+        if work::bookkeeping(event) {
+            Standing::Claims
+        } else {
+            self.0.standing(object, event)
+        }
+    }
 }
 
 /// The term in force of `entry`, read at the instant its store was read: the last piece of its
@@ -28,6 +65,26 @@ pub fn in_force(entry: &Entry) -> &Term {
         TermF::Kernel(KernelF::Piecewise(schedule)) => schedule.last(),
         TermF::Kernel(_) | TermF::Ref { .. } | TermF::Call { .. } => entry.spec(),
     }
+}
+
+/// When the level in force of each todo of `nodes` was last judged: the latest write of its spec
+/// that no later one replaces. A record written with no term judges no level, and neither does a
+/// write that only says what explains one.
+#[must_use]
+pub fn judged(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> BTreeMap<TodoId, Datetime> {
+    let folded = prodrome_dag::registers::fold(nodes);
+    let now = Some(instant_of(at));
+    folded
+        .prodromes()
+        .values()
+        .flatten()
+        .filter_map(|(todo, stream)| {
+            let registers = fold::read(stream, now, &Judging(Believing(untrusted)));
+            let writes = registers.spec_writes();
+            let latest = writes.iter().map(|stamp| stamp.event.header.at).max()?;
+            Some((todo.clone(), latest))
+        })
+        .collect()
 }
 
 /// The groups among `terms`, the terms in force of the todos of one store.

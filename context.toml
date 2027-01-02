@@ -498,7 +498,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "9c8355994b0ab674fcf95e4b263d523d6778835e"
+rev = "dd3e113fdf3b04c21fa01ec28a7224be96278942"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -623,7 +623,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "8b9ba47b7962feb91fa420b3a60c0f01a2c49175"
+rev = "0df7e428f29a02f6de50832fa819c5e232f77ad8"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

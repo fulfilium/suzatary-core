@@ -32,7 +32,8 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>) -> Option<Push> {
             | EventKind::Reopened { .. }
             | EventKind::Tended { .. }
             | EventKind::SpecRevised { .. }
-            | EventKind::EffectsRevised { .. }
+            | EventKind::CostRevised(_)
+            | EventKind::GoalRead(_)
             | EventKind::EntryRevised(_) => changes += 1,
             // The `Authored` beside a `Created` already announces it.
             EventKind::Created { .. } => {}

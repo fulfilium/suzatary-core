@@ -20,10 +20,9 @@ use prodrome_fpl::breaks::{Knot, linked_series_knots};
 use prodrome_fpl::fpl::{self, FplError, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
-use prodrome_reading::groups::{Accounted, Located, Moves, Plan, Shape, located};
+use prodrome_reading::groups::{Accounted, Located, Plan, Shape, located};
 use prodrome_reading::view::{Price, Unlinked};
 use prodrome_term::term::{Term, TermF};
-use prodrome_todo::event::Effects;
 
 pub use read::Read;
 
@@ -75,7 +74,7 @@ impl Levels {
     /// The plan gives a level to each open row, except to a group with a member that is not one of
     /// `rows`: the plan reads such a member as `∅`, also where a store of `stores` holds it.
     pub fn of(rows: &[Entry], stores: &Stores, now: Instant) -> Result<Levels, FplError> {
-        let plan = Plan::read_unpriced(rows, now, &Moves::of(rows), stores)?;
+        let plan = Plan::read_unpriced(rows, now, stores)?;
         let held: BTreeSet<Located> = rows.iter().map(located).collect();
         let planned = rows
             .iter()
@@ -557,14 +556,8 @@ impl<'a> ChainSet<'a> {
             return Ok(None);
         }
         let stores = self.stores_of_rows(name, rows)?;
-        Plan::account_with(
-            rows,
-            &located(row),
-            self.instant(),
-            &Moves::of(rows),
-            &stores,
-        )
-        .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+        Plan::account_with(rows, &located(row), self.instant(), &stores)
+            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
     }
 
     /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`, where the todos
@@ -590,16 +583,8 @@ impl<'a> ChainSet<'a> {
             }
             // Every situation and action of a plan is a row's, so it asks for this chain's past
             // alone.
-            Plan::level_series_with(
-                rows,
-                (&at, done),
-                (from, to),
-                now,
-                &Moves::of(rows),
-                &stores,
-                |_, t| past(t),
-            )
-            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+            Plan::level_series_with(rows, (&at, done), (from, to), now, &stores, |_, t| past(t))
+                .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
         };
         // Read in two parts, so that a knot stands at now.
         let mut knots = series(from, now)?.knots;
@@ -678,9 +663,9 @@ impl<'a> ChainSet<'a> {
         )
     }
 
-    /// The first of every row's next change, every later deadline of an open todo, which lowers
-    /// the goals it is missed for, and every later object stamp, since a fold believes an event
-    /// from its `at` on (SPEC §1).
+    /// The first of every row's next change and every later object stamp, since a fold believes an
+    /// event from its `at` on (SPEC §1). A goal moves with the open todos that hold it down and by
+    /// less than they do, so it is read again when one of them changes.
     pub fn next(
         &self,
         name: &ChainName,
@@ -694,7 +679,6 @@ impl<'a> ChainSet<'a> {
                 .values()
                 .filter_map(Member::end)
                 .map(fpl::instant_of)
-                .chain(deadlines(rows).filter(|deadline| *deadline > now))
                 .min(),
             exact: true,
         };
@@ -713,16 +697,6 @@ impl<'a> ChainSet<'a> {
             ))
         }))
     }
-}
-
-fn deadlines(rows: &[Entry]) -> impl Iterator<Item = Instant> {
-    rows.iter()
-        .filter(|row| row.is_open())
-        .flat_map(|row| &row.reading.effects)
-        .filter_map(|effects| match effects {
-            Effects::Due { deadline, .. } => Some(fpl::instant_of(*deadline)),
-            Effects::Open { .. } => None,
-        })
 }
 
 #[cfg(test)]

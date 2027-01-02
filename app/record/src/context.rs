@@ -107,7 +107,7 @@ pub fn of(sides: &Sides, untrusted: &Untrusted, todo: &TodoId, at: Datetime) -> 
                 .into_keys()
                 .filter_map(|register| match register {
                     Register::Entry(entry) => Some((ancestor.clone(), entry)),
-                    Register::State | Register::Spec | Register::Content | Register::Effects => {
+                    Register::State | Register::Spec | Register::Content | Register::Cost(_) => {
                         None
                     }
                 })

@@ -2,7 +2,8 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
-use suzatary_record::record::{Authored, EventKind, stored};
+use suzatary_base::refusal::Refusal;
+use suzatary_record::record::{Authored, EventKind, Sides, TodoEvent, stored};
 use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
@@ -11,7 +12,7 @@ use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::EntryKind;
-use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
+use prodrome_todo::event::{mk_completed, mk_reopened, mk_tended};
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
@@ -24,7 +25,8 @@ use suzatary_secretary::secretary::keep::OnClosed;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Prodrome, Signing};
-use suzatary_todo::{authoring, view};
+use suzatary_todo::work::{self, Cancel};
+use suzatary_todo::{authoring, undo, view};
 
 use super::moves;
 use super::store_at::StoreAt;
@@ -167,8 +169,8 @@ pub enum Act {
     },
     /// Record it completed — TRUSTED, so it binds evaluation at once.
     Done(Lifecycle),
-    /// Record it cancelled: moot rather than done.
-    Cancel(Lifecycle),
+    /// Record it cancelled. A goal that it holds down keeps its level, and rises with `--moot`.
+    Cancel(Cancelling),
     /// Record it open again. Absence from the environment IS openness.
     Reopen(Lifecycle),
     /// Record a note, a decision or a rule on a todo, which reaches every todo below it; revise
@@ -493,6 +495,15 @@ impl Noting {
 }
 
 #[derive(Debug, clap::Args)]
+pub struct Cancelling {
+    #[command(flatten)]
+    event: Lifecycle,
+    /// Nobody needs it any more, so each goal that it holds down rises as if it were done.
+    #[arg(long)]
+    moot: bool,
+}
+
+#[derive(Debug, clap::Args)]
 pub struct Lifecycle {
     /// The todo. It must be an id the chain already mentions.
     id: String,
@@ -608,10 +619,21 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             },
         ),
         Act::Note(noting) => noted(chain, keys, &noting),
-        Act::Done(event) => single(chain, keys, "done", mk_completed, &event),
-        Act::Cancel(event) => single(chain, keys, "cancel", mk_cancelled, &event),
-        Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
-        Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
+        Act::Done(event) => single(chain, keys, "done", one(mk_completed), &event),
+        Act::Cancel(Cancelling { event, moot }) => {
+            let how = if moot {
+                Cancel::NoFault
+            } else {
+                Cancel::Nobody
+            };
+            let untrusted = &chain.policy.untrusted;
+            let build = |sides: &Sides, id: &str, now, actor: &str, note: &str| {
+                work::cancel(sides, id, how, now, actor, untrusted, note)
+            };
+            single(chain, keys, "cancel", build, &event)
+        }
+        Act::Reopen(event) => single(chain, keys, "reopen", one(mk_reopened), &event),
+        Act::Tend(event) => single(chain, keys, "tend", one(mk_tended), &event),
         Act::Undo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Undo, &id, &who(actor)?),
         Act::Redo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Redo, &id, &who(actor)?),
     }
@@ -634,7 +656,7 @@ fn confirm(
         let confirmed =
             authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
                 .map_err(crate::commands::sentence)?;
-        let digest = store.append(stored(confirmed)).context("appending")?;
+        let digest = append_all(store, confirmed)?;
         println!(
             "{}",
             serde_json::json!({
@@ -879,13 +901,13 @@ fn recomposed(
             now,
             &chain.policy.untrusted,
         )?;
-        let event = suzatary_todo::held::Held::of(&believed, id)
+        suzatary_todo::held::Held::of(&believed, id)
             .and_then(|parent| {
                 let stores = believed.stores();
                 suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
             })
-            .map_err(crate::commands::sentence)?;
-        Ok(vec![event])
+            .and_then(|event| work::stated(preview.sides(), event, &chain.policy.untrusted))
+            .map_err(crate::commands::sentence)
     })?;
     printed(lines);
     Ok(())
@@ -916,14 +938,16 @@ pub(crate) fn appended(
                         .map_err(crate::commands::sentence)?;
                 Some(block)
             }
-            // Moves and a price are no record, so they have no block to show.
-            EventKind::EffectsRevised { .. } | EventKind::SpecRevised { .. } => None,
+            // A cost and a price are no record, so they have no block to show.
+            EventKind::CostRevised(_) | EventKind::GoalRead(_) | EventKind::SpecRevised { .. } => {
+                None
+            }
             EventKind::Created { .. }
             | EventKind::Completed { .. }
             | EventKind::Cancelled { .. }
             | EventKind::Reopened { .. }
             | EventKind::Tended { .. }
-            | EventKind::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
+            | EventKind::EntryRevised(_) => bail!("authoring answers a record, a cost or a price"),
         };
         blocks.push((
             event.header.todo.as_str().to_owned(),
@@ -1122,12 +1146,35 @@ type Build =
         &str,
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
-/// A trusted lifecycle event, binding at once; an id no event mentions is refused as a typo.
+/// The one event that `build` makes, as the events of an act.
+fn one(
+    build: Build,
+) -> impl FnOnce(&Sides, &str, Datetime, &str, &str) -> Result<Vec<TodoEvent>, Refusal> {
+    move |_, id, now, actor, note| {
+        build(id, now, actor, note)
+            .map(|event| vec![event])
+            .map_err(|failed| Refusal::bad_request(failed.to_string()))
+    }
+}
+
+/// Appends the events of one act in their order, and answers the name of the last.
+fn append_all(
+    store: &impl Prodrome<suzatary_record::record::ChainEvent>,
+    events: Vec<TodoEvent>,
+) -> anyhow::Result<Hash> {
+    let mut last = None;
+    for event in events {
+        last = Some(store.append(stored(event)).context("appending")?);
+    }
+    last.context("the act wrote no event")
+}
+
+/// A trusted lifecycle act, binding at once; an id no event mentions is refused as a typo.
 fn single(
     chain: &ChainDir,
     keys: &Signers,
     kind: &str,
-    build: Build,
+    build: impl FnOnce(&Sides, &str, Datetime, &str, &str) -> Result<Vec<TodoEvent>, Refusal>,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
     let Lifecycle { id, actor, note } = event;
@@ -1141,8 +1188,8 @@ fn single(
         {
             bail!("unknown todo id {id:?} — no event in the chain mentions it");
         }
-        let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let digest = store.append(stored(event)).context("appending")?;
+        let events = build(&sides, id, now, actor, note).map_err(crate::commands::sentence)?;
+        let digest = append_all(store, events)?;
         let after = store.sides().context("re-reading the chain")?;
         let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
         let state = suzatary_signatures::believed::spelled(
@@ -1227,13 +1274,14 @@ fn undo_redo(
             bail!("unknown todo id {id:?} — no event in the chain mentions it");
         }
         let reversed = stream.last().map(|(hash, _)| hash.to_hex());
-        let event = match turn {
-            Turn::Undo => authoring::undo(&stream, id, now, actor, &chain.policy.untrusted),
-            Turn::Redo => authoring::redo(&stream, id, now, actor, &chain.policy.untrusted),
+        let events = match turn {
+            Turn::Undo => undo::undo(&sides, id, now, actor, &chain.policy.untrusted),
+            Turn::Redo => undo::redo(&sides, id, now, actor, &chain.policy.untrusted),
         }
         .map_err(crate::commands::sentence)?;
-        let appended = event.kind_name().to_owned();
-        let digest = store.append(stored(event)).context("appending")?;
+        let appended: Vec<&str> = events.iter().map(TodoEvent::kind_name).collect();
+        let appended = appended.join(" ");
+        let digest = append_all(store, events)?;
         println!(
             "{}",
             serde_json::json!({

@@ -234,11 +234,10 @@ impl Model {
         within: Within<'_>,
         fold: Fold,
     ) -> Vec<(String, Node<Never>)> {
-        let words = match shown {
-            Shown::Past(_) => Does::looking_back,
-            Shown::Next(_) | Shown::Waiting(_) => Does::words,
+        match shown {
+            Shown::Past(_) | Shown::Next(_) | Shown::Waiting(_) => {}
             Shown::Other(_) => return Vec::new(),
-        };
+        }
         let goals: Vec<&Does> = shown.works().iter().flat_map(|work| &work.goals).collect();
         if goals.is_empty() {
             return self.counted_by(shown.entry(), within);
@@ -261,7 +260,7 @@ impl Model {
                 };
                 (
                     format!("goal{i}"),
-                    view! { Div "goalline" [name, view! { Span "rowlevels" [words(does)] }] },
+                    view! { Div "goalline" [name, view! { Span "rowlevels" [does.words()] }] },
                 )
             })
             .collect();
@@ -320,6 +319,7 @@ impl Model {
                 .then(|| button("Add a step", Go::Act(Msg::Under(id.clone())))),
             // A past row asks what happened, and its "Not done" is this act.
             (offers(Verb::Cancel) && self.missed_on(id).is_none()).then(|| verb(Verb::Cancel)),
+            offers(Verb::Moot).then(|| verb(Verb::Moot)),
         ]
         .into_iter()
         .flatten()

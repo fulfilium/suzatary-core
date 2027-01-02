@@ -36,7 +36,8 @@ fn decision(envelope: &Envelope<ChainEvent>) -> Option<&TodoId> {
         | EventKind::Reopened { .. }
         | EventKind::Tended { .. }
         | EventKind::SpecRevised { .. }
-        | EventKind::EffectsRevised { .. }
+        | EventKind::CostRevised(_)
+        | EventKind::GoalRead(_)
         | EventKind::EntryRevised(_) => None,
     }
 }
@@ -302,7 +303,8 @@ fn barred(
             .then_some(Reason::SealedDecision),
         EventKind::Created { .. }
         | EventKind::SpecRevised { .. }
-        | EventKind::EffectsRevised { .. }
+        | EventKind::CostRevised(_)
+        | EventKind::GoalRead(_)
         | EventKind::EntryRevised(_) => None,
     }
 }

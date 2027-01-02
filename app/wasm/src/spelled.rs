@@ -12,7 +12,8 @@ use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_record::record::Sides;
-use suzatary_todo::{authoring, view};
+use suzatary_todo::work::Cancel;
+use suzatary_todo::{authoring, undo};
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision};
@@ -81,37 +82,28 @@ fn written(
         }
         TodoWrite::Level { level } => return authored::level(sides, level, at, actor, writing),
         TodoWrite::Lifecycle { todo, kind, note } => {
-            let end = |how| authored::end(sides, &Close { todo, how, note }, at, actor);
+            let end = |how| authored::end(sides, &Close { todo, how, note }, at, actor, writing);
             let bad = |failed: ProdromeError| Refusal::bad_request(failed.to_string());
             match kind {
                 Lifecycle::Completed => return end(Ending::Completed),
-                Lifecycle::Cancelled => return end(Ending::Cancelled),
+                Lifecycle::Cancelled => return end(Ending::Cancelled(Cancel::Nobody)),
+                Lifecycle::Moot => return end(Ending::Cancelled(Cancel::NoFault)),
                 Lifecycle::Tended => (todo, mk_tended(todo, at, actor, note).map_err(bad)?),
                 Lifecycle::Reopened => (todo, mk_reopened(todo, at, actor, note).map_err(bad)?),
             }
         }
-        TodoWrite::Revise { todo, how } => (
-            todo,
-            match how {
+        TodoWrite::Revise { todo, how } => {
+            let events = match how {
                 Revision::Confirm { note } => {
                     authoring::confirm_todo(sides, todo, at, actor, untrusted, note)?
                 }
-                Revision::Undo => {
-                    let stream = view::stream_of(&sides.0, todo);
-                    authoring::undo(&stream, todo, at, actor, untrusted)?
-                }
-                Revision::Redo => {
-                    let stream = view::stream_of(&sides.0, todo);
-                    authoring::redo(&stream, todo, at, actor, untrusted)?
-                }
-            },
-        ),
+                Revision::Undo => undo::undo(sides, todo, at, actor, untrusted)?,
+                Revision::Redo => undo::redo(sides, todo, at, actor, untrusted)?,
+            };
+            return Written::of(todo, events);
+        }
     };
-    Ok(Written {
-        todo: todo.clone(),
-        event,
-        follows: Vec::new(),
-    })
+    Written::of(todo, vec![event])
 }
 
 #[wasm_bindgen]
@@ -203,24 +195,16 @@ pub(crate) mod tests {
         Todos::from_keeper(&serde_json::Value::Array(objects).to_string()).expect("reads")
     }
 
-    /// [`a_chain`] with two situations and three todos linked to them: one with no deadline, one with
+    /// [`a_chain`] with two situations and three todos that hold them down: one with no deadline, one with
     /// a deadline to come, and one with a deadline long past.
     fn a_plan() -> (InMemory<ChainEvent, Healthy>, Todos) {
-        use prodrome_data::level::{Level, Likelihood, Share};
-        use prodrome_data::moves::{Bound, Move, mk_outcome};
-        use prodrome_todo::event::{Effects, mk_effects_revised};
+        use prodrome_term::fpl;
+        use prodrome_todo::event::{Left, mk_cost_revised, mk_spec_revised};
         let (store, _) = a_chain();
         let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
             .expect("a day");
         let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
-        let level = |value| Level::new(value).expect("a level");
-        let closes = |share| Move {
-            bound: Bound::Closes {
-                share: Share::new(share).expect("a share"),
-            },
-            likelihood: Likelihood::CERTAIN,
-        };
-        for (name, flat) in [("calm", 0.4), ("tidy", 0.9)] {
+        for (name, flat) in [("calm", 0.95), ("tidy", 0.9)] {
             let record = mk_authored(
                 name,
                 day,
@@ -240,46 +224,28 @@ pub(crate) mod tests {
             .expect("a record");
             store.append(stored(record)).expect("appended");
         }
-        let past = datetime_of(parse_instant("at", "2026-11-15T12:00:00").expect("an instant"))
-            .expect("a day");
-        let ahead = datetime_of(parse_instant("at", "2027-01-01T12:00:00").expect("an instant"))
-            .expect("a day");
-        let effects = [
-            (
-                "paytherent",
-                Effects::Open {
-                    moves: [(id("calm"), closes(0.8)), (id("tidy"), closes(0.3))].into(),
-                },
-            ),
-            (
-                "paytherentagain",
-                Effects::Due {
-                    deadline: ahead,
-                    moves: [(
-                        id("calm"),
-                        mk_outcome(closes(0.6), level(0.1)).expect("an outcome"),
-                    )]
-                    .into(),
-                },
-            ),
-            (
-                "watertheferns",
-                Effects::Due {
-                    deadline: past,
-                    moves: [(
-                        id("calm"),
-                        mk_outcome(closes(0.9), level(0.1)).expect("an outcome"),
-                    )]
-                    .into(),
-                },
-            ),
-        ];
-        for (todo, effects) in effects {
-            let event = mk_effects_revised::<suzatary_record::record::Record>(
-                todo, day, "ada", effects, "moves",
-            )
-            .expect("effects");
-            store.append(stored(event)).expect("appended");
+        for (todo, end) in [
+            ("paytherentagain", "2027-01-01T12:00:00"),
+            ("watertheferns", "2026-11-15T12:00:00"),
+        ] {
+            let end = parse_instant("at", end).expect("an instant");
+            let falls = fpl::mk_decay(0.98, 0.0, end, fpl::Delta::days(3), None);
+            let parts = vec![fpl::mk_flat(0.2).expect("a flat"), falls.expect("a decay")];
+            let spec = fpl::mk_least(parts).expect("a least");
+            let dated = mk_spec_revised(todo, day, "ada", spec, "moves").expect("a spec");
+            store.append(stored(dated)).expect("appended");
+        }
+        for (todo, goal, left) in [
+            ("paytherent", "calm", 0.6),
+            ("paytherent", "tidy", 0.9),
+            ("paytherentagain", "calm", 0.7),
+            ("watertheferns", "calm", 0.8),
+        ] {
+            let left = Left::new(left).expect("a part");
+            let cost = mk_cost_revised(todo, day, "ada", id(goal), left, "moves");
+            store
+                .append(stored(cost.expect("a cost")))
+                .expect("appended");
         }
         let tab = tab_of(&store);
         (store, tab)
@@ -295,7 +261,11 @@ pub(crate) mod tests {
                 "calm",
                 "nothing",
             ]),
-            prop::sample::select(vec![Ending::Completed, Ending::Cancelled]),
+            prop::sample::select(vec![
+                Ending::Completed,
+                Ending::Cancelled(Cancel::Nobody),
+                Ending::Cancelled(Cancel::NoFault),
+            ]),
         )
     }
 
@@ -323,13 +293,18 @@ pub(crate) mod tests {
                 })
             });
         let give = prop_oneof![
-            (situation(), 0u8..=120, prop::option::of(0u8..=120)).prop_map(
-                |(goal, done, missed)| Gives::Set {
+            (
+                situation(),
+                prop::option::of(0u8..=120),
+                prop::option::of(0u8..=120),
+                prop::option::of(0u8..=120)
+            )
+                .prop_map(|(goal, now, done, missed)| Gives::Set {
                     goal: goal.to_owned(),
+                    now,
                     done,
                     missed,
-                }
-            ),
+                }),
             situation().prop_map(|goal| Gives::Drop {
                 goal: goal.to_owned()
             }),
@@ -476,6 +451,7 @@ pub(crate) mod tests {
         ) {
             let (store, mut tab) = a_plan();
             let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
+            let untrusted = Untrusted::none();
             for (todo, how) in steps {
                 let sides = store.sides().expect("the chain reads");
                 let written = authored::end(
@@ -483,11 +459,17 @@ pub(crate) mod tests {
                     &Close { todo, how, note: "done" },
                     at,
                     "ada",
+                    Writing {
+                        chain: "life",
+                        untrusted: &untrusted,
+                        zone: Zone::named(zone).expect("a zone"),
+                    },
                 );
                 let Ok(written) = written else { continue };
                 let kind = match how {
                     Ending::Completed => Lifecycle::Completed,
-                    Ending::Cancelled => Lifecycle::Cancelled,
+                    Ending::Cancelled(Cancel::Nobody) => Lifecycle::Cancelled,
+                    Ending::Cancelled(Cancel::NoFault) => Lifecycle::Moot,
                 };
                 let write = TodoWrite::Lifecycle {
                     todo: todo.to_owned(),

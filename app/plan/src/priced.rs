@@ -1,5 +1,5 @@
-//! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
-//! the todos state and against the plan as it is. It is not read against a plan where every other
+//! The price of each open todo of a store: the Prodrome's `groups::Plan` read against the plan as it
+//! is. It is not read against a plan where every other
 //! todo is done, because two todos that each suffice for one goal would then both read as worth
 //! nothing.
 
@@ -9,15 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
-use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Shape, Step, located};
-use prodrome_todo::event::Effects;
+use prodrome_reading::groups::{Gap, Groups, Located, Plan, Shape, Step, located};
 use suzatary_base::zone::Moment;
-use suzatary_record::moves::{moves_of, shown};
+use suzatary_record::moves::{ends, moves_of, shown};
 use suzatary_record::record::Entry;
 use suzatary_record::wire::Work;
 use suzatary_todo::one_store::{self, Top};
 
-/// An open todo: what it costs, and the goals its effects name, in id order.
+/// An open todo: what it costs, and the goals it holds down, in id order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Priced {
     pub price: Price,
@@ -89,9 +88,7 @@ impl<'a> Rows<'a> {
         let (stores, home, top) = self.alone(now)?;
         match top {
             Top::One(root) => plan(&[*self], &stores, &(home, root), now),
-            Top::NoGoals | Top::Unranked(_) => {
-                Plan::read_unpriced(self.entries, now, &Moves::of(self.entries), &stores).ok()
-            }
+            Top::NoGoals | Top::Unranked(_) => Plan::read_unpriced(self.entries, now, &stores).ok(),
         }
     }
 
@@ -111,8 +108,9 @@ impl<'a> Rows<'a> {
     /// The pull and the cover, under this store's own root, of each of `situations` and of each todo
     /// that an open todo moves. A store with no one root has none.
     ///
-    /// An open todo outside the moved set raises itself to 1, which covers it whole. A situation
-    /// that nothing moves is what a gap shows, so this reading names the situations as moved.
+    /// The kernel knows a goal by the costs that name it, and takes any other row for a todo that
+    /// can be done, which covers it whole. A situation that no open todo holds down is what a gap
+    /// shows, so its cover is 0 here.
     #[must_use]
     pub fn own_gaps(
         &self,
@@ -125,7 +123,7 @@ impl<'a> Rows<'a> {
             Top::One(root) => (home, root),
             Top::NoGoals | Top::Unranked(_) => return None,
         };
-        let goals: BTreeSet<Located> = self
+        let held: BTreeSet<Located> = self
             .entries
             .iter()
             .filter(|entry| entry.is_open())
@@ -135,12 +133,22 @@ impl<'a> Rows<'a> {
                     .into_iter()
                     .map(move |goal| (store.clone(), goal))
             })
-            .chain(situations)
             .collect();
-        let moves = goals.iter().cloned().collect();
-        let mut gaps = Plan::gaps_with(self.entries, &root, now, &moves, &stores, step).ok()?;
-        gaps.retain(|at, _| goals.contains(at));
-        Some(gaps)
+        let situations: BTreeSet<Located> = situations.into_iter().collect();
+        let gaps = Plan::gaps_with(self.entries, &root, now, &stores, step).ok()?;
+        Some(
+            gaps.into_iter()
+                .filter_map(|(at, gap)| {
+                    if held.contains(&at) {
+                        Some((at, gap))
+                    } else {
+                        situations
+                            .contains(&at)
+                            .then_some((at, Gap { cover: 0.0, ..gap }))
+                    }
+                })
+                .collect(),
+        )
     }
 }
 
@@ -169,7 +177,7 @@ pub fn plan(
     now: Instant,
 ) -> Option<Plan> {
     let set = set_of(stores);
-    Plan::read_with(&set, objective, now, &Moves::of(&set), against).ok()
+    Plan::read_with(&set, objective, now, against).ok()
 }
 
 /// The stores that the tree below `objective` names, the objective's own among them.
@@ -218,12 +226,8 @@ pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, 
             if moves.is_empty() && price >= 1.0 {
                 return None;
             }
-            let missed = !entry.reading.effects.is_empty()
-                && entry.reading.effects.iter().all(|effects| match effects {
-                    Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
-                    Effects::Open { .. } => false,
-                });
-            let price = if missed {
+            let last = ends(entry, &Stores::new()).last().copied();
+            let price = if !moves.is_empty() && last.is_some_and(|end| end <= now) {
                 Price::Missed
             } else {
                 Price::Open(price)

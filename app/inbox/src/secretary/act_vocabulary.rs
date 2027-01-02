@@ -71,6 +71,7 @@ mod tests {
             Update(todo, body, detail, detail_append, rationale, priority, waiting_on, clear_waiting_on, category, subtodos, defer_to)
             Complete(todo, note)
             Cancel(todo, note)
+            Moot(todo, note)
             Reopen(todo, note)
             Tend(todo, note)
             Reprice(todo, priority, rationale)

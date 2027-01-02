@@ -134,7 +134,7 @@ fn booked(act: &BoxAct) -> Option<BTreeSet<String>> {
 
 fn closes(act: &Act) -> bool {
     match act {
-        Act::Complete { .. } | Act::Cancel { .. } => true,
+        Act::Complete { .. } | Act::Cancel { .. } | Act::Moot { .. } => true,
         Act::Add(_)
         | Act::Update(_)
         | Act::Reopen { .. }

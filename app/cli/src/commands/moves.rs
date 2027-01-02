@@ -19,7 +19,7 @@ pub fn moving(todo: String, edits: Vec<MoveEdit>, due: Option<Due>) -> Moving {
     }
 }
 
-/// One `EffectsRevised` of `todo`, under the chain's write lock.
+/// The writes of what `todo` does for its goals and of its deadline, under the chain's write lock.
 pub fn moved(
     instance: &Instance,
     chain: &ChainDir,
@@ -35,7 +35,7 @@ pub fn moved(
     })
 }
 
-/// One `SpecRevised` that gives `todo` the own percent `percent`, under the chain's write lock.
+/// The write that gives `todo` the own percent `percent`, under the chain's write lock.
 pub fn percent(
     instance: &Instance,
     chain: &ChainDir,

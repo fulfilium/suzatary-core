@@ -28,10 +28,11 @@ impl RecordArgs {
         match self.kind.as_str() {
             "completed" => Ok(Act::Complete { todo, note }),
             "cancelled" => Ok(Act::Cancel { todo, note }),
+            "moot" => Ok(Act::Moot { todo, note }),
             "reopened" => Ok(Act::Reopen { todo, note }),
             "tended" => Ok(Act::Tend { todo, note }),
             other => Err(Refusal::bad_request(format!(
-                "kind must be one of completed, cancelled, reopened or tended, got {}",
+                "kind must be one of completed, cancelled, moot, reopened or tended, got {}",
                 shown(other)
             ))),
         }

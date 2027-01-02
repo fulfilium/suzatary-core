@@ -15,7 +15,7 @@ use suzatary_signatures::chain_set::{ChainSet, NotAMember};
 use crate::priced::Rows;
 
 /// One situation of a store's objective: how much its level is worth (`pull`, above 1 where a
-/// rise of the level raises the plan's value) and how much of the rise the open actions claim
+/// rise of the level raises the plan's value) and how much of the rise the open todos bring
 /// (`cover`, in `[0, 1]`). Only the name of the situation, never its words.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gapped {

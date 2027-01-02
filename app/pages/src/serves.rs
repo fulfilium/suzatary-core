@@ -177,12 +177,6 @@ impl Serving {
     }
 
     fn parsed(&self, asked: Asked, rows: Option<&Folded>) -> Result<Vec<Gives>, (Spot, String)> {
-        if asked == Asked::DoneAndMissed
-            && let Some(goal) = self.unsaid()
-        {
-            let words = "With a date, give the level if it is missed.";
-            return Err((Spot::Missed(goal), words.to_owned()));
-        }
         self.changes
             .iter()
             .map(|(goal, change)| match change {
@@ -190,19 +184,6 @@ impl Serving {
                 Change::Set(levels) => self.set(goal, levels, asked, rows),
             })
             .collect()
-    }
-
-    /// The first goal in the form with no level if missed.
-    fn unsaid(&self) -> Option<String> {
-        self.goals()
-            .find(|goal| match self.changes.get(*goal) {
-                Some(Change::Drop) => false,
-                Some(Change::Set(levels)) => levels.missed.trim().is_empty(),
-                None => self
-                    .stands(goal)
-                    .is_some_and(|levels| levels.missed.is_empty()),
-            })
-            .cloned()
     }
 
     /// The goals in the order the form shows them: those that stand, then those the edit adds.
@@ -222,26 +203,36 @@ impl Serving {
         rows: Option<&Folded>,
     ) -> Result<Gives, (Spot, String)> {
         let at_done = |words: String| (Spot::Done(goal.to_owned()), words);
-        let at_missed = |words: &str| (Spot::Missed(goal.to_owned()), words.to_owned());
+        let at_missed = |words: String| (Spot::Missed(goal.to_owned()), words);
         let done = form::percent(&levels.done).map_err(|words| at_done(words.to_owned()))?;
-        if let Some(now) = self.now(goal, rows)
-            && f64::from(done) <= (now * 100.0).round()
+        let now = self.now(goal, rows).map(form::as_percent);
+        let whole = |now: &String| now.parse::<u8>().ok();
+        if let Some(now) = &now
+            && whole(now).is_some_and(|now| done <= now)
         {
-            let now = form::as_percent(now);
             return Err(at_done(format!(
                 "At {now}% now, so once done it must be above {now}%."
             )));
         }
         let missed = match asked {
             Asked::Done => None,
-            Asked::DoneAndMissed => Some(form::percent(&levels.missed).map_err(at_missed)?),
+            // Left empty, the goal keeps the level that it has today.
+            Asked::DoneAndMissed if levels.missed.trim().is_empty() => None,
+            Asked::DoneAndMissed => {
+                Some(form::percent(&levels.missed).map_err(|words| at_missed(words.to_owned()))?)
+            }
         };
-        if missed.is_some_and(|missed| missed > done) {
-            return Err(at_missed("If missed cannot be above once done."));
+        if let (Some(missed), Some(now)) = (missed, &now)
+            && whole(now).is_some_and(|now| missed > now)
+        {
+            return Err(at_missed(format!(
+                "At {now}% now, so if missed it cannot be above {now}%."
+            )));
         }
         Ok(Gives::Set {
             goal: goal.to_owned(),
-            done,
+            now: None,
+            done: Some(done),
             missed,
         })
     }

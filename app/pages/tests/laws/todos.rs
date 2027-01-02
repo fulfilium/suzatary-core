@@ -703,10 +703,10 @@ fn an_edit_over_another_devices_change_is_sent_at_the_second_save() {
     assert_eq!(press_save(&mut page), 1);
 }
 
-/// The question of a past action says where its goal stands: the level of the action done by its
-/// deadline, or the level now for a later day. Neither is the lone todo's own `missed`.
+/// The question of a past action says the level of its goal with the action done, on a day before
+/// its deadline and on a later one, because a todo done late costs its goal nothing any more.
 #[test]
-fn a_late_day_says_the_level_where_the_goal_stands_now() {
+fn a_late_day_says_the_level_with_the_action_done() {
     use todos::{Closing, LateMsg, Msg};
     let mut page = started(true);
     page.step(heard(
@@ -731,7 +731,7 @@ fn a_late_day_says_the_level_where_the_goal_stands_now() {
             .map(|line| text_of(std::slice::from_ref(line)))
     };
     assert_eq!(line("2026-08-20").as_deref(), Some("b: 67%"));
-    assert_eq!(line("2026-08-21").as_deref(), Some("b: 45%, it was late"));
+    assert_eq!(line("2026-08-21").as_deref(), Some("b: 67%"));
 }
 
 /// The box may take the write before the tab answers the page: the answer holds the row alone, and

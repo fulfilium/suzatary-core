@@ -26,7 +26,6 @@ use suzatary_triage::mail::gone::SAID;
 
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::observe::Observation;
-use prodrome_reading::groups::located;
 use prodrome_term::fpl;
 use prodrome_todo::event;
 use suzatary_record::record::{ChainEvent, EventKind, TodoEvent, authored_of};
@@ -277,10 +276,6 @@ pub fn todo(
             (None, _, None) => reading::Explaining::Unlinked,
         },
         &titled,
-        &|member| {
-            let row = rows.iter().find(|row| located(row) == *member)?;
-            view::explain(row, at, &env).map(reading::Explained::of)
-        },
     );
     let stores = set
         .stores_of_rows(&chain.name, &rows)

@@ -13,12 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Hash, TodoId, mk_sealed, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Likelihood, Share};
 use prodrome_data::literal::Datetime;
-use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl;
-use prodrome_todo::event::{Effects, mk_completed, mk_created, mk_effects_revised};
+use prodrome_todo::event::{Left, mk_completed, mk_cost_revised, mk_created};
 use prodrome_todo::group::{Edge, Group};
 use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
@@ -28,7 +26,7 @@ use suzatary_plan::listed::{ListRow, Store, Unresolved, Urgency, listed};
 use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
-use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
+use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::shown::{open_rows, percent};
 
@@ -39,8 +37,8 @@ fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
 }
 
-/// One generated task: the situation it raises to 1 (an index into [`PRICES`], its level; none for
-/// a todo that moves nothing), whether it is done, and the tasks it waits on as (store, task) indices.
+/// One generated task: the situation it holds down to half (an index into [`PRICES`]; none for a todo
+/// that moves nothing), whether it is done, and the tasks it waits on as (store, task) indices.
 type Task = (Option<usize>, bool, Vec<(usize, usize)>);
 
 /// Each store's tasks, written by `ada`, and its claims, written by the untrusted `triage`, each
@@ -246,7 +244,8 @@ fn authored(id: &str, actor: &str, (_, _, waits): &Task, by: Writing<'_>) -> Tod
     .expect("a record")
 }
 
-/// The situations every store holds, one at each level of [`PRICES`], under one root.
+/// The situations every store holds, each at one of [`PRICES`] with nothing holding it down, under
+/// one root.
 fn situations() -> Vec<TodoEvent> {
     let record = |kind: &str, id: &str, spec| {
         mk_authored(
@@ -286,16 +285,11 @@ fn situations() -> Vec<TodoEvent> {
     events
 }
 
-/// What doing `todo` does: it raises the situation `situation` to 1.
-fn raises(todo: &str, situation: usize) -> TodoEvent {
-    let done = Move {
-        bound: Bound::Closes {
-            share: Share::new(1.0).expect("a share"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    };
-    let moves = BTreeMap::from([(TodoId::new(format!("s{situation}")).expect("an id"), done)]);
-    mk_effects_revised::<Record>(todo, at(1), "ada", Effects::Open { moves }, "").expect("effects")
+/// `todo` leaves half of the situation `situation`.
+fn halves(todo: &str, situation: usize) -> TodoEvent {
+    let goal = TodoId::new(format!("s{situation}")).expect("an id");
+    let half = Left::new(0.5).expect("a part");
+    mk_cost_revised(todo, at(1), "ada", goal, half, "").expect("a cost")
 }
 
 /// The store `store`'s objects: its genesis; each task authored with its waits as `todo:`
@@ -313,8 +307,8 @@ fn objects(generated: &Stores, store: usize, names: &[&str]) -> Vec<(Hash, Envel
     for (index, task) in tasks.iter().enumerate() {
         let id = format!("t{index}");
         events.push(authored(&id, "ada", task, writing));
-        if let Some(raised) = task.0 {
-            events.push(raises(&id, raised));
+        if let Some(goal) = task.0 {
+            events.push(halves(&id, goal));
         }
         if task.1 {
             events.push(mk_completed(&id, at(2), "ada", "").expect("a completion"));

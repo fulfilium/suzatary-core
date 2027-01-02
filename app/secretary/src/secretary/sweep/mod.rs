@@ -95,10 +95,10 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
                           mail's own content as `show` would answer it. Read the list once, as \
                           SECRETARY.md's \"Sweeping the open list\" says, and look for three \
                           things. (1) MAIL: the mail plainly says a todo is done or moot. \
-                          `complete` or `cancel` it, with the `mail:<hash>` in `sources`. (2) THE \
+                          `complete` it, or `moot` it, with the `mail:<hash>` in `sources`. (2) THE \
                           SAME REQUEST TWICE: two todos ask for the same act about the same \
                           matter, so that doing one leaves nothing to do in the other. A similar \
-                          title is not that. Read both whole before you decide. `cancel` the one \
+                          title is not that. Read both whole before you decide. `moot` the one \
                           that says less, with the todo you keep in `sources`; if the one you \
                           close says something the other does not (a date, a link, a goal it \
                           helps), move it over in the same card with an `update` that has \
@@ -416,6 +416,7 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
     let worded = wording::worded(&events, &chain.policy.untrusted, zone);
     let inbox = suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?;
     let prior = Prior::of(chain.name, inbox.objects(), &worded);
+    let judged = suzatary_todo::one_store::judged(nodes, now, &chain.policy.untrusted);
     let mut open = Vec::new();
     for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
@@ -435,13 +436,7 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
                 Some(level) => (
                     Subject::Situation { level },
                     // Rewriting the words judges nothing, so the mail counts from the judgment.
-                    entry
-                        .reading
-                        .judged
-                        .iter()
-                        .copied()
-                        .max()
-                        .unwrap_or(created),
+                    judged.get(&entry.key).copied().unwrap_or(created),
                 ),
                 // A level a measure writes is the measure's, not the mail's.
                 None => continue,

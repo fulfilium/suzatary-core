@@ -137,7 +137,7 @@ pub struct TodoPayload {
     pub parts: Vec<suzatary_todo::rule::GroupPart>,
     /// What the groups that hold it changed in calibration, oldest first.
     pub calibrated: Vec<Calibrated>,
-    /// What it does for its goals: one reading for the effects in force, several for a conflict;
+    /// What it does for its goals: one reading for the costs in force, several for a conflict;
     /// none where it moves nothing.
     pub moves: Vec<Work>,
     /// The entries in force of the todo and of each group and situation above it, nearest first.
@@ -165,7 +165,7 @@ pub struct Works {
     pub works: Vec<Work>,
 }
 
-/// A todo's price, and the situations its effects name, in id order.
+/// A todo's price, and the situations it holds down, in id order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Priced {
     pub todo: String,
@@ -452,10 +452,16 @@ pub struct Levelled {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "edit", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Gives {
-    /// The level of the goal once the todo is done, and if the todo misses its deadline.
+    /// The level of the goal now, with the todo done, and once the deadline has passed. One
+    /// that is absent is not said.
     Set {
         goal: String,
-        done: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        now: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        done: Option<u8>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         missed: Option<u8>,
@@ -797,12 +803,14 @@ pub enum TodoWrite {
     },
 }
 
-/// `Tended` is a pass at a recurring todo.
+/// `Tended` is a pass at a recurring todo. `Cancelled` leaves each goal the todo holds down where
+/// it is, and after `Moot`, when nobody needs the todo any more, those goals rise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub enum Lifecycle {
     Completed,
     Tended,
     Cancelled,
+    Moot,
     Reopened,
 }
 

@@ -137,6 +137,7 @@ impl Restated {
             Act::Update(revision) => self.update(&mut revision.fields)?,
             Act::Complete { note, .. }
             | Act::Cancel { note, .. }
+            | Act::Moot { note, .. }
             | Act::Reopen { note, .. }
             | Act::Tend { note, .. } => over(&mut self.note, note),
             Act::Moves {

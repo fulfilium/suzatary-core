@@ -12,3 +12,5 @@ mod edits;
 mod members;
 #[path = "moves.rs"]
 mod moves;
+#[path = "undo.rs"]
+mod undo;

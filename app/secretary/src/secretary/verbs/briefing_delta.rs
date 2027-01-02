@@ -180,15 +180,17 @@ impl Verb for BriefingDelta {
                 EventKind::Cancelled { note } => cancelled.push(life_row(event, note)),
                 EventKind::Reopened { note } => reopened.push(life_row(event, note)),
                 EventKind::Tended { note } => tended.push(life_row(event, note)),
-                EventKind::SpecRevised { .. } => repriced.push(json!({
+                EventKind::SpecRevised { .. } | EventKind::GoalRead(_)
+                    if suzatary_todo::work::bookkeeping(event) => {}
+                EventKind::SpecRevised { .. } | EventKind::GoalRead(_) => repriced.push(json!({
                     "todo": todo,
                     "at": stamp(header.at),
                     "by": header.actor.as_str(),
                 })),
-                // A bare `Created`, a change of effects and an entry say nothing a briefing reader
-                // wants: an entry reaches a model through `context`.
+                // A bare `Created`, a cost and an entry say nothing a briefing reader wants: an
+                // entry reaches a model through `context`.
                 EventKind::Created { .. }
-                | EventKind::EffectsRevised { .. }
+                | EventKind::CostRevised(_)
                 | EventKind::EntryRevised(_) => {}
             }
         }
