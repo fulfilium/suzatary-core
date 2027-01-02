@@ -11,6 +11,7 @@ use std::num::NonZeroUsize;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
+use suzatary_mail::mail::Cursor;
 use suzatary_plan::priced;
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, Levels, NotAMember};
@@ -331,7 +332,7 @@ pub fn inbox(
     mail: &dyn Mailbox,
     named: Option<&str>,
     limit: usize,
-    before: Option<Datetime>,
+    before: Option<Cursor>,
 ) -> Answered<wire::InboxPayload> {
     let account = account(mail, named)?;
     let rows = mail
@@ -349,7 +350,7 @@ pub fn search(
     raw: &str,
     named: Option<&str>,
     limit: usize,
-    before: Option<Datetime>,
+    before: Option<Cursor>,
 ) -> Answered<wire::MailSearchPayload> {
     let account = account(mail, named)?;
     let query = Query::new(raw).map_err(|e| Refusal::bad_request(e.to_string()))?;

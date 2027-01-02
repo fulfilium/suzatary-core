@@ -1,7 +1,7 @@
 //! The mail sync the timer runs, as an effect a verb may start early.
 
-use super::Datetime;
 use crate::mail::sync_report::SyncReport;
+use suzatary_base::capability::Datetime;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Synced {

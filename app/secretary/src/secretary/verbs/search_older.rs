@@ -153,7 +153,7 @@ mod tests {
             &self,
             _: Option<&str>,
             _: usize,
-            _: Option<suzatary_base::capability::Datetime>,
+            _: Option<suzatary_mail::mail::Cursor>,
         ) -> Result<Vec<suzatary_mail::mail::MailRow>, MailError> {
             Ok(Vec::new())
         }
@@ -162,7 +162,7 @@ mod tests {
             _: &Query,
             _: Option<&str>,
             _: usize,
-            _: Option<suzatary_base::capability::Datetime>,
+            _: Option<suzatary_mail::mail::Cursor>,
         ) -> Result<Vec<suzatary_mail::mail::MailRow>, MailError> {
             Ok(Vec::new())
         }

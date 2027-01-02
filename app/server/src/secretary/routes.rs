@@ -216,8 +216,8 @@ fn sources(lines: &[Lines], cards: &Cards<'_>) -> std::collections::BTreeMap<Str
         .map(|message| {
             let said = match mail.message(&message) {
                 Ok(read) => {
-                    let date = read.row.date.map_or(String::new(), |date| {
-                        format!(", {:04}-{:02}-{:02}", date.year(), date.month(), date.day())
+                    let date = read.sent().map_or(String::new(), |at| {
+                        format!(", {}", cards.deployment.zone.day(at))
                     });
                     format!(
                         "from the message from {}, \u{201c}{}\u{201d}{date}",

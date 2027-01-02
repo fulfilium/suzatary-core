@@ -2,8 +2,8 @@
 
 use axum::Json;
 use suzatary_api::{query, routes, wire};
-use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Refusal;
+use suzatary_mail::mail::Cursor;
 use suzatary_mail::mail::mailbox::Named;
 
 use suzatary_triage::mail::watch;
@@ -16,7 +16,7 @@ use super::params::{Asked, Params};
 pub(crate) struct Page {
     account: Option<String>,
     limit: usize,
-    before: Option<Datetime>,
+    before: Option<Cursor>,
 }
 
 pub(crate) struct Search {
@@ -84,7 +84,7 @@ pub(crate) fn inbox(call: &Call<Reader, Page, ()>) -> Result<Json<wire::InboxPay
         call.chain.caps.secretary.mail,
         account.as_deref(),
         *limit,
-        *before,
+        before.clone(),
     )
     .map(Json)
 }
@@ -99,7 +99,7 @@ pub(crate) fn search(
         q,
         page.account.as_deref(),
         page.limit,
-        page.before,
+        page.before.clone(),
     )
     .map(Json)
 }

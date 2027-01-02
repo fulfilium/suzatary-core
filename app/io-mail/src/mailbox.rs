@@ -31,7 +31,7 @@ pub fn indexed_by(cmd: Cmd, config: Option<&Path>) -> Cmd {
     }
 }
 use self::message::NotmuchMessage;
-use suzatary_base::capability::Datetime;
+use chrono::{DateTime, Utc};
 use suzatary_base::spelling::clip;
 use suzatary_held::enclosed::Enclosure;
 use suzatary_held::file_read::FileRead;
@@ -42,7 +42,7 @@ use suzatary_mail::mail::account::{MailAccount, Roster};
 use suzatary_mail::mail::hash_prefix::{Ambiguous, HashPrefix, Resolved};
 use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::{
-    AttachmentFile, AttachmentMeta, MAX_BODY_CHARS, MailLink, MailMessage, MailRow, Stored,
+    AttachmentFile, AttachmentMeta, Cursor, MAX_BODY_CHARS, MailLink, MailMessage, MailRow, Stored,
     headers_of, web_links,
 };
 use suzatary_triage::mail::known::Known;
@@ -194,10 +194,7 @@ impl Notmuch {
                 .and_then(mail_parser::Message::subject)
                 .unwrap_or_default()
                 .to_owned();
-            let timestamp = parsed
-                .as_ref()
-                .and_then(|m| m.header_raw(mail_parser::HeaderName::Date))
-                .and_then(dedup::parse_rfc2822_date);
+            let written = written_at(msg.timestamp);
             let holder = held_value::Holder::Message(msg.id.clone());
             let (sender, title) = (
                 held_value::mask(&sender, &holder, &values),
@@ -212,12 +209,15 @@ impl Notmuch {
             };
             messages
                 .entry(hash.clone())
-                .and_modify(|m| m.add_source(source.clone()))
+                .and_modify(|m| {
+                    m.written = m.written.max(written);
+                    m.add_source(source.clone());
+                })
                 .or_insert_with(|| CanonicalMessage {
                     hash,
                     sender,
                     title,
-                    timestamp,
+                    written,
                     held,
                     primary: source,
                     also: Vec::new(),
@@ -306,28 +306,55 @@ impl Notmuch {
         }
     }
 
+    /// The first `limit` rows of `query` that follow `before`.
+    ///
+    /// A row is a hash, and stands at its newest copy. So a page reads every message from the
+    /// instant of its oldest letter up to [`COPIES_APART`] above the cursor: a copy above the
+    /// cursor puts its row on an earlier page, and every letter of the oldest instant is there to
+    /// be ordered by hash. While copies leave the page short, it reaches further down.
     fn recent(
         &self,
         query: &str,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<&Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
-        let bounded = before_query(query, before);
-        let ids = self.newest_ids(&bounded, limit)?;
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        let from = before.map(|cursor| stamp_of(cursor.date()));
+        let below = match from {
+            None => query.to_owned(),
+            Some(at) => narrowed(query, &format!("date:@0..@{at}")),
+        };
+        let above = from.map_or_else(String::new, |at| format!("@{}", at + COPIES_APART));
+        let state = self.load_state()?;
+        let mut wanted = limit;
+        loop {
+            let ids = self.newest_ids(&below, wanted)?;
+            let exhausted = ids.len() < wanted;
+            let floor = match ids.last() {
+                Some(oldest) if !exhausted => self.stamp(oldest)?,
+                Some(_) | None => 0,
+            };
+            let messages =
+                self.load_messages(&narrowed(query, &format!("date:@{floor}..{above}")))?;
+            let rows: Vec<MailRow> = newest(messages, None)
+                .iter()
+                .map(|m| row_of(m, state.as_ref()))
+                .filter(|row| before.is_none_or(|before| row.cursor() > *before))
+                .take(limit)
+                .collect();
+            if exhausted || rows.len() == limit {
+                return Ok(rows);
+            }
+            wanted = wanted.saturating_mul(2);
         }
-        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
-        self.rows(&by_id_query(refs), limit)
     }
 
-    fn rows(&self, query: &str, limit: usize) -> Result<Vec<MailRow>, MailError> {
-        let messages = self.load_messages(query)?;
-        let state = self.load_state()?;
-        Ok(newest(messages, Some(limit))
-            .iter()
-            .map(|m| row_of(m, state.as_ref()))
-            .collect())
+    /// The instant notmuch holds for the message `id` of its own.
+    fn stamp(&self, id: &str) -> Result<i64, MailError> {
+        let query = by_id_query([id]);
+        let raw = self.run(&["show", "--format=json", "--body=false", &query])?;
+        Ok(message::matched(&raw)?
+            .first()
+            .map_or(0, |message| message.timestamp))
     }
 }
 
@@ -339,17 +366,7 @@ impl Notmuch {
             id: primary.native_id.clone(),
             sender: message.sender.clone(),
             title: message.title.clone(),
-            timestamp: message.timestamp.map(|parsed| {
-                verbs::shown_timestamp(
-                    parsed.year,
-                    parsed.month,
-                    parsed.day,
-                    parsed.hour,
-                    parsed.minute,
-                    parsed.second,
-                    parsed.tz_offset_minutes,
-                )
-            }),
+            timestamp: message.written.map(verbs::shown_timestamp),
             container: primary.container.clone(),
             sources: message.sources(),
             held: message.held,
@@ -532,7 +549,7 @@ struct CanonicalMessage {
     hash: String,
     sender: String,
     title: String,
-    timestamp: Option<dedup::ParsedDate>,
+    written: Option<DateTime<Utc>>,
     /// The kinds of held value its text and its PDF attachments name.
     held: held_value::Kinds,
     primary: Source,
@@ -559,21 +576,30 @@ struct Source {
     path: PathBuf,
 }
 
-/// Newest-first sort key: epoch seconds of the `Date:` header, or `0` when undated.
-fn epoch_of(message: &CanonicalMessage) -> i64 {
-    message
-        .timestamp
-        .and_then(dedup::ParsedDate::epoch_seconds)
-        .unwrap_or(0)
+/// The last second the wire can spell, 9999-12-31T23:59:59.
+const LAST_STAMP: i64 = 253_402_300_799;
+
+/// How far apart in seconds two copies of one hash can be: one calendar day, written in any two
+/// zones.
+const COPIES_APART: i64 = 50 * 60 * 60;
+
+/// notmuch's timestamp as a row's date.
+fn written_at(stamp: i64) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp(stamp.min(LAST_STAMP), 0).filter(|_| stamp > 0)
 }
 
-/// The newest `limit` of `messages`, newest first; `None` for all of them.
+/// A row's date as notmuch's timestamp.
+fn stamp_of(date: Option<DateTime<Utc>>) -> i64 {
+    date.map_or(0, |at| at.timestamp())
+}
+
+/// The first `limit` of `messages` in a listing's order ([`Cursor`]); `None` for all of them.
 fn newest(
     messages: BTreeMap<String, CanonicalMessage>,
     limit: Option<usize>,
 ) -> Vec<CanonicalMessage> {
     let mut ordered: Vec<CanonicalMessage> = messages.into_values().collect();
-    ordered.sort_by_key(|m| std::cmp::Reverse(epoch_of(m)));
+    ordered.sort_by_cached_key(|m| Cursor::new(m.written, m.hash.clone()));
     ordered.truncate(limit.unwrap_or(usize::MAX));
     ordered
 }
@@ -591,9 +617,7 @@ fn row_of(message: &CanonicalMessage, state: Option<&Known>) -> MailRow {
         id: primary.native_id.clone(),
         sender: message.sender.clone(),
         subject: message.title.clone(),
-        date: message
-            .timestamp
-            .and_then(dedup::ParsedDate::to_naive_datetime),
+        date: message.written,
         container: primary.container.clone(),
         account: primary.account.clone(),
         disposition,
@@ -722,29 +746,21 @@ pub(crate) fn by_id_query<'a>(ids: impl IntoIterator<Item = &'a str>) -> String 
 fn scoped_query(query: &str, account: Option<&MailAccount>) -> String {
     match account {
         None => query.to_owned(),
-        Some(a) => format!("({query}) and ({})", a.query()),
+        Some(a) => narrowed(query, &format!("({})", a.query())),
+    }
+}
+
+/// The letters of `query` that `term` holds too. `*` is every letter only when it stands alone.
+fn narrowed(query: &str, term: &str) -> String {
+    if query.trim() == "*" {
+        term.to_owned()
+    } else {
+        format!("({query}) and {term}")
     }
 }
 
 fn inbox_query(account: Option<&MailAccount>) -> String {
     scoped_query("tag:inbox", account)
-}
-
-/// `query`, bounded to strictly before the page cursor. The cursor is read as UTC because the
-/// wire type has no zone, which can skip or repeat one row at a page boundary.
-fn before_query(query: &str, before: Option<Datetime>) -> String {
-    match before {
-        None => query.to_owned(),
-        Some(dt) => {
-            let date = chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), dt.day())
-                .expect("a Datetime's fields are already validated");
-            let naive = date
-                .and_hms_opt(dt.hour(), dt.minute(), dt.second())
-                .expect("a Datetime's fields are already validated");
-            let epoch = naive.and_utc().timestamp();
-            format!("({query}) and date:..@{}", epoch - 1)
-        }
-    }
 }
 
 impl Reveal for Notmuch {
@@ -800,10 +816,10 @@ impl Mailbox for Notmuch {
         &self,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         let account = self.account_named(account)?;
-        self.recent(&inbox_query(account), limit, before)
+        self.recent(&inbox_query(account), limit, before.as_ref())
     }
 
     fn search(
@@ -811,10 +827,14 @@ impl Mailbox for Notmuch {
         query: &Query,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         let account = self.account_named(account)?;
-        self.recent(&scoped_query(query.as_str(), account), limit, before)
+        self.recent(
+            &scoped_query(query.as_str(), account),
+            limit,
+            before.as_ref(),
+        )
     }
 
     fn message(&self, id: &str) -> Result<MailMessage, MailError> {
@@ -881,7 +901,7 @@ impl Mailbox for Notmuch {
                 (Named::Thread(id), _) => self
                     .load_messages(&format!("thread:{}", id.as_str()))?
                     .values()
-                    .min_by_key(|m| epoch_of(m))
+                    .min_by_key(|m| m.written)
                     .map(|m| row_of(m, state.as_ref())),
             });
         }
@@ -1335,7 +1355,7 @@ mod tests {
             hash: "ab".repeat(32),
             sender: "ada@example.test".to_owned(),
             title: "Hello".to_owned(),
-            timestamp: None,
+            written: None,
             held: held_value::Kinds::empty(),
             primary: at("one"),
             also: Vec::new(),
@@ -1508,5 +1528,93 @@ mod tests {
             },
             false,
         );
+    }
+
+    /// One message of `ada`'s inbox: its file, its `Message-ID` from `n`.
+    fn letter(n: u8, subject: &str, date: &str) -> (String, String) {
+        (
+            format!("ada/Inbox/cur/{n}:2,S"),
+            format!(
+                "From: counsel@example.test\nTo: ada@example.test\nSubject: {subject}\n\
+                 Message-ID: <letter-{n}@example.test>\nDate: {date}\n\nHello.\n"
+            ),
+        )
+    }
+
+    /// Letters from three zones, two of one second, one with no zone, two copies under one
+    /// hash, and one whose date does not parse, each page size over them: the pages in turn are
+    /// the whole list, newest instant first.
+    #[test]
+    fn load_more_pages_join_into_the_whole_list() {
+        if !fixture::notmuch_present("the paging of the inbox") {
+            return;
+        }
+        let scratch = suzatary_testkit::scratch("paging");
+        let written = [
+            ("west", "Mon, 06 Mar 2023 15:47:00 -0800"),
+            ("east", "Tue, 07 Mar 2023 07:30:00 +0800"),
+            ("utc", "Mon, 06 Mar 2023 23:40:00 +0000"),
+            ("tie one", "Mon, 06 Mar 2023 23:35:00 +0000"),
+            ("tie two", "Mon, 06 Mar 2023 15:35:00 -0800"),
+            ("tie three", "Tue, 07 Mar 2023 07:35:00 +0800"),
+            ("twice", "Mon, 06 Mar 2023 22:00:00 +0000"),
+            ("no zone", "Mon, 06 Mar 2023 20:00:00"),
+            ("twice", "Mon, 06 Mar 2023 10:00:00 +0000"),
+            ("old", "Sun, 05 Mar 2023 09:00:00 -0800"),
+            ("unreadable", "some day"),
+        ];
+        let files: Vec<(String, String)> = (0..)
+            .zip(written)
+            .map(|(n, (subject, date))| letter(n, subject, date))
+            .collect();
+        let files: Vec<(&str, String)> = files
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.clone()))
+            .collect();
+        let (mailbox, _) = fixture::indexed(scratch.path(), "inbox", &files);
+
+        let whole = mailbox.inbox(None, 100, None).expect("the inbox");
+        let listed: Vec<String> = whole
+            .iter()
+            .map(|row| {
+                row.date
+                    .map_or_else(String::new, |at| at.format("%m-%dT%H:%M").to_string())
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                "03-06T23:47",
+                "03-06T23:40",
+                "03-06T23:35",
+                "03-06T23:35",
+                "03-06T23:35",
+                "03-06T23:30",
+                "03-06T22:00",
+                "03-06T20:00",
+                "03-05T17:00",
+                "",
+            ],
+            "the reader's instants, newest first"
+        );
+
+        for size in 1..=written.len() {
+            let mut paged = Vec::new();
+            let mut before = None;
+            loop {
+                let page = mailbox.inbox(None, size, before).expect("a page");
+                let more = page.len() == size;
+                before = page.last().map(MailRow::cursor);
+                paged.extend(page);
+                if !more || paged.len() > written.len() {
+                    break;
+                }
+            }
+            assert_eq!(paged, whole, "pages of {size}");
+        }
+
+        let every = Query::new("*").expect("a query");
+        let found = mailbox.search(&every, None, 50, None).expect("a search");
+        assert_eq!(found, whole, "a search for every letter");
     }
 }
