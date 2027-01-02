@@ -134,9 +134,10 @@ pub struct Acting {
 /// What a tap on the web, a calendar or a Microsoft sign-in reaches.
 pub enum Outside {
     Real {
-        /// Read at the tap, so an account added since startup signs in.
+        /// Read at the tap, with its plugin tables, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
-        tables: Arc<Tables>,
+        /// What a run of one of the roster's plugin tables reaches.
+        effects: suzatary_plugin::Effects,
         /// Loads the sink tables an insert is performed through.
         sinks: Arc<Deployed>,
         searching: Box<crate::interpreters::Searching>,
@@ -276,7 +277,7 @@ impl Acting {
             ledger: Arc::new(crate::commands::mail::ledger(instance)),
             outside: Outside::Real {
                 roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
-                tables: Arc::new(crate::commands::plugin::tables(instance)),
+                effects: crate::commands::plugin::effects(instance),
                 sinks: Arc::new(Deployed::of(instance)),
                 searching: Box::new(crate::interpreters::Searching::of(instance)),
                 inserts: Dir::new(instance.paths.sinks.clone()),
@@ -396,7 +397,7 @@ impl Acting {
         match &self.outside {
             Outside::Real {
                 roster,
-                tables,
+                effects,
                 inbox,
                 ended,
                 ..
@@ -409,7 +410,7 @@ impl Acting {
                     at,
                     object,
                 },
-                (roster.as_ref(), tables),
+                (roster.as_ref(), effects),
                 (account, slot),
                 consent,
             ),
@@ -484,19 +485,21 @@ impl suzatary_server::secretary::routes::Perform for Acting {
 
 fn begin_real(
     flow: Flow<'_>,
-    (roster, tables): (&dyn Edits, &Tables),
+    (roster, effects): (&dyn Edits, &suzatary_plugin::Effects),
     (account, slot): (&EmailAddress, Slot),
     consent: Consent,
 ) -> Performed {
-    let accounts = match roster.declared() {
-        Ok(declared) => declared.accounts,
+    let declared = match roster.declared() {
+        Ok(declared) => declared,
         Err(failed) => {
             return Performed::Tried(Tried::NotSent {
                 reason: format!("the instance file's accounts did not read: {failed}"),
             });
         }
     };
-    let Some((named, by)) = accounts
+    let tables = Tables::new(declared.plugins, effects.clone());
+    let Some((named, by)) = declared
+        .accounts
         .names()
         .filter(|(_, held)| held.email.is(account.as_str()))
         .find_map(|(named, held)| microsoft_table(held, tables.manifests()).map(|by| (named, by)))
@@ -510,7 +513,7 @@ fn begin_real(
     };
 
     let named = named.to_string();
-    let signing = match Signing::begin(by, slot, (&consent, tables)) {
+    let signing = match Signing::begin(by, slot, (&consent, &tables)) {
         Ok(signing) => signing,
         Err(failed) => {
             tracing::warn!(
@@ -982,6 +985,15 @@ fn post(
     body: Filled,
     attachments: Checked,
 ) -> Performed {
+    // Read again, so an account connected since startup sends, through its table.
+    let instance = &match Instance::open(&instance.path) {
+        Ok(instance) => instance,
+        Err(failed) => {
+            return Performed::Tried(Tried::NotSent {
+                reason: format!("the instance file does not read: {failed:#}"),
+            });
+        }
+    };
     let Some(sender) = instance.mail.accounts.sending(&draft.account) else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
