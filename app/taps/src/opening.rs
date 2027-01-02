@@ -1,15 +1,16 @@
 //! How a program on a device opens the Inbox. The worker that keeps it and each page that draws it open it alike.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome_data::event::{Actor, Envelope, parse_envelope};
+use prodrome_dag::exchange::{Letter, Place, Report};
+use prodrome_data::event::{Actor, Envelope, canonical_envelope, parse_envelope, seal_hash};
 use prodrome_data::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon::kept::{Device, Line, Thing};
 use prosopon_store::keeper::Threaded;
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Says, Server, Stored, opening};
+use prosopon_store::server::{Posted, Says, Server, Stored};
 use prosopon_store::shelf::Shelf;
 use prosopon_store::tells::Readings;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
@@ -195,10 +196,24 @@ pub fn kept(device: &Device) -> Option<Stored> {
 /// The Inbox as the one genesis among `prints` begins it.
 fn begins<'a>(mut prints: impl Iterator<Item = &'a str>) -> Option<Stored> {
     prints.find_map(|print| {
-        let Ok(Envelope::Genesis(genesis)) = parse_envelope::<InboxEvent>(&InboxVocabulary, print)
-        else {
-            return None;
-        };
-        Some(opening::<Taps>(&genesis))
+        let genesis = parse_envelope::<InboxEvent>(&InboxVocabulary, print).ok()?;
+        matches!(genesis, Envelope::Genesis(_)).then(|| {
+            let name = seal_hash(&genesis);
+            let report = Report::Begin {
+                place: Place { run: name, at: 0 },
+                heard: BTreeMap::new(),
+                both: BTreeSet::new(),
+                more: BTreeSet::from([name]),
+            };
+            Stored {
+                letter: Posted(Letter {
+                    report,
+                    prints: vec![canonical_envelope(&genesis)],
+                }),
+                refused: BTreeMap::new(),
+                values: BTreeMap::new(),
+                before: BTreeSet::new(),
+            }
+        })
     })
 }

@@ -45,7 +45,6 @@ export namespace address {
 
   // A link followed or an open asked outside every window (the bar, the strip) is handed to `open`.
   export const outside = (open: (page: string) => void): void => {
-    window.history.scrollRestoration = "manual"
     document.addEventListener("click", e => {
       const href = followed(e)
       if (href === null) return
