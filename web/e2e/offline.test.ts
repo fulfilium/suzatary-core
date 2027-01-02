@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { newsSays, openPanel, shutPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, row, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
+import { HERE, closes, newsSays, openPanel, shutPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, row, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
@@ -157,8 +157,12 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
 
   // The box stops answering for todo pages; the list stays where it is.
   await app.page.failRequests(["/api/life/todo/", "/api/todo/"]);
+  // A window keeps its pages as they stand, so the todo is drawn anew only once its window was closed.
+  await app.page.evaluate(`location.hash = "#/inbox"`);
+  await app.page.waitFor(`${HERE} === "#/inbox"`);
   await app.page.evaluate(`location.hash = "#/"`);
-  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
+  await app.page.click(closes("Todos"));
+  await app.page.waitFor(`document.querySelector(".todoview") === null`, { timeout: 15000 });
 
   await app.page.evaluate(`location.hash = "#/todo/${fetched}"`);
   await app.page.waitFor(`document.querySelector(".todoview .offlinenote") !== null`, { timeout: 15000 });

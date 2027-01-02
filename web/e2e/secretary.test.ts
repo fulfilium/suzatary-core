@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BACK, CLOSE, DOOR, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
+import { HERE, SCROLLER, TAKE_OUT, UP, NEWS, newsSays, rowAct, DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -29,7 +29,7 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
   await app.page.waitFor(`document.querySelector(".proposal .act-dismiss") !== null`, {
     timeout: 20000,
   });
-  const conversation = await app.page.evaluate<string>(`location.hash`);
+  const conversation = await app.page.evaluate<string>(HERE);
   const key = await app.page.evaluate<string>(`document.querySelector(".proposal").dataset.key`);
   const row = (k: string): string => `document.querySelector('.inboxpage .proposal[data-key="${k}"]') !== null`;
 
@@ -268,18 +268,30 @@ app.scene("a proposal card shows the exact text that would be sent, and the tap 
     await app.page.evaluate<string>(`document.querySelector(".proposalconfirm").textContent`),
     new RegExp(counsel.email.replace(/\./g, "\\.")),
   );
-  await app.page.click(".proposal .act-send.confirming");
-  await app.page.waitFor(`document.querySelector(".proposal-sent") !== null`, { timeout: 15000 });
-
   // `$SUZATARY_E2E_SENT` holds one line per message that would have gone.
   const recorded = process.env["SUZATARY_E2E_SENT"] ?? "";
   assert.notEqual(recorded, "", "the suite names a recorder file");
   // Counted by subject: the recorder is shared with the Inbox's retry scenes.
-  const lines = readFileSync(recorded, "utf8")
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT);
+  const gone = (): readonly string[] =>
+    (existsSync(recorded) ? readFileSync(recorded, "utf8") : "")
+      .split("\n")
+      .filter(Boolean)
+      .filter((line) => (JSON.parse(line) as { subject?: string }).subject === SUBJECT);
+  // The box's drawing of the card reaches the page only once the mail has gone.
+  const release = await app.page.holdRequests(["/api/secretary/drawn"]);
+  try {
+    await app.page.click(".proposal .act-send.confirming");
+    for (let waited = 0; gone().length === 0 && waited < 30000; waited += 100) await new Promise((done) => setTimeout(done, 100));
+    await app.page.untilHeld();
+  } finally {
+    await release();
+  }
+  await app.page.waitFor(`document.querySelector(".proposal-sent") !== null`, { timeout: 15000 });
+  const page = await app.page.evaluate<string>(`document.body.innerText`);
+  assert.equal(/\d+ updates? · Show/.test(page), false, "the outcome of the person's own tap is no notice");
+  assert.equal(/\bUndo\b/.test(page), false, "a sent mail offers no way back");
+
+  const lines = gone();
   assert.equal(lines.length, 1, "exactly one message would have gone");
   const sent = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
   assert.deepEqual(sent["to"], [counsel.email]);
@@ -291,7 +303,7 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
   const lost = "The reply whose answer is lost";
   await converse(app.page, WRITE_BASE, "propose the reply whose answer is lost");
   await app.page.waitFor(`document.querySelector(".proposal-standing .act-send") !== null`, { timeout: 20000 });
-  const conversation = (await app.page.evaluate<string>("location.hash")).replace("#/secretary/", "").split("?")[0] ?? "";
+  const conversation = (await app.page.evaluate<string>(HERE)).replace("#/secretary/", "").split("?")[0] ?? "";
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
   // The post of the tap reaches the box and its receipt does not come back: the tab posts it again, which the box
   // answers as held, and the card is drawn from what the box holds, never from the tap.
@@ -345,7 +357,7 @@ app.scene("the strip's middle and way back, and an answer's Copy, Reply and its 
   await app.page.click(".turnheld[data-who=model] .turnmore > .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".turnheld[data-who=model] .turnmore .copyanswer") !== null`, { timeout: 15000 });
   await tall(".turnheld[data-who=model] .turnmore .copyanswer");
-  for (const control of [NEWS, BACK]) {
+  for (const control of [NEWS, UP]) {
     await tall(control);
     await wide(control);
   }
@@ -364,27 +376,26 @@ app.scene("streaming never scrolls a drifted-up box", async () => {
   await app.page.type("#compose", "give me a rendered answer 6");
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 6`, { timeout: 20000 });
-  const scroller = `(document.scrollingElement ?? document.documentElement)`;
   await app.page.evaluate(`void setTimeout(() => { const until = performance.now() + 400; while (performance.now() < until) {} }, 0)`);
   // The reader's own wheel: the box moved by anything else is not the reader drifting.
   await app.page.wheel(-1000000);
   await settling();
-  await app.page.waitFor(`${scroller}.scrollTop === 0`);
+  await app.page.waitFor(`${SCROLLER}.scrollTop === 0`);
   await app.page.scrollSettled();
-  const before = await app.page.evaluate<number>(`${scroller}.scrollTop`);
+  const before = await app.page.evaluate<number>(`${SCROLLER}.scrollTop`);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 7`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the box did not move");
+  assert.equal(await app.page.evaluate<number>(`${SCROLLER}.scrollTop`), before, "the box did not move");
   // The library counts the new rows in the frame after they are drawn.
   await app.page.waitFor(TOLD_NEW);
-  assert.equal(await app.page.evaluate<number>(`${scroller}.scrollTop`), before, "the notice offers the way down instead, and the box stays");
+  assert.equal(await app.page.evaluate<number>(`${SCROLLER}.scrollTop`), before, "the notice offers the way down instead, and the box stays");
 });
 
 /** The strip's bar, which stands over the page. */
 const BAR = "#strip .prosopon-topline";
 
 /** The last question asked, its round at the top of the box just below the strip: held there by its send (`anchor.ts`, `ToTurn`). */
-const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - document.querySelector("${BAR}").getBoundingClientRect().bottom) <= 1`;
+const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".prosopon-message")].findLast((r) => r.querySelector(".turnheld[data-who=person]") !== null).getBoundingClientRect().top - Math.max(document.querySelector("${BAR}").getBoundingClientRect().bottom, ${SCROLLER}.getBoundingClientRect().top)) <= 1`;
 
 /**
  * A question held at the top stays held when the browser anchors the box, and the reader's own scroll up lets it go.
@@ -407,7 +418,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
   const trace: string[] = [];
   const mark = async (step: string): Promise<void> => {
     const at = await app.page.evaluate<string>(`(() => {
-      const box = document.scrollingElement ?? document.documentElement;
+      const box = ${SCROLLER};
       const question = [...document.querySelectorAll(".prosopon-message")].filter((r) => r.querySelector(".turnheld[data-who=person]") !== null)[2].getBoundingClientRect().top;
       const strip = document.querySelector("${BAR}").getBoundingClientRect().bottom;
       const room = document.querySelector(".answerroom");
@@ -524,38 +535,6 @@ app.scene("a held question stays under the strip as the strip and the node above
   }
 });
 
-/** The body is observed only while a place is kept, so its observer gone is the place gone. */
-app.scene("a question held and its conversation left by the bar keeps no place and observes nothing", async () => {
-  const unwatch = await app.page.beforeEveryDocument(`(() => {
-    const Base = window.ResizeObserver;
-    const onBody = (window.e2eOnBody = new Set());
-    window.ResizeObserver = class extends Base {
-      observe(t, o) { if (t === document.body) onBody.add(this); return super.observe(t, o); }
-      unobserve(t) { if (t === document.body) onBody.delete(this); return super.unobserve(t); }
-      disconnect() { onBody.delete(this); return super.disconnect(); }
-    };
-  })()`);
-  try {
-    await app.page.reload();
-    const id = await freshConversation(app.page, WRITE_BASE);
-    await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
-    for (const n of [1, 2]) {
-      await app.page.type("#compose", `give me a rendered answer ${n}`);
-      await app.page.click(".composesend");
-      await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
-    }
-    await app.page.waitFor(`${QUESTION_AT_TOP} && window.e2eOnBody.size === 1`, { timeout: 20000 });
-    await app.page.click(`.tabbar .tab[href="#/"]`);
-    // The conversation left stays in the address, after the tilde, so a reload restores it.
-    await app.page.waitFor(`location.hash.split("~")[0] === "#/" && document.querySelector(".answerroom") === null`, { timeout: 8000 });
-    await app.page.scrollSettled();
-    assert.equal(await app.page.evaluate<number>("window.e2eOnBody.size"), 0, "nothing observes the body once the page is left");
-  } finally {
-    await unwatch();
-  }
-});
-
 /** A quarter screen up is within a screen of the end without the room, so the reader still follows the next answer. */
 app.scene("a reader's scroll up from a held question is read against what the box shows, not the room under it", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
@@ -568,9 +547,8 @@ app.scene("a reader's scroll up from a held question is read against what the bo
   }
   await app.page.waitFor(QUESTION_AT_TOP, { timeout: 20000 });
   await app.page.scrollSettled();
-  const scroller = `(document.scrollingElement ?? document.documentElement)`;
   // How far the reader is above what the box shows, negative while the room reaches past it.
-  const shows = `(${scroller}.scrollHeight - document.querySelector(".answerroom").offsetHeight - innerHeight - ${scroller}.scrollTop)`;
+  const shows = `(${SCROLLER}.scrollHeight - document.querySelector(".answerroom").offsetHeight - innerHeight - ${SCROLLER}.scrollTop)`;
   const wheel = await app.page.evaluate<number>(`Math.round(innerHeight / 4 - ${shows})`);
   await app.page.wheel(-wheel);
   await app.page.waitFor(`document.querySelector(".answerroom").hidden === true`, { timeout: 8000 });
@@ -578,10 +556,10 @@ app.scene("a reader's scroll up from a held question is read against what the bo
   const above = await app.page.evaluate<number>(shows);
   const height = await app.page.evaluate<number>("innerHeight");
   assert.ok(above > 0 && above <= height, `the reader is within a screen of what the box shows (${above} of ${height})`);
-  const left = await app.page.evaluate<number>(`${scroller}.scrollTop`);
+  const left = await app.page.evaluate<number>(`${SCROLLER}.scrollTop`);
   void askAtTheTerminal(id, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 4`, { timeout: 20000 });
-  await app.page.waitFor(`${scroller}.scrollTop > ${left}`, { timeout: 8000 });
+  await app.page.waitFor(`${SCROLLER}.scrollTop > ${left}`, { timeout: 8000 });
 });
 
 app.scene("a heading, a paragraph and a panel render as three blocks, with the source in a details", async () => {
@@ -666,39 +644,6 @@ app.scene("the next question typed before a send settles stays in the box, and b
   );
 });
 
-app.scene("the secretary opens beside the todo list at a laptop's width and shows the whole conversation", async () => {
-  await app.resize(DESKTOP);
-  await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector("${DOOR}") !== null`, { timeout: 15000 });
-  await app.page.click(DOOR);
-  const at = "#view > .prosopon-tile .panelbody";
-  // The header is drawn from the source's first window, so this waits for text.
-  await app.page.waitFor(`(document.querySelector("${at} .frameheader")?.textContent ?? "") !== ""`, { timeout: 15000 });
-  const header = await app.page.evaluate<string>(`document.querySelector("${at} .frameheader").textContent`);
-  assert.equal(/About /.test(header), false, "nothing is selected, so the secretary is the whole conversation");
-  assert.match(header, /Whole conversation/);
-  await app.page.waitFor(`document.querySelector("${at} .prosopon-talk") !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<number>(`document.scrollingElement.scrollTop`), 0, "showing the secretary must not scroll the todo list");
-  await app.page.waitFor(`document.querySelector("${at} #compose") !== null`, { timeout: 15000 });
-  const composeRect = await app.page.evaluate<{ top: number; bottom: number }>(
-    `(() => { const r = document.querySelector("${at} #compose").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`,
-  );
-  assert.ok(composeRect.top >= 0 && composeRect.bottom <= DESKTOP[1], "the secretary's composer is inside the viewport");
-
-  // A bare Enter sends where there is a keyboard.
-  await sendsFrom(at, "said beside the list by Send", "button");
-  await sendsFrom(at, "said beside the list by Enter", "Enter");
-
-  // A phone's width holds one pane, the one last pressed.
-  await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector("#view .panelbody #compose") !== null && document.querySelector("#view ${ROWS}") === null`, { timeout: 8000 });
-  await app.resize(DESKTOP);
-  await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`, { timeout: 8000 });
-  // Closed again by its own control, for the scenes after this one.
-  await app.page.click(CLOSE);
-  await app.page.waitFor(`document.querySelector("${DOOR}") !== null && document.querySelector("#view .panelbody") === null`);
-});
-
 /** The conversation page is the document's scroll box, and a sent question is held at its top with a window's room beneath it. */
 app.scene("a writer sends from the conversation page at desktop and phone width, and the composer stays on screen", async () => {
   for (const size of [DESKTOP, PHONE]) {
@@ -706,8 +651,6 @@ app.scene("a writer sends from the conversation page at desktop and phone width,
     const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
     await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 8000 });
-    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "no second secretary beside its own page");
-    assert.equal(await app.page.evaluate<boolean>(`document.querySelector("${DOOR}") === null`), true, "and no door to one");
     await sendsFrom("#view", `said on the page by Send at ${size[0]}`, "button");
     // A bare Enter is a new line on a phone; the chord sends at every width.
     await sendsFrom("#view", `said on the page by Enter at ${size[0]}`, size === PHONE ? "Ctrl+Enter" : "Enter");
@@ -904,7 +847,7 @@ app.scene("the strip says a new request asks for you, and Open lands on its row"
   void askAtTheTerminal(deposit, "look up the deposit page").catch(() => undefined);
   await app.page.waitFor(newsSays("asks for you"), { timeout: 30000 });
   await rowAct(app.page, "gov.uk", "Open");
-  await app.page.waitFor(`location.hash.startsWith("#/inbox?open=")`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/inbox"`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector(".opened") !== null`, { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".opened").textContent`),
@@ -930,7 +873,7 @@ const tagged = (topic: string): string =>
   `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'${topic}'")).length)`;
 
 /**
- * The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written.
+ * The filter is the page's own, so a topic pressed again lets it go, and a topic added by tap is checked by the type before it is written.
  * The rounds holding garden are counted from the box, since the scenes below add rounds and tags of garden.
  */
 app.scene("two topics chosen show the rounds holding both, and a topic added by tap lands on the round", async () => {
@@ -944,17 +887,15 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`document.querySelector('${chip("invoices")}') !== null`, { timeout: 15000 });
 
   await app.page.click(chip("garden"));
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.click(chip("invoices"));
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden%2Cinvoices"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
   assert.deepEqual(await app.page.evaluate<string[]>(shown), ["garden invoices"], "only the round holding both");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".topicbar .topicchip.on").length`), 2);
 
-  await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden" && ${shown}.length === ${gardens}`, { timeout: 8000 });
-  await app.page.evaluate(`history.forward()`);
+  await app.page.click(chip("invoices"));
+  await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
+  await app.page.click(chip("invoices"));
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
   await app.page.click(".streamround .roundtopicadd");
@@ -1015,7 +956,7 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     "a search replaces the stream while it is on",
   );
   await app.page.click(".chathits a");
-  await app.page.waitFor(`/^#\\/secretary\\/default\\?at=\\d+$/.test(location.hash)`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/secretary/default"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".turntext")].some((t) => t.textContent.includes("when is the zephyr filing due"))`,
     { timeout: 15000 },
@@ -1043,21 +984,22 @@ app.scene("a question typed at the stream's foot is answered in the stream, unde
   await photographed("stream-composer-phone");
 });
 
-app.scene("at a desk the conversations stand beside the conversation, and on a phone the way back is the list", async () => {
+app.scene("at a desk a conversation taken out stands beside the list, and on a phone the way back is the list", async () => {
   await app.resize(DESKTOP);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
+  await app.page.waitFor(`document.querySelector('${TAKE_OUT}') !== null && document.querySelector("#compose") !== null`, { timeout: 15000 });
+  await app.page.click(TAKE_OUT);
   await app.page.waitFor(`document.querySelector("#view.prosopon-tiled > .prosopon-tile .conversations a[aria-current=true]") !== null`, { timeout: 15000 });
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".conversations a[aria-current=true]").textContent`),
     "Secretary",
   );
-  assert.equal(await app.page.evaluate<string>(`location.hash`), "#/secretary/default", "the address is the hash a person has");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/secretary/default", "the address is the hash a person has");
   await photographed("conversations-desk-beside");
   await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector("${BACK}")?.textContent.includes("Conversations") === true`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("view").classList.contains("prosopon-tiled")`), false, "one page on a phone");
+  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector('${UP}')?.getAttribute("aria-label") === "Up to Conversations"`, { timeout: 15000 });
   await photographed("conversations-phone-over");
-  await app.page.click(BACK);
+  await app.page.click(UP);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .prosopon-item") !== null`, { timeout: 15000 });
   await photographed("conversations-phone-list");
 });
@@ -1072,9 +1014,9 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
     true,
     "the receipt is never folded into the trace",
   );
-  const round = await app.page.evaluate<string>("location.hash");
+  const round = await app.page.evaluate<string>(HERE);
   await app.page.click(".receipt a");
-  await app.page.waitFor(`location.hash.split("~")[0] === "#/secretary/memory"`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE} === "#/secretary/memory"`, { timeout: 15000 });
   await app.page.waitFor(
     `[...document.querySelectorAll(".memorypage .prosopon-group")].find((g) => g.querySelector("h2").textContent.startsWith("Preferences"))?.querySelector(".prosopon-item-title").textContent === "${fact}"`,
     { timeout: 15000 },

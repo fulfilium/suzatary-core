@@ -203,9 +203,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     #[test]
-    fn list_laws(writes: bool, beside: bool, msgs in proptest::collection::vec(list_msg(), 0..24)) {
-        let opens = if beside { suzatary_pages::runtime::Opens::Beside } else { suzatary_pages::runtime::Opens::Over };
-        page_laws::<todos::Todos>(|| flags(Context { opens, ..context(writes) }), &msgs);
+    fn list_laws(writes: bool, msgs in proptest::collection::vec(list_msg(), 0..24)) {
+        page_laws::<todos::Todos>(|| flags(context(writes)), &msgs);
     }
 }
 

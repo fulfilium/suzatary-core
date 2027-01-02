@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { BACK, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
+import { HERE, UP, newsSays, CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -68,7 +68,7 @@ const openLine = async (todo: string): Promise<void> => {
 const openPage = async (todo: string): Promise<void> => {
   await openLine(todo);
   await answered(page, `Open on ${todo}`, () => page.click(`${rowActs(todo)} a[href="#/todo/${todo}"]`));
-  await page.waitFor(`window.location.hash === "#/todo/${todo}"`);
+  await page.waitFor(`${HERE} === "#/todo/${todo}"`);
 };
 
 /** Unfold a panel of the todo page by its fold. */
@@ -377,7 +377,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`);
   assert.equal((await written(id)).filter((kind) => kind === "Authored").length, authored + 2, "the chain holds the edit and the date");
   assert.equal(await boxTodo<string>(id, "b.entry.authored.body"), "File the permit, edited");
-  await answered(page, "Back", () => page.click(BACK));
+  await answered(page, "Back", () => page.click(UP));
   await reveal(page, id);
   await page.waitFor(`document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("edited") === true`);
   done("the date is set and the list drawn");

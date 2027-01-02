@@ -319,7 +319,7 @@ scripts = []
 name = "taps"
 path = "app/taps"
 shape = "crate"
-depends = ["connect", "inbox", "prodrome-data", "prodrome-json", "prosopon", "prosopon-store", "viewtree"]
+depends = ["connect", "inbox", "prodrome-dag", "prodrome-data", "prodrome-json", "prosopon", "prosopon-store", "viewtree"]
 scripts = []
 
 [[unit]]
@@ -623,7 +623,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "12f65311c5bcc7641fb68229aee8002c3d5e3a8c"
+rev = "8e3a9947babfedb23240c1e8c135e1512847aba1"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -636,19 +636,19 @@ use = 50856
 name = "tiles"
 path = "crates/tiles"
 shape = "crate"
-use = 16497
+use = 14236
 
 [[library.external]]
 name = "tileshost"
 path = "crates/tileshost"
 shape = "crate"
-use = 2902
+use = 8822
 
 [[library.external]]
 name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
-use = 10226
+use = 10118
 
 [[library.external]]
 name = "prosopon-store"
@@ -660,7 +660,7 @@ use = 25720
 name = "components"
 path = "crates/components"
 shape = "crate"
-use = 48768
+use = 51720
 
 [[library.external]]
 name = "typeset"

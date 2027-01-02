@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BACK, BASE, suite } from "./harness";
+import { HERE, UP, BASE, fromHome, suite } from "./harness";
 
 const app = await suite("programs");
 
@@ -41,15 +41,15 @@ app.scene("a day with no briefing is an answer, not a failure", async () => {
 app.scene("memory goes back to the secretary", async () => {
   await app.open(BASE);
   await drawn("#/secretary/memory", "Memory");
-  await app.page.click(BACK);
-  await app.page.waitFor(`!location.hash.startsWith("#/secretary/memory")`);
+  await app.page.click(UP);
+  await app.page.waitFor(`!${HERE}.startsWith("#/secretary/memory")`);
 });
 
-app.scene("the Briefing tab opens today's brief, and the list of earlier days is one tap back", async () => {
+app.scene("Briefing in Home opens today's brief, and the list of earlier days is one tap back", async () => {
   await app.open(BASE);
-  await app.page.evaluate(`[...document.querySelectorAll(".tabbar > .tab")].find((tab) => tab.textContent.includes("Briefing")).click()`);
+  await fromHome(app.page, "#/briefings/today");
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Today"`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<string>(`location.hash`), "#/briefings/today");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/briefings/today");
   await app.page.waitFor(`document.querySelector("#view .earlierbriefings a") !== null`);
   await app.page.evaluate(`document.querySelector("#view .earlierbriefings a").click()`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Briefings"`, { timeout: 15000 });

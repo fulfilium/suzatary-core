@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { notInTheClear, suite, trustThisDevice, converse, unfolded, PICTURES } from "./harness";
+import { HERE, notInTheClear, suite, trustThisDevice, converse, unfolded, PICTURES } from "./harness";
 
 const app = await suite("connections");
 
@@ -248,11 +248,11 @@ app.scene("the Firebase sender is asked for, refused when it is no number, conne
   const offer = '.settingsoffered .settingsoffers[data-group="notifications"] .settingsoffer-fcm-sender';
   await app.page.waitFor(`document.querySelector('${offer}') !== null`, { timeout: 20000 });
   await app.page.click(offer);
-  await app.page.waitFor(`location.hash.startsWith("#/secretary/") && !location.hash.startsWith("#/secretary/setup")`, { timeout: 15000 });
+  await app.page.waitFor(`${HERE}.startsWith("#/secretary/") && !${HERE}.startsWith("#/secretary/setup")`, { timeout: 15000 });
   const opening = "Connect the Firebase sender the Android app registers with.";
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
-  const id = await app.page.evaluate<string>(`location.hash.slice("#/secretary/".length).split("?")[0]`);
+  const id = await app.page.evaluate<string>(`${HERE}.slice("#/secretary/".length).split("?")[0]`);
   await shoot("sender-asked");
 
   await reply("the Firebase number is 12a");

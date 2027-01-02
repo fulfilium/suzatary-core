@@ -711,7 +711,10 @@ fn a_lease_card(root: &Path) -> anyhow::Result<()> {
             proposal: Proposal::Changes(Changeset::new("life", vec![act])?),
             reasons: Reasons::new(
                 "the lease letter asks for it",
-                vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+                vec![
+                    format!("todo:life/{}", CAST.todos.urgent.id).parse()?,
+                    format!("todo:life/{}", CAST.todos.agents.id).parse()?,
+                ],
             )?,
             serves: None,
             revises: None,

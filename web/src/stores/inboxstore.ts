@@ -52,6 +52,26 @@ export namespace inboxstore {
     }
   }
 
+  // A line whose other end holds a letter until it has news: it asks again as soon as its program took an answer and
+  // still has it stand. `sources.over` rests five seconds there, in which the line would hear no news.
+  export const listening = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
+    let ended = false
+    let stop = (): void => {}
+    const again = (): void => {
+      stop = asked(line)(syncing, ask, input => {
+        send(input)
+        if (ended || input.type !== "Stored") return
+        stop()
+        again()
+      })
+    }
+    again()
+    return () => {
+      ended = true
+      stop()
+    }
+  }
+
   // What a store of `actor` is opened as.
   export const who = (actor: string | null, signs: Signs): Who =>
     actor === null || signs.type === "Reads" ? { type: "Reads" } : { type: "Writes", actor, key: signs.key.public }

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 
-import { newsSays, openPanel, panelRow, rowAct, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
+import { HERE, newsSays, openPanel, panelRow, rowAct, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
 import shell from "../src/app/shell"
 import site from "../src/app/site"
 
@@ -142,7 +142,7 @@ scene("a page whose code will not load says so in words and offers to load it ag
     await app.page.resumeRequests()
   }
   await app.page.evaluate(`(document.querySelector("#view .problem .retry").click(), true)`)
-  await app.page.waitFor(`location.hash === "#/secretary" && document.querySelector("#view .secretarystream") !== null`, { timeout: 30000 })
+  await app.page.waitFor(`${HERE} === "#/secretary" && document.querySelector("#view .secretarystream") !== null`, { timeout: 30000 })
   await app.page.navigate(`${SHELL}/#/`)
   await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelector("${ROWS}") !== null`, { timeout: 30000 })
 })

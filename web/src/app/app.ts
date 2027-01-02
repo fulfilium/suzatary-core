@@ -3,7 +3,6 @@ import shell from "./shell"
 import data from "../algebra/data"
 import source from "../algebra/source"
 import heads from "../prodrome/heads"
-import routelog from "../shell/routelog"
 import time from "./time"
 import type { WaitingPayload } from "../wire/generated/wire"
 import ownerme from "./ownerme"
@@ -11,15 +10,11 @@ import type { Login } from "../wire/generated/pages"
 
 export namespace app {
   export type App = {
-    log: routelog.Log
-    // Whether the place read now was reached by moving the log's pointer (back, forward), so it is read again.
-    again: boolean
     chain: string
     who: Who
     served: readonly string[]
     zone: time.Zone
     waiting: WaitingPayload | null
-    more: boolean
     stream: Stream
     build: shell.Line
     // `Undeleted`: a wipe finishing at load failed again, so this page stays sealed and writes nothing.
@@ -44,16 +39,12 @@ export namespace app {
   export type Link = { type: "Quiet" } | { type: "Connected" } | { type: "Named"; heads: heads.Heads } | { type: "Off" }
 
   export type Event =
-    | { type: "Push"; to: string }
-    | { type: "Replace"; to: string }
-    | { type: "Moved"; at: number; to: string }
     | { type: "Pinned"; chain: string }
     | { type: "Met"; me: Login; served: readonly string[]; zone: time.Zone }
     | { type: "Unmet" }
     | { type: "Unreached" }
     | { type: "Keyed"; key: Key }
     | { type: "Waiting"; waiting: WaitingPayload }
-    | { type: "More"; open: boolean }
     | { type: "Opened" }
     | { type: "Heard"; heads: heads.Heads }
     | { type: "GaveUp" }
@@ -64,15 +55,12 @@ export namespace app {
   const QUIET: Stream = { heads: heads.NONE, link: { type: "Quiet" } }
   const NO_LINE: shell.Line = { type: "None" }
 
-  export const initial = (to: string, chain: string, zone: time.Zone = time.UTC): App => ({
-    log: routelog.of(to),
-    again: false,
+  export const initial = (chain: string, zone: time.Zone = time.UTC): App => ({
     chain,
     who: ASKING,
     served: [],
     zone,
     waiting: null,
-    more: false,
     stream: QUIET,
     build: NO_LINE,
     held: { type: "Kept" },
@@ -83,15 +71,6 @@ export namespace app {
 
   // A key's standing is one chain's.
   const unread = (w: Who): Who => (w.type === "Writes" ? { ...w, key: { type: "Unchecked" } } : w)
-
-  // How a new place was reached; a step that wrote no place leaves it.
-  const via = (a: App, b: App, again: boolean): App => (b.log === a.log || b.again === again ? b : { ...b, again })
-
-  // A new place closes the sheet.
-  const placed = (a: App, log: routelog.Log): App => {
-    const moved = routelog.address(log) !== address(a)
-    return log === a.log ? a : { ...a, log, more: a.more && !moved }
-  }
 
   // The writer named again keeps what its key was read to be; anyone else is who the box says.
   const whoOf = (me: Login, was: Who): Who =>
@@ -129,12 +108,6 @@ export namespace app {
 
   export const step = (a: App, e: Event): App => {
     switch (e.type) {
-      case "Push":
-        return via(a, placed(a, routelog.go(a.log, e.to)), false)
-      case "Replace":
-        return via(a, placed(a, routelog.replace(a.log, e.to)), false)
-      case "Moved":
-        return via(a, placed(a, routelog.to(a.log, e.at, e.to)), true)
       case "Pinned":
         return pin(a, e.chain)
       case "Met":
@@ -150,8 +123,6 @@ export namespace app {
         const w = { ...e.waiting, count: counted(e.waiting.count) }
         return data.same(a.waiting, w) ? a : { ...a, waiting: w }
       }
-      case "More":
-        return e.open === a.more ? a : { ...a, more: e.open }
       case "Opened":
         return linked(a, { type: "Connected" })
       case "Heard":
@@ -165,7 +136,6 @@ export namespace app {
     }
   }
 
-  export const address = (a: App): string => routelog.address(a.log)
   export const actor = (a: App): string | null => actorOf(a.who)
   const WRITES: Reach = { type: "Writes" }
   const WAITS: Reach = { type: "Waits" }
@@ -214,7 +184,7 @@ export namespace app {
   export const apiBase = (a: App): string => `/api/${encodeURIComponent(a.chain)}`
 
   // This tab's App: the shell dispatches, and every other module reads it or hears one value of it move.
-  export const tab = source.create(initial("#/", remembered(), ownerme.zone()), step)
+  export const tab = source.create(initial(remembered(), ownerme.zone()), step)
   export const now = (): App => tab.state()
   export const dispatch = (e: Event): void => tab.dispatch(e)
   export const hear = <T>(of: (a: App) => T, heard: (t: T) => void): (() => void) => {

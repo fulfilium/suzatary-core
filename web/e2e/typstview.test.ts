@@ -32,7 +32,10 @@ const AGENTS = { id: "email-harrow", body: "Email *Harrow* about the deed" };
 const drawn = `document.querySelector(".typstframe .tview") !== null`;
 
 async function typst(hash = "#/typst"): Promise<void> {
-  await app.page.navigate(`${WRITE_BASE}/${hash}`);
+  // The list's address names no todo: one that does opens it in its row, and the address is the list's again.
+  await app.page.navigate(`${WRITE_BASE}/#/typst`);
+  await app.page.waitFor(drawn, { timeout: 30000 });
+  if (hash !== "#/typst") await app.page.evaluate(`(location.hash = ${JSON.stringify(hash)}, true)`);
   await app.page.waitFor(drawn, { timeout: 30000 });
 }
 
@@ -122,25 +125,13 @@ app.scene("rendered means confirmed: the owner's markup renders, the agent's rea
   assert.equal(await app.page.evaluate<number>(`${title(AGENTS.id)}.querySelectorAll("*").length`), 0);
 });
 
-app.scene("no page overflows sideways at 390 or 1280; at 1280 the open todo stands beside the list as a tile of its own", async () => {
+app.scene("no page overflows sideways at 390 or 1280, and at both the open todo is in its row", async () => {
   for (const size of [PHONE, DESKTOP]) {
     await app.resize(size);
     await typst();
     // By its address, at every width, the todo is open in its row: the list with that todo open, one page.
     await typst(`#/typst/${ID}`);
     await app.page.waitFor(`document.querySelector(".typstframe .tinplace .tpanetitle") !== null`);
-    if (size === DESKTOP) {
-      // Opened from the list where a page opened from it stands beside it, the todo is its own page in the tile after
-      // the list's, and the list draws it nowhere. The third tile is Todos, which the suite opened first.
-      await typst();
-      await app.page.click(`.typstframe [data-intent="open todo:life/${ID}"]`);
-      await app.page.waitFor(`document.querySelectorAll("#view.prosopon-tiled > .prosopon-tile").length === 3 && document.querySelector("#view > .prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 });
-      const [list, todo] = await app.page.evaluate<[number, number]>(
-        `[document.querySelector(".typstframe").closest(".prosopon-tile").getBoundingClientRect().x, document.querySelector(".todoview").closest(".prosopon-tile").getBoundingClientRect().x]`,
-      );
-      assert.ok(list < todo, `the list stands first (${list} px), the todo after it (${todo} px)`);
-      assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".typstframe .tinplace").length`), 0, "the list draws the open todo nowhere");
-    }
     const [scroll, client] = await app.page.evaluate<[number, number]>(
       `[document.documentElement.scrollWidth, document.documentElement.clientWidth]`,
     );
