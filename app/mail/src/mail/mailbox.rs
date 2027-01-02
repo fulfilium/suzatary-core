@@ -1,7 +1,7 @@
 //! Reading the corpus as the app's pages read it: a paged inbox, a paged search, one message, one
 //! conversation.
 
-use super::Datetime;
+use super::Cursor;
 use suzatary_base::reference::{MailHash, ThreadId};
 use suzatary_held::mail_error::MailError;
 
@@ -57,7 +57,7 @@ pub trait Mailbox: Sync {
         &self,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<Cursor>,
     ) -> Result<Vec<crate::mail::MailRow>, MailError>;
 
     /// Any query, newest first, paged by `before` exactly as the inbox is.
@@ -66,7 +66,7 @@ pub trait Mailbox: Sync {
         query: &Query,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<Cursor>,
     ) -> Result<Vec<crate::mail::MailRow>, MailError>;
 
     /// One message by notmuch id or by canonical hash (full or a unique prefix).

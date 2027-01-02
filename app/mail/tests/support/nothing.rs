@@ -5,7 +5,7 @@ use suzatary_held::mail_error::MailError;
 
 use crate::mail::mail_sync::{MailSync, SyncFailure, Synced};
 use crate::mail::mailbox::{Mailbox, Named, Query};
-use crate::mail::{AttachmentMeta, MailMessage, MailRow};
+use crate::mail::{AttachmentMeta, Cursor, MailMessage, MailRow};
 
 fn absent(kind: &'static str, name: &str) -> MailError {
     MailError::Absent {
@@ -25,7 +25,7 @@ impl Mailbox for Nothing {
         &self,
         _account: Option<&str>,
         _limit: usize,
-        _before: Option<Datetime>,
+        _before: Option<Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Ok(Vec::new())
     }
@@ -34,7 +34,7 @@ impl Mailbox for Nothing {
         _query: &Query,
         _account: Option<&str>,
         _limit: usize,
-        _before: Option<Datetime>,
+        _before: Option<Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Ok(Vec::new())
     }

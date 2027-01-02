@@ -231,13 +231,12 @@ fn first_page(last: &str) -> mail::Msg {
     )
 }
 
-/// The box lists mail without a date last and pages by date, so a full page that ends in such a
-/// row has no next page to ask for: an empty date would read the first page again.
+/// Mail without a date is listed last and has its own cursor, so more of it can be asked for.
 #[test]
-fn a_page_that_ends_in_mail_without_a_date_offers_no_more() {
+fn a_page_that_ends_in_mail_without_a_date_asks_on() {
     let asked = |last| full(last).step(mail::Msg::More).1.len();
     assert_eq!(asked("2026-09-01T00:00:00"), 1);
-    assert_eq!(asked(""), 0);
+    assert_eq!(asked(""), 1);
 }
 
 /// The first page is read again when mail arrives, also while older mail is on its way.

@@ -248,7 +248,7 @@ fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
     match v {
         Some(Read::Found(p)) => {
             let row = &p.message.row;
-            match row.date.map(|d| minute(offsets, &d.isoformat())) {
+            match row.date.map(|d| minute(offsets, &d.to_rfc3339())) {
                 Some(at) if !at.is_empty() => format!("{} · {at}", row.sender),
                 Some(_) | None => row.sender.clone(),
             }

@@ -109,10 +109,7 @@ impl Verb for ProposeForward {
                 style: args.style,
                 from: shown.row.sender,
                 subject: shown.row.subject,
-                date: shown
-                    .row
-                    .date
-                    .map(suzatary_base::capability::Datetime::isoformat),
+                date: shown.row.date.map(|at| at.to_rfc3339()),
             },
         };
         let carded = args
