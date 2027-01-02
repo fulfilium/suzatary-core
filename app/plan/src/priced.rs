@@ -108,8 +108,9 @@ impl<'a> Rows<'a> {
     /// The pull and the cover, under this store's own root, of each of `situations` and of each todo
     /// that an open todo moves. A store with no one root has none.
     ///
-    /// An open todo outside the moved set raises itself to 1, which covers it whole. A situation
-    /// that nothing moves is what a gap shows, so this reading names the situations as moved.
+    /// The kernel knows a goal by the costs that name it, and takes any other row for a todo that
+    /// can be done, which covers it whole. A situation that no open todo holds down is what a gap
+    /// shows, so its cover is 0 here.
     #[must_use]
     pub fn own_gaps(
         &self,
@@ -122,7 +123,7 @@ impl<'a> Rows<'a> {
             Top::One(root) => (home, root),
             Top::NoGoals | Top::Unranked(_) => return None,
         };
-        let goals: BTreeSet<Located> = self
+        let held: BTreeSet<Located> = self
             .entries
             .iter()
             .filter(|entry| entry.is_open())
@@ -132,11 +133,22 @@ impl<'a> Rows<'a> {
                     .into_iter()
                     .map(move |goal| (store.clone(), goal))
             })
-            .chain(situations)
             .collect();
-        let mut gaps = Plan::gaps_with(self.entries, &root, now, &stores, step).ok()?;
-        gaps.retain(|at, _| goals.contains(at));
-        Some(gaps)
+        let situations: BTreeSet<Located> = situations.into_iter().collect();
+        let gaps = Plan::gaps_with(self.entries, &root, now, &stores, step).ok()?;
+        Some(
+            gaps.into_iter()
+                .filter_map(|(at, gap)| {
+                    if held.contains(&at) {
+                        Some((at, gap))
+                    } else {
+                        situations
+                            .contains(&at)
+                            .then_some((at, Gap { cover: 0.0, ..gap }))
+                    }
+                })
+                .collect(),
+        )
     }
 }
 

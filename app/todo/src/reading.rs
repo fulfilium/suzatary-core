@@ -538,7 +538,7 @@ mod tests {
 
     use chrono::Duration;
     use prodrome_fpl::fpl::explained;
-    use prodrome_term::fpl::{Env, mk_decay};
+    use prodrome_term::fpl::{Env, mk_decay, mk_flat, mk_least};
     use proptest::prelude::*;
 
     fn at(s: &str) -> Instant {
@@ -574,6 +574,22 @@ mod tests {
             prop_assert_eq!(page(t), page(t0));
             prop_assert!(next.exact, "a decay is exact");
             prop_assert_ne!(page(changes), page(t0));
+        }
+
+        /// A deadline reads the same date in the same words as a bare fall and as a fall under
+        /// what the todo is felt to be, which is the form that a stored deadline moves to.
+        #[test]
+        fn a_deadline_reads_the_same_in_both_forms(days in 1i64..30, from in 0i64..40 * 24 * 60) {
+            let end = at("2026-09-30T00:00:00");
+            let bare = mk_decay(0.98, 0.0, end, Duration::days(days), None).expect("a decay");
+            let under = mk_least(vec![mk_flat(0.98).expect("a flat"), bare.clone()]).expect("a least");
+            let now = at("2026-09-01T00:00:00") + Duration::minutes(from);
+            let page = |term| {
+                let closed = prodrome_fpl::fpl::Closed::of(term).expect("closed");
+                let read = Explained::of(explained(&closed, now, &Env::new()));
+                why(Zone::UTC, Explaining::Tree(&read), &str::to_owned)
+            };
+            prop_assert_eq!(page(&under), page(&bare));
         }
     }
 }
