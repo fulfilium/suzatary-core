@@ -734,8 +734,8 @@ fn a_late_day_says_the_level_where_the_goal_stands_now() {
     assert_eq!(line("2026-08-21").as_deref(), Some("b: 45%, it was late"));
 }
 
-/// The box may take the write before the tab asks which todo it spelled: the answer then holds the
-/// row alone, and the notice still names the todo that was typed.
+/// The box may take the write before the tab answers the page: the answer holds the row alone, and
+/// the notice still names the todo that was typed.
 #[test]
 fn the_notice_of_an_add_names_it_when_the_box_has_answered_first() {
     use todos::{Msg, SheetMsg};

@@ -233,10 +233,10 @@ pub(crate) fn preview(body: &str) -> String {
     body.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The title a todo of this body has, before the store has read it.
+/// The words of a body the store has not read yet; its source where it holds none.
 #[must_use]
 pub(crate) fn title_of(body: &str) -> String {
-    let text = preview(&suzatary_base::escape::markup_text(body));
+    let text = suzatary_base::escape::markup_text(body);
     if text.is_empty() { preview(body) } else { text }
 }
 
@@ -648,7 +648,7 @@ const TITLE_SHOWN: usize = 40;
 pub(crate) fn clipped(title: &str) -> String {
     match clip(title, TITLE_SHOWN) {
         (cut, true) => format!("{}…", cut.trim_end()),
-        (whole, false) => whole.to_owned(),
+        (whole, false) => whole,
     }
 }
 

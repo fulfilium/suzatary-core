@@ -829,7 +829,8 @@ impl Model {
             Ok(price) => {
                 let added = Added {
                     title: parts::title_of(body),
-                    under: s.parent.clone(),
+                    // A restored draft may have named its goal before the fold was read.
+                    under: s.parent.as_ref().map(|p| self.parent_of(p.todo.clone())),
                 };
                 let todo = NewTodo {
                     fields: TodoFields {

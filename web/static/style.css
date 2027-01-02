@@ -918,7 +918,6 @@ button {
   margin: var(--s-near) 0 var(--s-2h);
 }
 
-/* The body leads and the slug is its subtitle. */
 .todolead .todobody {
   font: var(--t-item);
   margin: 0 0 var(--s-1h);
