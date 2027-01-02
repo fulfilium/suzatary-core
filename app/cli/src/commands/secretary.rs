@@ -520,9 +520,9 @@ fn begin_real(
             let reason = failed.to_string();
             return Performed::Tried(match failed {
                 OauthError::AdminApproval { .. } => Tried::Refused { reason },
-                OauthError::Unreadable { .. } | OauthError::Refused { .. } => {
-                    Tried::NotSent { reason }
-                }
+                OauthError::Unreadable { .. }
+                | OauthError::Refused { .. }
+                | OauthError::Unmet { .. } => Tried::NotSent { reason },
             });
         }
     };
@@ -913,9 +913,9 @@ fn completion(
             // An administrator's approval is no retry's to win: a tap again meets the same refusal.
             let tried = match failed {
                 OauthError::AdminApproval { .. } => Tried::Refused { reason },
-                OauthError::Unreadable { .. } | OauthError::Refused { .. } => {
-                    Tried::NotSent { reason }
-                }
+                OauthError::Unreadable { .. }
+                | OauthError::Refused { .. }
+                | OauthError::Unmet { .. } => Tried::NotSent { reason },
             };
             (Performed::Tried(tried), line)
         }

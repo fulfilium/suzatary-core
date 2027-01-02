@@ -52,6 +52,12 @@ pub enum OauthError {
         /// Its `error_description`, or the body when it named none.
         description: String,
     },
+    /// The box's own no. `code` names it for a program; a person reads the sentence alone.
+    #[error("{description}")]
+    Unmet {
+        code: &'static str,
+        description: String,
+    },
     /// The organisation's administrator must approve the app before anyone in it signs in, so
     /// no new sign-in or retry mends it. Parsed once, where a refusal is read.
     #[error(
@@ -206,8 +212,8 @@ pub fn poll_until<T>(
                 interval = wait_seconds;
                 elapsed += wait_seconds;
                 if elapsed > code.expires_in_seconds {
-                    return Err(OauthError::Refused {
-                        code: "expired_token".to_owned(),
+                    return Err(OauthError::Unmet {
+                        code: "expired_token",
                         description: format!(
                             "the device code for {who} expired before it was used"
                         ),

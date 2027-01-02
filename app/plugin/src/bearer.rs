@@ -112,9 +112,9 @@ pub(crate) fn mint<U: Use>(
             code: Said::clip(code),
             description: Said::clip(description),
         },
-        other @ (OauthError::Unreadable { .. } | OauthError::Refused { .. }) => {
-            failed(other.to_string())
-        }
+        other @ (OauthError::Unreadable { .. }
+        | OauthError::Refused { .. }
+        | OauthError::Unmet { .. }) => failed(other.to_string()),
     });
     match read? {
         Refreshed::Token(access) => Ok(access.token),
