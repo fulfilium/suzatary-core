@@ -398,3 +398,38 @@ fn a_pasted_google_link_becomes_a_sign_in_and_the_card_that_asked_goes() {
         ],
     );
 }
+
+/// The link of a calendar already signed in is taken out by a card, and no second sign-in is
+/// offered.
+#[test]
+fn a_signed_in_calendar_s_link_is_taken_out() {
+    let s = scene("retired", Vec::new());
+    common::asked(&s.fakes, "connect", connect());
+    s.tapped("connect", 0, &json!({}), "acted");
+    let calendar = Connection::parse("ics", &["Work".to_owned()]).expect("a link");
+    common::asked(
+        &s.fakes,
+        "connect",
+        Act::Connect {
+            connection: calendar,
+        },
+    );
+    s.tapped("connect", 1, &json!({}), "acted");
+    // The two cards of the Google client stand before the link's.
+    let link =
+        "https://calendar.google.com/calendar/ical/ada%40example.test/private-7f3a9c/basic.ics";
+    s.tapped(SETUP.as_str(), 2, &json!({ "value": link }), "failed");
+
+    assert!(s.secrets.calls().iter().all(|(_, value)| value != link));
+    let standing = s.standing();
+    assert!(
+        standing
+            .iter()
+            .any(|card| card["act"]["kind"] == "disconnect"),
+        "{standing:?}"
+    );
+    assert!(
+        standing.iter().all(|card| card["act"]["kind"] != "connect"),
+        "{standing:?}"
+    );
+}
