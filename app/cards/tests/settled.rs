@@ -108,7 +108,9 @@ impl Mail {
                     id: "a@example.test".to_owned(),
                     sender: (*sender).to_owned(),
                     subject: "Re: the minutes".to_owned(),
-                    date: None,
+                    date: chrono::DateTime::parse_from_rfc2822(date)
+                        .ok()
+                        .map(|at| at.to_utc()),
                     container: "Sent".to_owned(),
                     account: "ada@example.test".to_owned(),
                     disposition: Disposed::Undecided,
@@ -149,7 +151,7 @@ impl Mailbox for Mail {
         &self,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Nothing.inbox(account, limit, before)
     }
@@ -158,7 +160,7 @@ impl Mailbox for Mail {
         query: &Query,
         account: Option<&str>,
         limit: usize,
-        before: Option<Datetime>,
+        before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Nothing.search(query, account, limit, before)
     }

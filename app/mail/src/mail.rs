@@ -24,9 +24,12 @@ pub mod sync_now;
 pub mod sync_report;
 pub mod transport;
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::fmt;
+use std::str::FromStr;
 
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 use prodrome_data::instant::Instant;
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
@@ -34,7 +37,7 @@ use suzatary_address::addresses;
 use suzatary_held::message_part::MailHeader;
 use ts_rs::TS;
 
-use suzatary_base::capability::Datetime;
+use suzatary_base::reference::MailHash;
 
 /// A link as it appeared in the mail; the label is what tells lookalike links apart.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
@@ -55,10 +58,11 @@ pub struct MailRow {
     pub sender: String,
     /// The Subject, RFC 2047 decoded.
     pub subject: String,
-    /// When it arrived, `None` when the Date header would not parse (`""` on the wire).
+    /// The instant it was written at, `None` when notmuch reads no instant after 1970 in its Date header (`""` on the
+    /// wire).
     #[serde(with = "date")]
     #[ts(type = "string")]
-    pub date: Option<Datetime>,
+    pub date: Option<DateTime<Utc>>,
     pub container: String,
     /// The account's canonical address, "" for a maildir not of this deployment.
     pub account: String,
@@ -103,6 +107,56 @@ impl FromJson for MailRow {
     }
 }
 
+impl MailRow {
+    /// Where it stands in a listing.
+    #[must_use]
+    pub fn cursor(&self) -> Cursor {
+        Cursor::new(self.date, self.hash.clone())
+    }
+}
+
+/// A letter's place in a listing. Its order is the listing's: newest first, the letters without a
+/// date last, letters of one instant by hash. A page is what follows one, written
+/// `<date>,<hash>`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cursor {
+    date: Reverse<Option<DateTime<Utc>>>,
+    hash: String,
+}
+
+impl Cursor {
+    #[must_use]
+    pub fn new(date: Option<DateTime<Utc>>, hash: impl Into<String>) -> Self {
+        Self {
+            date: Reverse(date),
+            hash: hash.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn date(&self) -> Option<DateTime<Utc>> {
+        self.date.0
+    }
+}
+
+impl fmt::Display for Cursor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{},{}", date::written(self.date.0), self.hash)
+    }
+}
+
+impl FromStr for Cursor {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let (date, hash) = text
+            .split_once(',')
+            .ok_or_else(|| "a cursor is `<date>,<hash>`".to_owned())?;
+        let hash = MailHash::new(hash).map_err(|why| why.to_string())?;
+        Ok(Self::new(date::parsed(date)?, String::from(hash)))
+    }
+}
+
 /// What triage decided about a message, as a row shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -135,14 +189,10 @@ pub struct MailMessage {
 }
 
 impl MailMessage {
-    /// The instant it was sent. The row's date is the sender's wall clock without its zone, so the
-    /// instant comes from the header.
+    /// The instant it was written at, as the records spell one.
     #[must_use]
     pub fn sent(&self) -> Option<Instant> {
-        let written = self.headers(&["Date"]).next()?;
-        DateTime::parse_from_rfc2822(written)
-            .ok()
-            .map(|dated| dated.naive_utc())
+        self.row.date.map(|at| at.naive_utc())
     }
 
     /// The addresses its headers `names` write, in lower case.
@@ -288,32 +338,35 @@ pub fn headers_of(headers: &[(String, String)]) -> Vec<MailHeader> {
 }
 
 mod date {
-    use prodrome_data::instant::{datetime_of, instant_of, iso, parse_iso};
+    use chrono::{DateTime, Utc};
+    use prodrome_data::instant::{iso, parse_iso};
     use serde::{Deserialize, Deserializer, Serializer};
 
-    use suzatary_base::capability::Datetime;
+    /// The wire's spelling of an instant, UTC without a suffix, `""` for none.
+    pub fn written(at: Option<DateTime<Utc>>) -> String {
+        at.map_or_else(String::new, |at| iso(at.naive_utc()))
+    }
 
     #[expect(clippy::ref_option, reason = "serde's `with` signature")]
     pub fn serialize<S: Serializer>(
-        at: &Option<Datetime>,
+        at: &Option<DateTime<Utc>>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&at.map_or_else(String::new, |at| iso(instant_of(at))))
+        serializer.serialize_str(&written(*at))
     }
 
-    /// `""` is no date; anything else is an instant `serialize` printed.
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Datetime>, D::Error> {
+    /// `""` is no date; anything else is an instant `written` printed.
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DateTime<Utc>>, D::Error> {
         parsed(&String::deserialize(d)?).map_err(serde::de::Error::custom)
     }
 
-    pub fn parsed(s: &str) -> Result<Option<Datetime>, String> {
+    pub fn parsed(s: &str) -> Result<Option<DateTime<Utc>>, String> {
         if s.is_empty() {
             return Ok(None);
         }
         parse_iso(s)
+            .map(|at| Some(at.and_utc()))
             .map_err(|e| e.to_string())
-            .and_then(|t| datetime_of(t).map_err(|e| e.to_string()))
-            .map(Some)
     }
 }
 

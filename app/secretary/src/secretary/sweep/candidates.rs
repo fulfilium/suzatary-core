@@ -229,21 +229,10 @@ fn referents_in(text: &str) -> Vec<Referent> {
     found.into_iter().collect()
 }
 
-/// `verbs::shown_timestamp`'s spelling read back as the instant it names: an offset is taken
-/// off, so the mail's moment is UTC as a todo's `created` is; one with no offset is UTC already.
+/// `verbs::shown_timestamp`'s spelling read back as the instant it names.
 fn parse_shown_timestamp(text: &str) -> Option<Datetime> {
-    let naive =
-        chrono::NaiveDateTime::parse_from_str(text.get(0..19)?, "%Y-%m-%d %H:%M:%S").ok()?;
-    let utc = match text.get(19..)? {
-        "" => naive,
-        offset => chrono::DateTime::parse_from_str(
-            &format!("{} {offset}", &text[..19]),
-            "%Y-%m-%d %H:%M:%S %:z",
-        )
-        .ok()?
-        .naive_utc(),
-    };
-    prodrome_data::instant::datetime_of(utc).ok()
+    let at = chrono::DateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S%:z").ok()?;
+    prodrome_data::instant::datetime_of(at.naive_utc()).ok()
 }
 
 /// The later mail `queries` find, strictly after `since`; proposes and writes nothing.
@@ -411,7 +400,7 @@ mod tests {
                 "th1".into(),
                 "noreply@airline.example".into(),
                 "nothing relevant here".into(),
-                "2026-09-01 10:00:00".into(),
+                "2026-09-01 10:00:00+00:00".into(),
             )],
         };
         let todo = open(
@@ -436,7 +425,7 @@ mod tests {
                 "th1".into(),
                 "noreply@airline.example".into(),
                 "checked in".into(),
-                "2026-09-06 08:00:00".into(),
+                "2026-09-06 08:00:00+00:00".into(),
             )],
         };
         let created = dt(2026, 9, 5);
@@ -465,7 +454,7 @@ mod tests {
                 String::new(),
                 String::new(),
                 "your confirmation code: AB12CD".into(),
-                "2026-09-06 08:00:00".into(),
+                "2026-09-06 08:00:00+00:00".into(),
             )],
         };
         let created = dt(2026, 9, 5);

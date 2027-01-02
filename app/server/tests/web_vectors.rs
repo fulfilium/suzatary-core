@@ -1794,7 +1794,7 @@ fn mail_row() -> mail::MailRow {
         id: "m1@example.test".to_owned(),
         sender: CAST.counsel.email.to_owned(),
         subject: "The deed".to_owned(),
-        date: Some(now()),
+        date: "2026-09-02T12:00:00Z".parse().ok(),
         container: "inbox".to_owned(),
         account: CAST.owner.email.to_owned(),
         disposition: mail::Disposed::Todo {
