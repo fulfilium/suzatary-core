@@ -31,9 +31,9 @@ app.scene("a read-only login gets no act controls at all", async () => {
     0,
     "a login that cannot seal is not offered a button that seals",
   );
-  // `.todoid` is drawn from the todo's row, so the page stands when it is there.
+  // `.todolead` is drawn from the todo's row, so the page stands when it is there.
   await openTodo(app.page, todos.high.id);
-  await app.page.waitFor(`document.querySelector(".todoview .todoid") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector(".todoview .todolead") !== null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".todoview .act").length`), 0);
   assert.equal(
     await app.page.evaluate<boolean>(`document.querySelector(".todoview .actrow") === null`),
