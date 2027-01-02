@@ -941,7 +941,10 @@ mod grant_tests {
             .expect("an instance file");
         let reads = Declared {
             secrets: suzatary_io_access::secrets::Secretspec::new(dir.path().join("spec.toml")),
-            configuration: InstanceEdits::new(path.clone(), Default::default()),
+            configuration: InstanceEdits::new(
+                path.clone(),
+                suzatary_services::plugin::Release::default(),
+            ),
             effects: suzatary_plugin::Effects {
                 http: Arc::new(suzatary_io_access::http::Scripted::answering(Vec::new())),
                 secrets: Arc::new(Held),
