@@ -659,6 +659,13 @@ const SEEN = `[
   [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .open, :disabled')].length,
 ].join("\\u0001")`;
 
+/** The lines the reading `shown` holds that `other` does not, quoted. */
+const only = (shown: string | null, other: string | null): string => {
+  const lines = (reading: string | null): string[] => (reading ?? "").split(/[\n\u0001]/);
+  const held = new Set(lines(other));
+  return JSON.stringify(lines(shown).filter((line) => !held.has(line)));
+};
+
 /** How long the page reads the same, with nothing of it busy, before a press's answer counts as settled: a fifth of `TAP_MS`. */
 const QUIET_MS = Math.round(TAP_MS / 5);
 
@@ -693,7 +700,7 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
     await new Promise((done) => setTimeout(done, 25));
     const next = await seen();
     if (next === before) {
-      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${Date.now() - changed} ms`);
+      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${Date.now() - changed} ms; the change showed ${only(reading, before)} and took away ${only(before, reading)}`);
     }
     if (next !== reading) {
       reading = next;
