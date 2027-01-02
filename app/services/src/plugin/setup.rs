@@ -38,6 +38,8 @@ pub enum Steps {
 pub struct Account {
     pub choice: Option<Choice>,
     pub consents: Vec<SignIn>,
+    /// The headers its table lets the component send, whatever the group.
+    pub headers: Vec<String>,
     pub entry: Entry,
 }
 
@@ -171,6 +173,10 @@ impl Account {
             )
         });
         table.insert("grants".to_owned(), Value::Array(grants.collect()));
+        if !self.headers.is_empty() {
+            let headers = self.headers.iter().cloned().map(text);
+            table.insert("headers".to_owned(), Value::Array(headers.collect()));
+        }
         Some(table)
     }
 
@@ -283,11 +289,12 @@ impl Setup {
             .filter_map(|key| table.remove(key).map(|value| (key, value)))
             .collect();
         let kept = table.remove("kept");
+        let headers = table.remove("headers");
         let steps = steps(
             plugin,
             (group, params),
             take(&mut table, "steps", "steps as a list of tables")?,
-            (account_rest, kept),
+            (account_rest, kept, headers),
         )?;
         rest(table)?;
         if let Steps::Account(account) = &steps {
@@ -521,7 +528,7 @@ fn steps(
     plugin: &PluginName,
     (group, params): (Group, Params),
     value: Value,
-    (account_rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
+    (account_rest, kept, headers): (Vec<(&'static str, Value)>, Option<Value>, Option<Value>),
 ) -> Result<Steps, ManifestError> {
     let mut parsed = Vec::new();
     for mut step in tables(value, "steps as a list of tables")? {
@@ -549,12 +556,22 @@ fn steps(
         rest(step)?;
     }
     match params {
-        Params::Label => match (account_rest.into_iter().next(), kept) {
-            (Some((key, _)), _) => Err(ManifestError::SetupKey(key.to_owned())),
-            (None, Some(_)) => Err(ManifestError::SetupKey("kept".to_owned())),
-            (None, None) => link(parsed).map(Steps::Link),
-        },
-        Params::Account(choice) => account(plugin, parsed, choice, (group, account_rest, kept)),
+        Params::Label => {
+            let account_key = (account_rest.first().map(|(key, _)| *key))
+                .or(kept.map(|_| "kept"))
+                .or(headers.map(|_| "headers"));
+            match account_key {
+                Some(key) => Err(ManifestError::SetupKey(key.to_owned())),
+                None => link(parsed).map(Steps::Link),
+            }
+        }
+        Params::Account(choice) => {
+            let headers = headers
+                .map(|value| strings(value, "headers as a list of texts"))
+                .transpose()?
+                .unwrap_or_default();
+            account(plugin, parsed, choice, (group, account_rest, kept), headers)
+        }
     }
 }
 
@@ -586,6 +603,7 @@ fn account(
     parsed: Vec<Step>,
     choice: Option<(String, Vec<String>)>,
     (group, rest, kept): (Group, Vec<(&'static str, Value)>, Option<Value>),
+    headers: Vec<String>,
 ) -> Result<Steps, ManifestError> {
     let (mut asked_choice, mut consents, mut clients) = (None, Vec::new(), Vec::new());
     for step in parsed {
@@ -616,6 +634,7 @@ fn account(
     Ok(Steps::Account(Account {
         choice: choice.map(|(name, options)| Choice { name, options }),
         consents,
+        headers,
         entry,
     }))
 }
