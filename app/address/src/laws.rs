@@ -224,8 +224,25 @@ proptest! {
     }
 }
 
-/// Texts that once failed the law below: `0.a@0.A` was the domain of the spaced `A@ 0.a`.
-const KNOWN_TEXTS: [&str; 1] = ["A@ 0.a@0.A"];
+/// Texts that once failed the law below: a spaced reading took the head of a tight address.
+const KNOWN_TEXTS: [&str; 2] = ["A@ 0.a@0.A", "_@ A.a%@A.a"];
+
+/// A spaced reading gives way only to one that begins inside its domain with no white space
+/// before its at sign.
+#[test]
+fn a_spaced_reading_gives_way_only_to_an_overlap_touching_its_at_sign() {
+    let cases: [(&str, &[&str]); 5] = [
+        ("a@ b.test@ c.test@example.test", &["c.test@example.test"]),
+        ("a@ b.test%@ c.test", &["b.test%@ c.test"]),
+        ("a@ b.test% @ c.test", &["a@ b.test", "% @ c.test"]),
+        ("a@ b.test. @ c.test", &["a@ b.test", ". @ c.test"]),
+        ("ada@ b.test@", &["ada@ b.test"]),
+    ];
+    for (text, whole) in cases {
+        let found: Vec<_> = addresses(text).map(|a| &text[a.range()]).collect();
+        assert_eq!(found, whole, "{text:?}");
+    }
+}
 
 fn ascii_address_is_covered(text: &str) -> Result<(), TestCaseError> {
     let old = regex::Regex::new(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
