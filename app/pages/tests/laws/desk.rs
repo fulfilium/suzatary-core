@@ -1,237 +1,213 @@
-//! The desk driven as `web/src/shell/desk.ts` drives it: the host performs each `Navigate` the desk
-//! answers by moving its address, and tells the desk the address moved.
+//! What the app adds to the desktop: a link that says how its page is read. The laws of the windows
+//! are the library's.
 
 use proptest::prelude::*;
-use suzatary_pages::desk::{Desk, Model, Msg, Origin, Said};
-use suzatary_pages::route::Route;
-use tiles::Viewport;
-use viewtree::{Navigate, Program, Requested};
+use suzatary_pages::desk::{Asked, Desk, Posted};
+use suzatary_pages::route::{Page, Route};
+use tiles::{Address, Desktop, Px, Size};
+use tileshost::{Desk as _, Front, HomeStands, Press};
 
-use super::route::{hash, link, viewport};
+use super::route::{hash, link};
 
-/// The desk with the host's address, each move performed.
-struct Host {
-    desk: Model,
-    at: String,
-    room: Viewport,
+#[derive(Debug, Clone)]
+enum Does {
+    Opens(String),
+    /// A link in the page in focus.
+    Links(String),
+    /// One that page has to itself.
+    Turns(String),
+    Arrives(String),
+    Closes,
+    TakesOut,
+    Room(Size),
 }
 
-impl Host {
-    fn new(kept: Option<&str>, room: Viewport, url: &str) -> Host {
-        let desk = Model::new(kept);
-        let at = String::new();
-        let mut host = Host { desk, at, room };
-        host.resize(room);
-        host.go(url);
-        host
-    }
+fn size() -> impl Strategy<Value = Size> {
+    (200u32..2400, 0u32..1600).prop_map(|(w, h)| Size { w: Px(w), h: Px(h) })
+}
 
-    fn resize(&mut self, room: Viewport) {
-        let (w, h) = (room.w.0, room.h.0);
-        let moved = Desk::update(&mut self.desk, Msg::Said(Said::Room { w, h }));
-        assert_eq!(moved, Vec::new(), "a room moves no address");
-        self.room = room;
-    }
+fn does() -> impl Strategy<Value = Does> {
+    prop_oneof![
+        link().prop_map(Does::Opens),
+        link().prop_map(Does::Links),
+        link().prop_map(Does::Turns),
+        hash().prop_map(Does::Arrives),
+        Just(Does::Closes),
+        Just(Does::TakesOut),
+        size().prop_map(Does::Room),
+    ]
+}
 
-    fn go(&mut self, url: &str) {
-        url.clone_into(&mut self.at);
-        for m in Desk::update(&mut self.desk, Msg::Changed(url.to_owned())) {
-            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
-            self.go(&url);
+fn address(link: &str) -> String {
+    let href = Route::parse(link).href();
+    href.trim_start_matches('#').to_owned()
+}
+
+fn desktop(desk: &Desk) -> &Desktop<Page> {
+    desk.stage().desktop()
+}
+
+fn focused(desk: &Desk) -> Page {
+    desktop(desk).focused().clone()
+}
+
+/// What `does` is on `desk`: a press of the host, or none where it is no press.
+fn press(desk: &Desk, does: &Does) -> Option<Press> {
+    let from = focused(desk).print();
+    match does {
+        Does::Opens(link) => Some(Press::Open {
+            page: address(link),
+        }),
+        Does::Links(link) => Some(Press::Link {
+            from,
+            link: address(link),
+        }),
+        Does::Turns(link) => {
+            let link = Route::parse(link);
+            let link = (link.page() == focused(desk)).then(|| link.href())?;
+            Some(Press::Link {
+                from,
+                link: address(&link),
+            })
         }
+        Does::Closes => Some(Press::Close { page: from }),
+        Does::TakesOut => Some(Press::TakeOut { page: from }),
+        Does::Arrives(_) | Does::Room(_) => None,
     }
+}
 
-    fn press(&mut self, from: Origin, href: &str) {
-        let to = Navigate::Push {
-            url: href.to_owned(),
-        };
-        for m in Desk::update(&mut self.desk, Msg::Requested(Requested { from, to })) {
-            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
-            self.go(&url);
+pub(super) fn arrives(desk: &mut Desk, address: &str) {
+    desk.stage_mut().arrives(address, None, Front::Windows);
+    let address = address.to_owned();
+    desk.posted(Posted::Arrived { address });
+}
+
+fn step(desk: &mut Desk, does: &Does) {
+    match (press(desk, does), does) {
+        (Some(press), _) => {
+            desk.stage_mut().pressed(&press);
+            desk.posted(Posted::Pressed { press });
         }
-    }
-
-    fn close(&mut self, app: &str) {
-        let app = app.to_owned();
-        for m in Desk::update(&mut self.desk, Msg::Said(Said::Close { app })) {
-            let (Navigate::Push { url } | Navigate::Replace { url }) = m;
-            self.go(&url);
+        (None, Does::Arrives(to)) => {
+            arrives(desk, to.trim_start_matches('#'));
         }
-    }
-
-    fn here(&self) -> Route {
-        self.desk.tiles().focused().page().clone()
-    }
-
-    fn about(&self) -> Route {
-        Route::parse(self.desk.drawing(self.room).about.href())
-    }
-
-    /// The strip's press that shows the secretary about the page in focus, where it offers one.
-    fn secretary(&self) -> Option<String> {
-        let shown = serde_json::to_value(self.desk.drawing(self.room)).expect("a drawing is JSON");
-        (shown["secretary"]["type"] == "Offered").then(|| Route::Aside.href())
-    }
-
-    /// The key of the drawn tile `page` stands in, in another pane than the secretary's.
-    fn tile(&self, page: &Route) -> Option<Origin> {
-        let paths = self.desk.tiles().panes().paths();
-        let leaf = paths
-            .iter()
-            .filter(|path| *path.first().page() != Route::Aside)
-            .flat_map(|path| path.pages())
-            .find(|leaf| leaf.page() == page)?;
-        let key = leaf.id().key();
-        let tiles = self.desk.drawing(self.room).drawing.tiles;
-        tiles
-            .iter()
-            .any(|t| t.key == key)
-            .then_some(Origin::Tile { key })
+        (None, Does::Room(size)) => desk.stage_mut().room(*size, HomeStands::Nowhere),
+        (
+            None,
+            Does::Opens(_) | Does::Links(_) | Does::Turns(_) | Does::Closes | Does::TakesOut,
+        ) => {}
     }
 }
 
-/// The tree an address carried until the panes held paths: an axis, then its places with a weight, a
-/// page and a mark each.
-fn old_tree() -> impl Strategy<Value = String> {
-    "[|-](!|2|)\\((:|%2F|2%2Ftodo%2Fa\\*|%2Fmail%2Fm|,|\\(|\\)){0,8}\\)?"
+fn walked(walk: &[Does]) -> Desk {
+    let mut desk = Desk::open(None, "/");
+    desk.stage_mut().room(
+        Size {
+            w: Px(1440),
+            h: Px(900),
+        },
+        HomeStands::Nowhere,
+    );
+    for does in walk {
+        step(&mut desk, does);
+    }
+    desk
 }
 
-/// The secretary's pane was left on a todo opened in it; its button shows the secretary.
-#[test]
-fn the_secretary_is_shown_where_its_pane_was_left_on_another_page() {
-    let phone = Viewport {
-        w: tiles::Px(412),
-        h: tiles::Px(800),
-    };
-    let mut host = Host::new(None, phone, "#/todo/b");
-    let to = host.secretary().expect("a todo offers the secretary");
-    host.press(Origin::Outside, &to);
-    host.press(Origin::Outside, "#/todo/b");
-    host.press(Origin::Outside, "#/");
-    let page = host.here();
-    let to = host.secretary().expect("a page offers the secretary");
-    host.press(Origin::Outside, &to);
-    assert_eq!((host.here(), host.about()), (Route::Aside, page));
+fn walk() -> impl Strategy<Value = Vec<Does>> {
+    prop::collection::vec(does(), 0..10)
 }
 
-/// On a phone the desk without the todo prints as the secretary alone, which the strip's button names
-/// too: the button closes no pane.
-#[test]
-fn the_secretary_s_button_keeps_the_page_beside_it() {
-    let wide = Viewport {
-        w: tiles::Px(1408),
-        h: tiles::Px(800),
-    };
-    let phone = Viewport {
-        w: tiles::Px(380),
-        ..wide
-    };
-    let mut host = Host::new(None, wide, "#/todo/b");
-    host.press(Origin::Outside, &Route::Aside.href());
-    host.resize(phone);
-    let page = host.about();
-    let rows = host.desk.drawing(phone).drawing.rows;
-    let mut crumbs = rows.iter().flat_map(|r| &r.crumbs);
-    let back = crumbs.next().expect("the todo has a crumb").to.clone();
-    host.press(Origin::Outside, &back);
-    assert_eq!(host.here(), page);
-    host.press(Origin::Outside, &Route::Aside.href());
-    assert_eq!(host.here(), Route::Aside);
-    host.resize(wide);
-    assert!(host.tile(&page).is_some());
+pub(super) fn desks() -> impl Strategy<Value = Desk> {
+    walk().prop_map(|walk| walked(&walk))
 }
 
-/// Two pages stand beside the secretary, and the second had the focus last: after Back from a
-/// message opened in it, the secretary is about the second again, also once that pane is closed. The
-/// second is a search, which took the place of its application's first page.
-#[test]
-fn of_two_pages_beside_it_the_secretary_is_about_the_one_in_focus_last() {
-    let wide = Viewport {
-        w: tiles::Px(1600),
-        h: tiles::Px(900),
-    };
-    let mut host = Host::new(None, wide, "#/");
-    let shown = host.desk.drawing(wide);
-    let mail = shown
-        .offered()
-        .find(|to| to.contains("mail") && to.contains('~'));
-    let mail = mail.expect("mail fits beside the list").to_owned();
-    host.press(Origin::Outside, &mail);
-    let mail = host.here();
-    let tile = host.tile(&mail).expect("mail is drawn");
-    host.press(tile, "#/mail?q=a");
-    let page = host.here();
-    assert_eq!(page, Route::parse("#/mail?q=a"));
-    host.press(Origin::Outside, &Route::Aside.href());
-    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
-    let was = host.at.clone();
-    let tile = host.tile(&page).expect("mail stands beside the secretary");
-    assert!(host.tile(&Route::Todos).is_some());
-    host.press(tile, "#/mail/m");
-    assert_eq!(host.about(), Route::parse("#/mail/m"));
-    host.go(&was);
-    assert_eq!((host.here(), host.about()), (Route::Aside, page.clone()));
-    let tiles = host.desk.drawing(wide).drawing.tiles;
-    let mut closes = tiles.iter().filter_map(|t| t.closes.as_ref());
-    let close = closes.find(|c| c.app.href() == mail.href());
-    let close = close.expect("mail's pane closes");
-    host.close(close.app.href());
-    assert!(host.tile(&page).is_none());
-    assert_eq!(host.about(), page);
+/// A page the link says no more about is read as itself.
+fn plain(desk: &Desk, page: &Page) -> Asked {
+    let asked = desk.told(page);
+    assert_eq!(asked.route.page(), *page);
+    asked
 }
 
 proptest! {
-    /// An address of the tree the app no longer writes opens the page it names, whatever `~` the page
-    /// has of its own.
+    /// A link moves the windows as the link of its page alone does.
     #[test]
-    fn an_old_address_opens_its_page(page in hash(), tree in old_tree(), room in viewport()) {
-        let page = Route::parse(&page);
-        let host = Host::new(None, room, &format!("{}~{tree}", page.href()));
-        prop_assert_eq!(host.here(), page);
+    fn how_a_page_is_read_moves_no_window(walk in walk(), to in link()) {
+        let (mut said, mut bare) = (walked(&walk), walked(&walk));
+        let page = Route::parse(&to).page();
+        step(&mut said, &Does::Links(to));
+        step(&mut bare, &Does::Links(Route::from(page.clone()).href()));
+        prop_assert_eq!(desktop(&said), desktop(&bare));
+        prop_assert_eq!(focused(&said), page);
     }
 
-    /// A press of an address the desk draws around its tiles goes to the desk that address prints,
-    /// whichever page it is pressed from.
+    /// A link that says how its page is read says it to that page, and to no other.
     #[test]
-    fn an_address_the_desk_offers_goes_to_its_desk(walk in prop::collection::vec((link(), any::<prop::sample::Index>()), 1..8), room in viewport()) {
-        let mut host = Host::new(None, room, "#/");
-        for (page, offer) in walk {
-            host.press(Origin::Outside, &Route::parse(&page).href());
-            let shown = host.desk.drawing(room);
-            let offered: Vec<&str> = shown.offered().collect();
-            if offered.is_empty() {
-                continue;
-            }
-            let to = *offer.get(&offered);
-            host.press(Origin::Outside, to);
-            prop_assert_eq!(&host.at, to);
+    fn a_link_is_heard_by_its_page_alone(walk in walk(), to in link(), other in link()) {
+        let mut desk = walked(&walk);
+        let (to, other) = (Route::parse(&to), Route::parse(&other).page());
+        let was = plain(&desk, &other);
+        let before = plain(&desk, &to.page());
+        step(&mut desk, &Does::Opens(to.href()));
+        let now = plain(&desk, &to.page());
+        if to == Route::from(to.page()) {
+            prop_assert_eq!(now, before);
+        } else {
+            prop_assert_eq!(&now.route, &to);
+            prop_assert_ne!(now, before);
+        }
+        if other != to.page() && !desktop(&desk).around(&other).is_empty() {
+            prop_assert_eq!(plain(&desk, &other), was);
         }
     }
 
-    /// The secretary shown from a page is about that page, and once the two stand side by side about
-    /// the page a link in it opens, and after Back about that page again. The device's own desk
-    /// opens again about the same page.
+    /// The link a page has to itself is how it is read, also where it says nothing more.
     #[test]
-    fn the_secretary_is_about_the_last_page_in_focus(pages in prop::collection::vec((link(), link()), 1..6), room in viewport()) {
-        let mut host = Host::new(None, room, "#/");
-        for (page, next) in pages {
-            host.press(Origin::Outside, &Route::parse(&page).href());
-            let page = host.here();
-            let Some(to) = host.secretary() else { continue };
-            prop_assert_eq!(host.about(), page.clone());
-            host.press(Origin::Outside, &to);
-            prop_assert_eq!(host.here(), Route::Aside);
-            prop_assert_eq!(host.about(), page.clone());
-            let kept = host.desk.drawing(room).kept;
-            let again = Host::new(Some(&kept), room, &host.at);
-            prop_assert_eq!((again.here(), again.about(), &again.at), (host.here(), host.about(), &host.at));
-            if let Some(tile) = host.tile(&page) {
-                let was = host.at.clone();
-                host.press(tile, &Route::parse(&next).href());
-                prop_assert_eq!(host.about(), host.here());
-                host.go(&was);
-                prop_assert_eq!(host.about(), page);
-            }
+    fn a_page_s_own_link_is_how_it_is_read(walk in walk(), to in link(), then in link()) {
+        let mut desk = walked(&walk);
+        step(&mut desk, &Does::Opens(to));
+        let then = match Route::parse(&then) {
+            then if then.page() == focused(&desk) => then,
+            _ => Route::from(focused(&desk)),
+        };
+        step(&mut desk, &Does::Turns(then.href()));
+        prop_assert_eq!(plain(&desk, &focused(&desk)).route, then);
+    }
+
+    /// A page that is not open is read as its plain link says.
+    #[test]
+    fn a_closed_page_forgets_how_it_was_read(walk in walk(), page in link()) {
+        let desk = walked(&walk);
+        let page = Route::parse(&page).page();
+        if desktop(&desk).around(&page).is_empty() {
+            prop_assert_eq!(plain(&desk, &page), Asked { route: Route::from(page.clone()), nth: 0 });
         }
     }
+
+    /// What the device keeps opens again as it stood.
+    #[test]
+    fn a_kept_desk_opens_as_it_was(walk in walk()) {
+        let desk = walked(&walk);
+        let kept = desk.kept().expect("a desk is kept");
+        let again = Desk::open(Some(&kept), "/");
+        prop_assert_eq!(desktop(&again), desktop(&desk));
+        for page in desktop(&desk).windows().flat_map(|w| desktop(&desk).around(w)) {
+            prop_assert_eq!(plain(&again, &page), plain(&desk, &page));
+        }
+    }
+
+    /// An address kept from before the windows opens the page before its `~`.
+    #[test]
+    fn an_old_address_opens_its_page(page in link(), tree in "[|-](!|2|)\\((:|%2F|2%2Ftodo%2Fa\\*|%2Fmail%2Fm|,|\\(|\\)){0,8}\\)?") {
+        let mut desk = walked(&[]);
+        arrives(&mut desk, &format!("{}~{tree}", address(&page)));
+        prop_assert_eq!(focused(&desk), Route::parse(&page).page());
+    }
+}
+
+/// A desk of before the windows is not read.
+#[test]
+fn a_desk_kept_before_the_windows_opens_the_todos() {
+    let desk = Desk::open(Some(r#"{"tiles":{"panes":[]},"address":"/inbox"}"#), "/");
+    assert_eq!(focused(&desk), Page::Todos);
 }

@@ -111,6 +111,7 @@ export class SecretaryPage extends Page {}
 export class ConversationPage extends Page {}
 export class ConversationsPage extends Page {}
 export class StripPage extends Page {}
+export class BarPage extends Page {}
 /** An address nothing is routed at (`app/pages/src/unknown.rs`). */
 export class UnknownPage extends Page {}
 /** A todo's page (`app/pages/src/todo.rs`). */
@@ -120,15 +121,12 @@ export class TodosPage extends Page {}
 /** The list drawn by Typst (`app/pages/src/typstlist.rs`). */
 export class TypstPage extends Page {}
 
-/** The tiles of the app's pages (`app/pages/src/desk.rs`), the one application, as `viewtree::export_application!` makes
- * it: its flags are `DeskFlags`, its inputs `DeskSaid`, its effects `Navigate`s. */
-export class Desk extends Page {
-  /** JSON of the address, `#` first: it moved, by any cause. */
-  changed(url: string): Uint8Array;
-  /** JSON of `Requested`: a link followed or an open asked. */
-  requested(request: string): Uint8Array;
-  /** The line between the tiles keyed `before` and `after` taken where JSON of a `Pull` says, and kept. */
-  pull(before: number, after: number, by: string): Uint8Array;
-  /** JSON of the `Shown` while that line is held there: nothing is kept. */
-  pulling(before: number, after: number, by: string): string;
+/** The desk of the app's pages (`app/pages/src/door.rs`). */
+export class Desk {
+  constructor(kept: string | undefined, address: string);
+  free(): void;
+  /** JSON of a `tileshost` `Question` in, of its answer out. */
+  ask(question: string): string;
+  /** JSON of a `DeskShown`. */
+  shown(): string;
 }

@@ -5,7 +5,6 @@ import type { Route } from "../wire/generated/pages"
 import program from "./program"
 import time from "../app/time"
 import app from "../app/app"
-import subject from "../shell/subject"
 
 export namespace pages {
   type Routes = { readonly [K in Route["type"]]: Extract<Route, { readonly type: K }> }
@@ -32,7 +31,6 @@ export namespace pages {
     conversation: (s, at) =>
       program.mount("ConversationPage", { at: { type: "Page", id: s.id, focus: s.focus, at: s.at } }, at),
     conversations: (_, at) => program.mount("ConversationsPage", {}, at),
-    aside: (_, at) => program.mount("ConversationPage", { at: { type: "Aside", about: subject.now() } }, at),
     talk: (s, at) => program.mount("ConversationPage", { at: { type: "Talk", about: s.about } }, at),
     unknown: (s, at) => program.mount("UnknownPage", { hash: s.hash }, at),
   }
@@ -44,6 +42,9 @@ export namespace pages {
 
   // The routes the list draws, its title among it (read from `served` when the page is made).
   export const lists = (r: Route): boolean => r.type === "todos" || r.type === "add"
+
+  // The routes whose page hears the route itself move (`Local::Route`), so it is never made again for a new one.
+  export const hears = (r: Route): boolean => lists(r) || r.type === "typst"
 
   export const load = <K extends Route["type"]>(s: Routes[K] & { readonly type: K }, at: program.Around): Draw | Promise<Draw> =>
     table[s.type](s, at)

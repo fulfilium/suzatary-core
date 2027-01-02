@@ -24,7 +24,7 @@ const ORIGIN = new URL(BASE).origin;
 // read (its wait gone), the list's first row.
 const q = (sel: string): string => `document.querySelector(${JSON.stringify(sel)}) !== null`;
 const SEEN = {
-  bar: q(".tabbar .tab"),
+  bar: q("#bar button"),
   todo: q("#view .todoview"),
   conversation: `${q("#view .transcriptcontent .prosopon-talk")} && !${q("#view .transcriptcontent .prosopon-awaiting")}`,
   list: q("#view .todo-next .prosopon-unfolds"),

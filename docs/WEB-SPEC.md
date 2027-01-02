@@ -11,12 +11,15 @@ checks, and the vectors. A new law is a new test, not a sentence here.
 ## 1. Where to start
 
 - **The shell**: `app.App` (`web/src/app/app.ts`), one pure `app.step` over
-  the closed `app.Event`; `chrome.painter` (`web/src/shell/chrome.ts`)
-  paints what stands around the page.
-- **The address**: the desk (`app/pages/src/desk.rs`) reads the hash's text
-  into its panes, each the pages a person came through, and each page's
-  `Route` (`app/pages/src/route.rs`, the one grammar); `pages.table`
-  (`web/src/pages/table.ts`) mounts each tile's page.
+  the closed `app.Event`. Two programs stand around the windows: the strip
+  over them (`app/pages/src/strip.rs`), and under them the bar
+  (`app/pages/src/bar.rs`), which is Home and the line of what can be done with
+  the page in focus. What they ask of the shell is one `StripPress`.
+- **The desktop**: the desk (`app/pages/src/desk.rs`) is the library's desktop
+  of windows over `Page`, and what each open page was last asked to show.
+  `Route` (`app/pages/src/route.rs`) is the one grammar of links, and
+  `Route::page` says which page a link leads to; `pages.table`
+  (`web/src/pages/table.ts`) mounts each window's page.
 - **A page**: a `viewtree::Program` (`app/pages/`), painted by
   `web/src/prosopon/painter.ts` (which `scripts/web-inputs.sh` writes from the
   pinned Prosopon) and run by `web/src/pages/program.ts`. No page is drawn in

@@ -1076,7 +1076,7 @@ impl Model {
             self.shared.clone_from(&r.shared);
             self.sheet.open_on(r.shared);
             out.extend(self.raise());
-            out.push(Effect::Replace {
+            out.push(Effect::Go {
                 href: To::Todos.href(),
             });
         }

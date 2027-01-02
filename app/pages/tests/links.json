@@ -10,7 +10,6 @@
 {"link":"#%2F=","route":{"type":"unknown","hash":"%2F="}},
 {"link":"#%2Fnew/","route":{"type":"unknown","hash":"%2Fnew/"}},
 {"link":"#%2F|-","route":{"type":"unknown","hash":"%2F|-"}},
-{"link":"#%ZZ~&","route":{"type":"unknown","hash":"%ZZ~&"}},
 {"link":"#&?","route":{"type":"unknown","hash":"&?"}},
 {"link":"#'*","route":{"type":"unknown","hash":"'*"}},
 {"link":"#'-%","route":{"type":"unknown","hash":"'-%"}},
@@ -48,7 +47,6 @@
 {"link":"#/add?text=https%3A%2F%2Fexample.test%2Ffpl%3Fv%3D2&title=The%20FPL%20paper","route":{"type":"add","text":"https://example.test/fpl?v=2","title":"The FPL paper"}},
 {"link":"#/add?title=Just%20a%20name","route":{"type":"add","text":"","title":"Just a name"}},
 {"link":"#/add?title=t","route":{"type":"add","text":"","title":"t"}},
-{"link":"#/aside","route":{"type":"aside"}},
 {"link":"#/aside/%zz","route":{"type":"unknown","hash":"/aside/%zz"}},
 {"link":"#/aside/mail%3Aabcdef12","route":{"type":"talk","about":"mail:abcdef12"}},
 {"link":"#/aside/todo%3Alife%2Fx","route":{"type":"talk","about":"todo:life/x"}},
@@ -162,7 +160,6 @@
 {"link":"#/todo/unheld","route":{"type":"todo","id":"unheld"}},
 {"link":"#/todo/unread","route":{"type":"todo","id":"unread"}},
 {"link":"#/todo/x","route":{"type":"todo","id":"x"}},
-{"link":"#/todo/x~%7C!(%7C(%2F%2C2*))","route":{"type":"todo","id":"x~|!(|(/,2*))"}},
 {"link":"#/typst","route":{"type":"typst","open":""}},
 {"link":"#/typst/!","route":{"type":"typst","open":"!"}},
 {"link":"#/typst/%26'thread!","route":{"type":"typst","open":"&'thread!"}},
@@ -172,7 +169,6 @@
 {"link":"#/typst/-fnew","route":{"type":"typst","open":"-fnew"}},
 {"link":"#/typst/.","route":{"type":"typst","open":"."}},
 {"link":"#/typst/x","route":{"type":"typst","open":"x"}},
-{"link":"#/typst/~","route":{"type":"typst","open":"~"}},
 {"link":"#/usage","route":{"type":"unknown","hash":"/usage"}},
 {"link":"#=","route":{"type":"unknown","hash":"="}},
 {"link":"#='","route":{"type":"unknown","hash":"='"}},
@@ -187,7 +183,5 @@
 {"link":"#thread,","route":{"type":"unknown","hash":"thread,"}},
 {"link":"#thread/!","route":{"type":"unknown","hash":"thread/!"}},
 {"link":"#thread?","route":{"type":"unknown","hash":"thread?"}},
-{"link":"#~(%+1","route":{"type":"unknown","hash":"~(%+1"}},
-{"link":"#—","route":{"type":"unknown","hash":"—"}},
-{"link":"#—%-1~","route":{"type":"unknown","hash":"—%-1~"}}
+{"link":"#—","route":{"type":"unknown","hash":"—"}}
 ]

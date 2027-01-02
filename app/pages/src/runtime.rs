@@ -32,8 +32,6 @@ pub struct Context {
     /// Oldest first, each from the instant it starts.
     pub offsets: Vec<Offset>,
     pub keys: Keys,
-    /// Whether a page this tile opens would be drawn beside it (`tiles::Opens`).
-    pub opens: Opens,
     /// Seconds this device's clock reads ahead of the box's, as the last answer said.
     #[ts(type = "number | null")]
     pub clock: Option<i64>,
@@ -46,13 +44,6 @@ pub struct Context {
 pub enum Keys {
     Physical,
     Touch,
-}
-
-/// Whether a page the tile opens would be drawn beside it, on this viewport.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-pub enum Opens {
-    Beside,
-    Over,
 }
 
 /// What a login that may not write is told where a box to write in would be.
@@ -447,13 +438,13 @@ pub enum Local {
     Inset,
     /// The window's chrome (`Chrome`).
     Chrome,
-    /// The reference the secretary beside a page is about, none for the whole conversation (`Option<Reference>`).
-    Subject,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
     /// What the shell tells of this device and its line to the box (`Facts`).
     Shell,
+    /// What the bar draws of the desktop (`desk::Beside`), `null` before the desk has read an address.
+    Desk,
 }
 
 /// The window's chrome: the bar across the top, or at the foot.
@@ -508,6 +499,8 @@ pub(crate) struct LocalAnswers {
     rested: crate::restore::Resting,
     route: crate::strip::Route,
     shell: Option<crate::facts::Facts>,
+    #[ts(type = "unknown")]
+    desk: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -613,7 +606,7 @@ pub(crate) enum When {
 
 /// A proposal as its card saw it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
-pub struct AskedCard {
+pub(crate) struct AskedCard {
     #[serde(flatten)]
     pub(crate) key: crate::card::Key,
     /// The filed proposal, which a sealed tap names.
@@ -666,7 +659,6 @@ impl Context {
             reach: Reach::Writes,
             offsets: Vec::new(),
             keys,
-            opens: Opens::Over,
             clock: None,
             actor: None,
         }

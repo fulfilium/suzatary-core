@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { NEWS_QUIET, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { SCROLLER, HERE, NEWS_QUIET, fromHome, SENTENCE, newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -14,9 +14,9 @@ const app = await suite("still");
 
 // A page is told what is in view when that changes, so a touch is a real scroll there and back.
 const touched = async (): Promise<void> => {
-  const at = await app.page.evaluate<number>(`(document.scrollingElement ?? document.documentElement).scrollTop`);
+  const at = await app.page.evaluate<number>(`${SCROLLER}.scrollTop`);
   const to = async (top: number): Promise<void> => {
-    await app.page.evaluate<void>(`(document.scrollingElement ?? document.documentElement).scrollTo({ top: ${top}, behavior: "instant" })`);
+    await app.page.evaluate<void>(`${SCROLLER}.scrollTo({ top: ${top}, behavior: "instant" })`);
     await app.page.scrollSettled();
     await new Promise((later) => setTimeout(later, 150));
   };
@@ -31,7 +31,7 @@ const gone = async (todo: string): Promise<boolean> => app.page.evaluate<boolean
 const scrolled = async (): Promise<void> => {
   await app.page.wheel(300);
   await app.page.scrollSettled();
-  assert.ok((await app.page.evaluate<number>(`(document.scrollingElement ?? document.documentElement).scrollTop`)) > 0, "the scene reads a page that is scrolled");
+  assert.ok((await app.page.evaluate<number>(`${SCROLLER}.scrollTop`)) > 0, "the scene reads a page that is scrolled");
 };
 
 app.scene("Done moves its row into the pile at the tap, and a late answer moves no line the reader can see", async () => {
@@ -86,9 +86,8 @@ app.scene("a change refused while another page is read is said over that page, m
   try {
     await app.page.click(rowDone(todos.flat.id));
     await app.page.untilHeld();
-    await app.page.click('#tabbar [data-field="more"]');
-    await app.page.click('#moresheet .morelink[href="#/settings"]');
-    await app.page.waitFor(`document.querySelector(".settingspage") !== null && document.querySelector("#moresheet") === null`);
+    await fromHome(app.page, "#/settings");
+    await app.page.waitFor(`document.querySelector(".settingspage") !== null`);
     await scrolled();
     await stillAround(app.page, async () => {
       await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
@@ -346,8 +345,8 @@ const READINGS: readonly Reading[] = [
       await askAtTheTerminal(id, "give me a rendered answer");
       await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnanswer").length === 2`, { timeout: 20000 });
       // A reader within a screen of the end follows the newest turn by the page's own design; the place worth keeping is the
-      // reader who scrolled further up than that.
-      await app.resize([PHONE[0], 300]);
+      // reader who scrolled further up than that. Taller than wide, so that the windows stay one over the other.
+      await app.resize([PHONE[0], 440]);
       await app.page.wheel(1000000);
       await app.page.scrollSettled();
       // The question and its answer came from the terminal, and one left unseen counts as new. The wheel can settle short
@@ -570,6 +569,6 @@ app.scene("the updates control: the person's own line to the Secretary is drawn 
   await app.page.waitFor(`document.querySelectorAll(".prosopon-talk .turnheld[data-who=model]").length > ${answers}`, { timeout: 20000 });
   await updatesPicture(app.page, "own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
-  assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
+  assert.ok((await app.page.evaluate<string>(HERE)).includes(id), "the reader is on the conversation");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });

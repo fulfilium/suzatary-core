@@ -26,8 +26,6 @@ mod briefings;
 mod calendar;
 #[path = "calendar_alone.rs"]
 mod calendar_alone;
-#[path = "came_true.rs"]
-mod came_true;
 #[path = "clienterrors.rs"]
 mod clienterrors;
 #[path = "coding.rs"]

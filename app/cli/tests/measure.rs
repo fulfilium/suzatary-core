@@ -123,7 +123,7 @@ fn succeeds(instance: &Path, api: &str, args: &[&str]) -> String {
 }
 
 /// Each situation, the source and fields that measure it, and what the run says of it.
-const CASES: [(&str, &str, &str, &str); 9] = [
+const CASES: [(&str, &str, &str, &str); 8] = [
     ("perday", "github.merged_per_day", "", "measured: 0.20"),
     (
         "firstcommit",
@@ -161,7 +161,6 @@ const CASES: [(&str, &str, &str, &str); 9] = [
         "workflow = \"gate.yml\"",
         "measured: 0.50",
     ),
-    ("moves", "store.moves_come_true", "", "not set, no move"),
     (
         "gone",
         "github.green_nights",
@@ -185,15 +184,10 @@ fn declared(api: &str) -> std::path::PathBuf {
     write!(file, "\n[upkeep]\nchain = \"life\"\n").expect("the upkeep chain");
     for (situation, source, fields, _) in CASES {
         let fields = fields.replace("LOG", &log.display().to_string());
-        let repository = if source.starts_with("store.") {
-            ""
-        } else {
-            "repository = \"example/lib\""
-        };
         write!(
             file,
             "\n[[measures]]\nstore = \"life\"\nsituation = \"{situation}\"\nwindow_days = 10\n\
-             source = \"{source}\"\n{repository}\n{fields}\n"
+             source = \"{source}\"\nrepository = \"example/lib\"\n{fields}\n"
         )
         .expect("the declaration");
     }
@@ -253,31 +247,24 @@ fn every_source_is_read_and_each_listing_is_asked_once() {
 
 #[test]
 fn a_field_of_another_source_is_refused() {
-    for (source, field) in [
-        ("store.moves_come_true", "repository = \"example/lib\""),
-        (
-            "github.merged_per_day",
-            "repository = \"example/lib\"\nworkflow = \"gate.yml\"",
-        ),
-    ] {
-        let root = scratch("measure");
-        a_chain(&root);
-        let instance = an_instance(&root);
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&instance)
-            .expect("the instance file");
-        write!(
-            file,
-            "\n[[measures]]\nstore = \"life\"\nsituation = \"speed\"\nwindow_days = 10\n\
-             source = \"{source}\"\n{field}\n"
-        )
-        .expect("the declaration");
-        let refused = suzatary(&instance, "http://127.0.0.1:1", &["measure"]);
-        let why = String::from_utf8_lossy(&refused.stderr);
-        assert!(
-            !refused.status.success() && why.contains("unknown field"),
-            "{why}"
-        );
-    }
+    let root = scratch("measure");
+    a_chain(&root);
+    let instance = an_instance(&root);
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&instance)
+        .expect("the instance file");
+    write!(
+        file,
+        "\n[[measures]]\nstore = \"life\"\nsituation = \"speed\"\nwindow_days = 10\n\
+         source = \"github.merged_per_day\"\nrepository = \"example/lib\"\n\
+         workflow = \"gate.yml\"\n"
+    )
+    .expect("the declaration");
+    let refused = suzatary(&instance, "http://127.0.0.1:1", &["measure"]);
+    let why = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success() && why.contains("unknown field"),
+        "{why}"
+    );
 }

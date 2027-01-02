@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { PHONE, WRITE_BASE, converse, suite, PICTURES } from "./harness"
+import { HERE, PHONE, WRITE_BASE, converse, suite, PICTURES } from "./harness"
 
 const app = await suite("doneasks")
 
@@ -34,7 +34,7 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await converse(app.page, WRITE_BASE, "remember that I take calls after ten")
   await app.page.waitFor(`document.querySelector(".receipt .act.forget") !== null`, { timeout: 20000 })
   await shot("receipt-rest")
-  const round = await app.page.evaluate<string>("location.hash")
+  const round = await app.page.evaluate<string>(HERE)
   await app.page.click(".receipt a")
   await app.page.waitFor(`document.querySelector(".memoryfacts .prosopon-item-press:not(.prosopon-item-spent)") !== null`, { timeout: 20000 })
   await shot("fact-rest")

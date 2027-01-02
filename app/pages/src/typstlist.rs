@@ -15,7 +15,7 @@ use crate::chrome::{self, Chrome, Masthead, Width};
 use crate::held::{Folded, Unsents};
 use crate::pile::Taps;
 use crate::places::Place;
-use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
+use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local};
 use crate::strip::{PageKind, Route};
 use crate::todoparts::{Acting, Asked, Verb, applicable, headline, offered, press, preview};
 use crate::zone::ms;
@@ -307,7 +307,6 @@ impl Program for Typst {
                     reading,
                     ..
                 } => {
-                    // A todo open beside the list, as a tile of its own, is not open in it.
                     if let Reading::Val { v } = read::<Route>(reading) {
                         m.open = if v.page == PageKind::Typst {
                             v.selected
@@ -328,14 +327,10 @@ impl Program for Typst {
                 | Input::Lost { ask } => match ask {},
             },
             Msg::Intent(words) => match Intent::of(&words, &m.chain) {
-                // Where a page opened from the list stands beside it, the todo opens as its own
-                // tile; else it opens in its row.
                 Some(Intent::Open(id)) => {
-                    let href = match m.context.opens {
-                        Opens::Beside => Place::Todo(&id).href(),
-                        Opens::Over => Place::Typst(&id).href(),
-                    };
-                    return vec![Effect::Go { href }];
+                    return vec![Effect::Go {
+                        href: Place::Typst(&id).href(),
+                    }];
                 }
                 Some(Intent::Act(verb, id)) => {
                     return match m.fold.as_ref().and_then(|f| f.entry(&id)) {

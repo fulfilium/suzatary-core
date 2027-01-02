@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BACK, ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, IN_PRICE_ORDER, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, saveTodo, statePicture, suite, sunk, tapped, untilReplica, stateOf } from "./harness";
+import { UP, ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, IN_PRICE_ORDER, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, saveTodo, statePicture, suite, sunk, tapped, untilReplica, stateOf } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -226,7 +226,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     { timeout: 15000 },
   );
   // The row's HTML is the box's, carried by its fold: rendered when the box adopted the object, read on the next fetch.
-  await tapped(app.page, BACK);
+  await tapped(app.page, UP);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await reveal(app.page, id);
@@ -293,7 +293,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`,
     { timeout: 8000 },
   );
-  await tapped(app.page, BACK);
+  await tapped(app.page, UP);
   await sunk(app.page, id, indexBefore);
 });
 

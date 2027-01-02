@@ -1,7 +1,9 @@
 //! Settings: what is connected, by group, and this device.
 
+use components::{Chosen, Go, choice};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_topics::wire::topics::ProposalRow;
 
@@ -334,6 +336,17 @@ pub enum Msg {
     Pressed(Way),
     Reset(String),
     Keep,
+    Chain(String),
+    Theme(Theme),
+}
+
+/// Light, dark, or the machine's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Theme {
+    Auto,
+    Light,
+    Dark,
 }
 
 #[derive(Debug)]
@@ -496,6 +509,8 @@ impl Program for Settings {
                 m.resetting = None;
                 Vec::new()
             }
+            Msg::Chain(chain) => strip::press(Press::Chain { chain }),
+            Msg::Theme(theme) => strip::press(Press::Theme { theme }),
         }
     }
 
@@ -514,11 +529,14 @@ impl Program for Settings {
             &m.context.offsets,
             Msg::Retry,
         );
-        let body = match &m.overview.reading {
-            Reading::Val { v } => vec![shown(m, v), m.cards.shared().foot()],
-            Reading::Loading | Reading::Error { .. } => vec![m.cards.shared().foot()],
+        let overview = match &m.overview.reading {
+            Reading::Val { v } => Some(shown(m, v)),
+            Reading::Loading | Reading::Error { .. } => None,
         };
-        chrome::page(c, status, body)
+        // Stands empty until the shell is heard, so its words arriving redraw nothing below them.
+        let choices = view! { Div "settingschoices" [m.shell.as_ref().map(choices)] };
+        let parts = [choices].into_iter().chain(overview);
+        chrome::page(c, status, parts.chain([m.cards.shared().foot()]).collect())
     }
 }
 
@@ -1459,6 +1477,35 @@ fn elsewhere(m: &Model, facts: &Facts) -> Node<Msg> {
         (t.key.clone(), node)
     });
     view! { Div "elsewheres" => line.into_iter().chain(rows) }
+}
+
+/// What this tab shows, and how: no record of the box's holds either.
+fn choices(facts: &Facts) -> Vec<Node<Msg>> {
+    let chain = (facts.served.len() > 1).then(|| {
+        let served = facts.served.iter();
+        choice(
+            "Which list",
+            &Chosen::Required(facts.chain.clone()),
+            served.map(|c| (c.clone(), suzatary_base::chains::spoken(c).into())),
+            |c| Go::Act(Msg::Chain(c.clone())),
+        )
+    });
+    let theme = choice(
+        "Theme",
+        &Chosen::Required(facts.theme),
+        [
+            (Theme::Auto, "System".into()),
+            (Theme::Light, "Light".into()),
+            (Theme::Dark, "Dark".into()),
+        ],
+        |t| Go::Act(Msg::Theme(*t)),
+    );
+    let titled = |words: &'static str, choice: Node<Msg>| {
+        let said = view! { Span "settingschoicesaid" [words] };
+        view! { Div "settingschoice" [said, choice] }
+    };
+    let chain = chain.map(|c| titled("Which list", c));
+    chain.into_iter().chain([titled("Theme", theme)]).collect()
 }
 
 fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {

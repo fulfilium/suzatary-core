@@ -2,9 +2,8 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt } from "../wire/generated/pages"
+import type { Offered, Sub, BarFlags, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, StripFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt } from "../wire/generated/pages"
 import type { Given, Nothing } from "../wire/generated/prosopon"
-import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, Source as Shared, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
@@ -73,16 +72,14 @@ export namespace program {
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
 
   type Shown = "Drawn" | "Hidden"
-  // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its request of the
-  // application, a page to go to.
+  // Where a page stands, which its host says: whether it is drawn, and where a press in it leads.
   export type Placed = {
-    readonly opens: () => Opens
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void
-    readonly request: (to: Navigate<string>) => void
+    readonly go: (to: string) => void
   }
 
-  const context = (placed: Placed): Context => {
+  const context = (): Context => {
     const a = app.now()
     const w = whoOf(a)
     const key = a.who.type === "Writes" && (a.who.key.type === "Untrusted" || a.who.key.type === "Revoked") ? a.who.key.type === "Untrusted" ? "untrusted" : "revoked" : "not_the_key"
@@ -90,7 +87,6 @@ export namespace program {
       // A device whose only pointer is a finger is touched; a keyboard with no trackpad cannot be seen from a page, so
       // on a tablet it gets the Send button and Enter's new line.
       keys: window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches ? "Touch" : "Physical",
-      opens: placed.opens(),
       gate: w.reach.type === "Writes" ? "writes" : w.me !== null ? "reads" : "views",
       reach: w.reach.type === "Reads" ? { type: "Reads", said: w.reach.said, settings: w.reach.settings, key } : { type: w.reach.type },
       offsets: [...rehearsal.offsetsOf(a.zone)],
@@ -174,6 +170,7 @@ export namespace program {
     readonly ConversationPage: Omit<ConversationFlags, "context">
     readonly ConversationsPage: Omit<ConversationsFlags, "context" | "now">
     readonly StripPage: Omit<StripFlags, "context">
+    readonly BarPage: Omit<BarFlags, "context">
     readonly TodoPage: Omit<TodoFlags, "context" | "now">
     readonly TodosPage: Omit<TodosFlags, "context" | "now">
     readonly TypstPage: Omit<TypstFlags, "context">
@@ -241,10 +238,10 @@ export namespace program {
       ),
     LetGo: e => void uploads.release(e.id).catch(() => {}),
     Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
-    Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
+    Go: (e, at) => at.around.placed.go(address.written(e.href)),
     Leave: e => address.leave(e.href),
-    Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),
-    Back: e => address.back(e.fallback),
+    Replace: (e, at) => at.around.placed.go(address.written(e.href)),
+    Back: (e, at) => at.around.placed.go(address.written(e.fallback)),
     ...effects.performs<Held>(ports),
     // After the spread, so a refusal of the clipboard is said in this app's words, not the browser's exception.
     Copy: (e, at) =>
@@ -380,7 +377,7 @@ export namespace program {
       return host.mount<In, Out, Handle, Source, Held>(
         {
           page,
-          flags: () => (reads ? JSON.stringify([...rehearsal.offsetsOf(app.now().zone)]) : JSON.stringify({ ...args, context: context(placed), now: time.now() })),
+          flags: () => (reads ? JSON.stringify([...rehearsal.offsetsOf(app.now().zone)]) : JSON.stringify({ ...args, context: context(), now: time.now() })),
           make: flags => opening(new glue[page](flags), root),
           parts: parts,
           door,
@@ -392,7 +389,7 @@ export namespace program {
           handlers,
           keeps,
           listen,
-          ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f), f => http.heardClock(f)] } }),
+          ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context() }), hear: [f => app.hear(whoOf, f), f => http.heardClock(f)] } }),
           hid: x => x.typed.clear(),
           showed: () => {},
           painted,

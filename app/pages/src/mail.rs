@@ -412,7 +412,7 @@ fn row(m: &Model, r: &MailRow) -> Node<Msg> {
         },
     ];
     item(Title::new(subject(r)).facts(facts.into_iter().flatten().chain(held(r))))
-        .opens(Go::Link(Place::Message(&r.id).href()))
+        .opens(Go::Link(Place::Message(&r.hash).href()))
         .draw(Mark::Quiet)
 }
 

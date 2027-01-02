@@ -1,35 +1,29 @@
-// The bar's slots and the More sheet (`app/pages/src/destination.rs`) reaching the pages they name.
+// Home's applications (`app/pages/src/destination.rs`) reaching the pages they name, and the two picks of this tab in Settings.
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, shownTodos, suite, switchChain, ADD_SHEET, ROWS } from "./harness";
+import { HERE, BASE, DESKTOP, FIND, HOME, PHONE, fromHome, shownTodos, suite, switchChain, ADD_SHEET, ROWS } from "./harness";
 
 const app = await suite("destinations");
 
-const barLabels = async (): Promise<string[]> =>
-  app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => tab.querySelector(".tablabel")?.textContent ?? "")`,
-  );
+// The applications Home marks as having a page on the screen or behind it.
+const open = `[...document.querySelectorAll("#bar .prosopon-home-head[data-open] .prosopon-home-words")].map((n) => n.textContent)`;
+const places = ["Todos", "Inbox", "Secretary", "Briefing", "Mail", "Calendar", "Settings", "About"];
 
-app.scene("every slot in the bar opens a page the router knows", async () => {
-  await app.open(BASE);
-  for (const [label, hash] of [
-    ["Todos", "#/"],
-    ["Inbox", "#/inbox"],
-    ["Secretary", "#/secretary/default"],
-    ["Briefing", "#/briefings/today"],
-  ] as const) {
-    await app.page.navigate(`${BASE}/${hash}`);
-    await app.page.waitFor(`document.querySelector("#view .pagetitle, #view h1") !== null`);
-    const title = await app.page.evaluate<string>(
-      `document.querySelector("#view .pagetitle, #view h1").textContent`,
-    );
-    assert.notEqual(title, "No such page", `${label} at ${hash} is not routed`);
-    const lit = await app.page.evaluate<string>(
-      `document.querySelector('.tabbar .tab.active .tablabel')?.textContent ?? ""`,
-    );
-    assert.equal(lit, label, `${hash} should light ${label}`);
+app.scene("Home names every application, each opens its page, and on a phone it stands over the page until then", async () => {
+  for (const size of [PHONE, DESKTOP]) {
+    await app.resize(size);
+    await app.open(BASE);
+    await app.page.waitFor(`document.querySelector("#bar .prosopon-home-head") !== null`);
+    const heads = await app.page.evaluate<[string, string][]>(`[...document.querySelectorAll("#bar .prosopon-home-head")].map((a) => [a.querySelector(".prosopon-home-words").textContent, a.getAttribute("href")])`);
+    assert.deepEqual(heads.map(([name]) => name), places);
+    for (const [name, href] of heads) {
+      await fromHome(app.page, href);
+      await app.page.waitFor(`document.querySelector("#bar [data-over]") === null && ${open}.includes(${JSON.stringify(name)}) && document.querySelector("#view .pagetitle, #view h1") !== null`, { timeout: 20000 });
+      assert.notEqual(await app.page.evaluate<string>(`document.querySelector("#view .pagetitle, #view h1").textContent`), "No such page", `${name} at ${href} is not routed`);
+    }
   }
+  await app.resize(PHONE);
 });
 
 app.scene("the chain picker opens the OTHER chain's list, not the same list under a new name", async () => {
@@ -38,7 +32,7 @@ app.scene("the chain picker opens the OTHER chain's list, not the same list unde
   assert.ok(life.length > 0, "the first chain has todos");
 
   await switchChain(app.page, "suzatary");
-  assert.equal(await app.page.evaluate<string>(`window.location.hash`), "#/", "a pick moves the chain, not the page");
+  assert.equal(await app.page.evaluate<string>(HERE), "#/", "a pick moves the chain, not the page");
   // The note, not a count of zero cards: a list that has not drawn yet also has none.
   await app.page.waitFor(`document.querySelector(".todospane .empty:not([hidden])") !== null`);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`), 0);
@@ -93,47 +87,13 @@ app.scene("an address nothing is routed at says so, names the address, and leads
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Todos"`);
 });
 
-const openMore = async (): Promise<void> => {
-  await app.page.waitFor(`[...document.querySelectorAll(".tabbar .tab")].some((tab) => tab.textContent?.includes("More"))`);
-  await app.page.evaluate(
-    `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
-  );
-  await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
-};
-
-const places = ["Todos", "Inbox", "Secretary", "Briefing", "Mail", "Calendar", "Settings", "About"];
-
-// The bar is the root's crumb row: it shows as many destinations as the room holds, and More holds the rest.
-app.scene("at 62rem all eight words sit across the top, and on a phone More holds the last four", async () => {
-  await app.resize(DESKTOP);
-  await app.open(BASE);
-  assert.deepEqual(await barLabels(), [...places, "More"]);
-  const bar = await app.page.evaluate<{ top: number; position: string }>(
-    `(() => { const bar = document.querySelector("#strip .tabbar"); return { top: bar.getBoundingClientRect().top, position: getComputedStyle(bar).position }; })()`,
-  );
-  assert.ok(bar.top < 80, `the bar is at the top of a wide screen, not its foot (top ${bar.top})`);
-  assert.notEqual(bar.position, "fixed");
-  await openMore();
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
-  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
-  await app.resize(PHONE);
-  assert.deepEqual(await barLabels(), [...places.slice(0, 4), "More"]);
-  await openMore();
-  const rest = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
-  );
-  assert.deepEqual(rest, places.slice(4));
-  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
-});
-
 // The URL `MainActivity.targetOf` hands the WebView for a share. Its hash goes back to the list's, so sharing the same
 // link again is a hash change.
 app.scene("a shared link opens the list with the sheet prefilled, once", async () => {
   // The share hashes are hash changes, not navigations: consuming one rewrites the URL `navigate` waits for.
   await app.open(BASE);
-  await app.page.navigate(`${BASE}/#/add`);
+  await app.page.evaluate(`window.location.hash = "#/add"`);
+  await app.page.waitFor(`${HERE} === "#/" && document.querySelector("#view .pagetitle") !== null`);
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector("#view .pagetitle").textContent`),
     "Todos",
@@ -154,12 +114,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
     "the two shared fields, composed by draft.sharedBody and nothing else",
   );
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".tabbar .tab.active .tablabel")?.textContent ?? ""`),
-    "Todos",
-    "a share lights the list it lands on, not nothing",
-  );
-  assert.equal(
-    await app.page.evaluate<string>(`window.location.hash`),
+    await app.page.evaluate<string>(HERE),
     "#/",
     "the share is consumed: the hash goes back to the list's",
   );
@@ -176,11 +131,11 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
 });
 
 const pickTheme = async (label: string): Promise<void> => {
-  await openMore();
-  await app.page.clickText("#moresheet .themerow [role=option]", label);
-  await app.page.waitFor(`document.querySelector("#moresheet .themerow [aria-selected=true]")?.textContent === ${JSON.stringify(label)}`);
-  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
-  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
+  await fromHome(app.page, "#/settings");
+  const theme = `[aria-label="Theme"] [role=option]`;
+  await app.page.waitFor(`document.querySelector('${theme}') !== null`);
+  await app.page.clickText(theme, label);
+  await app.page.waitFor(`document.querySelector('${theme}[aria-selected=true]')?.textContent === ${JSON.stringify(label)}`);
 };
 
 app.scene("the theme override wins over the machine, in both directions", async () => {
@@ -206,25 +161,21 @@ app.scene("the theme override wins over the machine, in both directions", async 
   await app.page.colorScheme(null);
 });
 
-app.scene("on a 360 px phone at 200 percent text the bar words do not overlap, More is on the screen and no place is lost", async () => {
+app.scene("on a 360 px phone at 200 percent text the page is no wider than the screen, the line reaches its last verb, and Home names every application", async () => {
   await app.page.textSize(32);
   await app.resize([360, 740]);
   await app.open(BASE);
-  const boxes = await app.page.evaluate<{ label: string; left: number; right: number }[]>(
-    `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => { const r = tab.getBoundingClientRect(); return { label: tab.querySelector(".tablabel").textContent, left: r.left, right: r.right }; })`,
-  );
-  const words = boxes.map((b) => b.label);
-  assert.equal(words.at(-1), "More");
-  for (const b of boxes) assert.ok(b.left >= 0 && b.right <= 360, `${b.label} is inside the 360 px screen (${b.left} to ${b.right})`);
-  boxes.reduce<{ label: string; right: number } | null>((before, b) => {
-    if (before !== null) assert.ok(before.right <= b.left, `${before.label} ends before ${b.label} begins`);
-    return b;
-  }, null);
-  await openMore();
-  const held = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
-  );
-  assert.deepEqual([...words.slice(0, -1), ...held].sort(), [...places].sort(), "the bar and the sheet together name every place");
+  await app.page.waitFor(`document.querySelector('${FIND}') !== null && document.querySelector("#bar .prosopon-home-head") !== null`);
+  const inside = (selector: string): Promise<number> =>
+    app.page.evaluate<number>(`(() => {
+      const shown = [...document.querySelectorAll(${JSON.stringify(selector)})].filter((b) => b.getClientRects().length > 0).map((b) => b.getBoundingClientRect());
+      return document.documentElement.scrollWidth <= 360 && shown.every((r) => r.left >= 0 && r.right <= 360) ? shown.length : -1;
+    })()`);
+  await app.page.evaluate(`document.querySelector('${FIND}').scrollIntoView({ inline: "end" })`);
+  assert.equal(await inside(FIND), 1, "the line scrolls to its last verb, and the page does not");
+  await app.page.click(HOME);
+  await app.page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
+  assert.ok((await inside("#bar .prosopon-home-head")) >= places.length, "Home names every application");
   await app.page.textSize(16);
   await app.resize(PHONE);
 });

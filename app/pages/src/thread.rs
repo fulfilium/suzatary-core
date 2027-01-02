@@ -107,7 +107,7 @@ fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
                 account(row),
                 decided(row),
                 todo(row),
-                view! { A "hashlink" {Href => Place::Message(&row.id).href()} ["open"] },
+                view! { A "hashlink" {Href => Place::Message(&row.hash).href()} ["open"] },
             ] },
             body(&p.message.body),
             cut,

@@ -228,20 +228,6 @@ impl Composer {
         }
     }
 
-    /// The same question about another thing. The words of an edit are a new question there: the turn they
-    /// were to replace may be in a conversation the thing is not talked about in.
-    #[must_use]
-    pub(crate) fn turned(mut self, about: Option<&Reference>) -> Composer {
-        self.about = read_by_the_secretary(about);
-        let references = std::mem::take(&mut self.references);
-        self.references = self.chips(references);
-        if self.editing() {
-            self.files.retain(|f| self.kept.contains_key(&f.id));
-            self.mode = Mode::Asking;
-        }
-        self
-    }
-
     pub(crate) fn mentions(&self) -> impl Iterator<Item = Reference> {
         self.references.iter().filter_map(|r| r.parse().ok())
     }

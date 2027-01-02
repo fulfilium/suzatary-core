@@ -7,7 +7,9 @@ use prosopon::ToastKind;
 
 use chrono::{Datelike as _, Duration, NaiveDate};
 use components::layers::Opener;
-use components::{Disclosure, Fold, Folds, Go, Inset, Switch, Tick, button, checkbox};
+use components::{
+    Disclosure, Fold, Folds, Go, Inset, Leads, Switch, Tick, button, checkbox, mention,
+};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_api::wire::{TodoPayload, UpdateTodo};
@@ -29,6 +31,7 @@ use viewtree::kit::Reading;
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
+use crate::card::NO_SUBJECT;
 use crate::chrome::{
     self, Chrome, Masthead, Pressing, Status, Width, chip, link, mark, para, state, told, value,
 };
@@ -1613,23 +1616,19 @@ fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
 }
 
 fn source_block(s: &AuthoredSource) -> Node<Msg> {
-    let facts = view! { Dl "facts" [
-        view! { Dt ["sender"] }, view! { Dd [s.sender.as_str()] },
-        view! { Dt ["subject"] }, view! { Dd [s.subject.as_str()] },
-        view! { Dt ["date"] }, view! { Dd [s.date.as_str()] },
-    ] };
-    if s.hash.is_empty() {
-        return view! { Div [facts, told("", "The mail itself was not kept with this todo, so there is nothing to open.")] };
-    }
-    view! { Div [
-        view! { A "sourcelink" {Href => Place::Message(&s.hash).href()} [
-            view! { Span "sourcewho" [s.sender.as_str()] },
-            view! { Span "sourcesubject" [if s.subject.is_empty() { "(no subject)" } else { s.subject.as_str() }] },
-            view! { Span "meta" [s.date.as_str()] },
-            mark(Mark::Chevron),
-        ] },
-        facts,
-    ] }
+    let subject = if s.subject.is_empty() {
+        NO_SUBJECT
+    } else {
+        s.subject.as_str()
+    };
+    let (leads, lost) = if s.hash.is_empty() {
+        let lost = "The mail itself was not kept with this todo, so there is nothing to open.";
+        (Leads::Nowhere, Some(told("", lost)))
+    } else {
+        (Leads::To(Place::Message(&s.hash).href()), None)
+    };
+    let behind = format!("Message from {}, {}", s.sender, s.date);
+    view! { Div [mention(subject, leads, behind), lost] }
 }
 
 fn claim(e: &Entry) -> Option<Node<Msg>> {

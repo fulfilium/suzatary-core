@@ -1,25 +1,17 @@
 //! What can be done from every page, and what a page offers of its own.
 
-use components::{Can, Offers, Verb, offers};
-use viewtree::Program;
+use components::{Can, Offers, Switch, Verb, offers};
+use prosopon::read;
 use viewtree::Stroke::Char;
+use viewtree::kit::Reading;
+use viewtree::{Answer, Program};
 
 use crate::destination;
 use crate::route::Route;
 
 const GO_TO: Verb = Verb::new("Go to", &[Char('g')]);
-const ASK: Verb = Verb::new("Ask the secretary", &[Char('a')]);
-
-/// Whether the secretary's compose box is away, so that a key goes to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Composer {
-    Away,
-    Here,
-}
 
 pub trait Offered: Program {
-    const COMPOSER: Composer = Composer::Away;
-
     /// What can be done on the page as it stands.
     #[must_use]
     fn offers(_: &Self::Model) -> Offers<Self::Msg> {
@@ -27,11 +19,13 @@ pub trait Offered: Program {
     }
 }
 
-/// "Ask the secretary", where its compose box is not on screen already.
-pub(crate) fn asking<M: Clone + 'static>(composer: Composer, go: impl Fn(Route) -> M) -> Offers<M> {
-    match composer {
-        Composer::Away => offers![ASK => Can::now(go(ask()))],
-        Composer::Here => Offers::default(),
+/// Whether single letters are keys on this device, once its register is read.
+pub(crate) fn letters(reading: Reading<Answer>) -> Option<Switch> {
+    match read::<bool>(reading) {
+        Reading::Loading => None,
+        Reading::Val { v } => Some(Switch::from(v)),
+        // A register never written reads as no bool: letters are keys until said otherwise.
+        Reading::Error { .. } => Some(Switch::On),
     }
 }
 
@@ -66,6 +60,7 @@ offered!(
     crate::inbox::Inbox,
     crate::secretary::Secretary,
     crate::conversations::Conversations,
+    crate::conversation::Conversation,
     crate::todo::Todo,
     crate::typstlist::Typst,
     crate::message::Message,
@@ -73,15 +68,9 @@ offered!(
     viewtree::reads::Reads<crate::about::About, crate::frame::Framed>
 );
 
-impl Offered for crate::conversation::Conversation {
-    const COMPOSER: Composer = Composer::Here;
-}
-
 impl<V: crate::reading::View> Offered for crate::reading::One<V> {}
 
 impl<P: Offered + crate::shared::Shares<Msg: 'static>> Offered for crate::shared::Sharing<P> {
-    const COMPOSER: Composer = P::COMPOSER;
-
     fn offers(m: &Self::Model) -> Offers<Self::Msg> {
         P::offers(m).map(crate::shared::Msg::Page)
     }

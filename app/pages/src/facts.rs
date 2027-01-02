@@ -3,23 +3,24 @@
 use prodrome_json::FromJson;
 use ts_rs::TS;
 
-use crate::desk::{Beside, Secretary};
 use crate::elsewhere::{Kind, Thing, Way};
 use crate::link::Link;
 use crate::places::Place;
-use crate::settings::Section;
+use crate::settings::{Section, Theme};
 
 /// Read as one value, so no reader sees half of a change.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "StripFacts")]
 pub(crate) struct Facts {
-    /// The address on the screen: a move is a change of it.
+    /// The address of the page in focus: a move is a change of it.
     pub(crate) place: String,
-    pub(crate) secretary: Secretary,
-    /// The applications that fit beside the page.
-    pub(crate) beside: Vec<Beside>,
-    /// The reference each talk on the screen beside a page is about, none for the whole conversation.
-    pub(crate) talks: Vec<Option<String>>,
+    /// The open chain.
+    pub(crate) chain: String,
+    /// Every chain the box serves.
+    pub(crate) served: Vec<String>,
+    pub(crate) theme: Theme,
+    /// The reference each talk on the screen is about.
+    pub(crate) talks: Vec<String>,
     pub(crate) link: Link,
     pub(crate) held: Vec<Thing>,
     pub(crate) syncing: Vec<Sync>,
@@ -295,8 +296,9 @@ mod tests {
         ) {
             let facts = Facts {
                 place: "#/".to_owned(),
-                secretary: Secretary::Here,
-                beside: Vec::new(),
+                chain: "life".to_owned(),
+                served: Vec::new(),
+                theme: Theme::Auto,
                 talks: Vec::new(),
                 link: Link::Connected,
                 held: by_key(held, |t| t.key.clone()),

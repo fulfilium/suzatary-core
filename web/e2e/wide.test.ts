@@ -1,8 +1,7 @@
 /**
  * The wide server's lines are 400 conversations of one line each, so a tab holds 400 heads, which named one by one in
  * a pull's URL are refused with 431; after a reload every pull asks from one frontier, in under a kilobyte, and is
- * answered. The list read is the conversations' tile a conversation's address opens at a desktop's width, since those
- * conversations hold no round for the stream to draw.
+ * answered. The page read is the list of conversations, since those conversations hold no round for the stream to draw.
  */
 
 import assert from "node:assert/strict"
@@ -19,7 +18,7 @@ const drawn = `document.querySelectorAll('.conversations a[href*="wide-"]').leng
 app.scene("a tab holding 400 heads pulls in a request under a kilobyte, and the box answers it", async () => {
   await trustThisDevice(app.page, BASE, INSTANCE)
   const pulls = await app.page.statuses("/api/stores/")
-  await app.page.navigate(`${BASE}/#/secretary/wide-0`)
+  await app.page.navigate(`${BASE}/#/conversations`)
   await app.page.waitFor(drawn, { timeout: 60000 })
   const first = pulls().filter(r => r.url.includes("/skeleton"))
   assert.ok(first.length > 0, "the list pulled the lines' skeleton")
