@@ -10,7 +10,7 @@ use suzatary_health::health::{Label, Refused, SourceKey};
 use suzatary_mail::mail::account::{MailAccount, Roster};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_services::plugin::{Account, Entry, Manifest, Release, Role};
+use suzatary_services::plugin::{Account, Entry, Manifest, Release, Role, covers};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
 /// this value.
@@ -318,7 +318,7 @@ impl Declared {
                 email,
                 setup.kept_for(choice),
             ))?,
-            Entry::Alone if self.signs_in_with_mail(&manifest, email) => {
+            Entry::Alone if self.asked_already(&manifest, email) => {
                 return Err(Refused::Unwritten {
                     template: connection.id().as_str().to_owned(),
                     why: "the sign-in its mail has here reads it already",
@@ -330,17 +330,34 @@ impl Declared {
         Ok(())
     }
 
-    /// Whether the mail of `email` is read through a sign-in at the provider `table` signs in to.
-    fn signs_in_with_mail(&self, table: &Manifest, email: &EmailAddress) -> bool {
-        let token = |table: &Manifest| {
-            let (_, flow) = table.allowed().auth_code_grant()?;
-            Some(flow.token().clone())
+    /// Whether a sign-in held for `email` is asked for what `table` asks.
+    fn asked_already(&self, table: &Manifest, email: &EmailAddress) -> bool {
+        let holder = AccountEmail::folded(email);
+        (self.plugins.iter())
+            .filter(|held| self.holder(held).as_ref() == Some(&holder))
+            .any(|held| covers(&self.plugins, held, table))
+    }
+
+    /// Whether a sign-in declared for its address already reads what `connection` would sign in
+    /// to.
+    #[must_use]
+    pub fn reads(&self, connection: &Connection) -> bool {
+        let Table::Plugin(fragment, setup) = &connection.template().table else {
+            return false;
         };
-        let mail = (self.accounts.named(email.as_str()))
-            .and_then(MailAccount::plugin)
-            .and_then(|by| (self.plugins.iter()).find(|held| held.name().as_str() == by.plugin));
-        mail.and_then(token)
-            .is_some_and(|mail| token(table) == Some(mail))
+        let (email, choice) = match connection.params() {
+            Params::Address(email) => (email, None),
+            Params::Plugin { email, choice } => (email, Some(choice.as_str())),
+            Params::Nothing | Params::Label(_) | Params::Folder(_) | Params::Sender(_) => {
+                return false;
+            }
+        };
+        self.new_table(&fragment.plugin)
+            .and_then(|table| {
+                let named = (&table, choice);
+                (fragment.account_manifest(&self.release, setup, named, email)).ok()
+            })
+            .is_some_and(|table| self.asked_already(&table, email))
     }
 
     fn add_account(&mut self, account: MailAccount) -> Result<(), Refused> {
