@@ -1173,7 +1173,8 @@ impl Model {
             Msg::Edit(EditMsg::Shut),
             || form,
         );
-        let defer = is_open(e).then(|| {
+        let offered = self.payload().is_none_or(|page| deferrable(e, &page.moves));
+        let defer = (is_open(e) && offered).then(|| {
             let tomorrow = self.tomorrow();
             let quiet = Refusal::default();
             let (open, day, said) = match &self.defer {
@@ -1651,6 +1652,14 @@ fn claim(e: &Entry) -> Option<Node<Msg>> {
 
 fn short(hash: &str) -> Node<Msg> {
     view! { Code "hash" {Title => hash.to_owned()} [hash.get(..12).unwrap_or(hash)] }
+}
+
+/// Whether a deferral takes nothing away: a deadline, and a repeat that a goal is read by, would
+/// be lost, and the box refuses it there.
+fn deferrable(e: &Entry, works: &[Work]) -> bool {
+    !works
+        .iter()
+        .any(|work| work.due.is_some() || (e.recurring && !work.goals.is_empty()))
 }
 
 fn is_goal(e: &Entry) -> bool {

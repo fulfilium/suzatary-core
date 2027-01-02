@@ -4,6 +4,8 @@
 - Cancelling a todo that holds a goal down offers two buttons. "Cancel" leaves the goal where it is. "Not needed" raises it as if the todo were done. Every other todo is cancelled with one tap, as before.
 - A todo that was done after its deadline now raises its goals.
 - A link between a todo and a goal can be undone. It refused before.
+- A todo with a deadline is no longer put off by "Defer to…", which took the deadline away unseen: move the deadline instead.
+- A todo has one deadline, so the levels of its goals once it is missed go together. Levels that one deadline cannot give are refused by name.
 - A page that was open before this release must be loaded again before it can save. A device then takes each store whole again by itself, once.
 
 ### Added
