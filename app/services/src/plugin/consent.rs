@@ -69,10 +69,17 @@ pub fn covers(tables: &[Manifest], held: &Manifest, wanted: &Manifest) -> bool {
     ) else {
         return false;
     };
-    let asked: BTreeSet<&str> = (tables.iter().chain([held]))
-        .flat_map(|table| table.allowed().grants())
-        .filter(|used| used.name() == grant.name())
-        .flat_map(scopes)
+    let Some(Consent::Ask {
+        flow: consented,
+        asked,
+        ..
+    }) = Consent::of(tables, grant.name(), &BTreeSet::new())
+    else {
+        return false;
+    };
+    let asked: BTreeSet<&str> = (asked.iter())
+        .filter_map(|part| consented.parts().get(part))
+        .flat_map(|part| part.scopes().iter().map(String::as_str))
         .collect();
     let mut needed = scopes(sought).peekable();
     flow.token() == other.token()
