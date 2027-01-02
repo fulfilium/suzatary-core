@@ -377,7 +377,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
 
 /// The deferred term, if `term` is exactly one deferral's shape (`Flat(1.0)` head, one piece),
 /// so [`defer`] replaces it instead of nesting.
-fn already_deferred(term: &Term) -> Option<&Term> {
+pub(crate) fn already_deferred(term: &Term) -> Option<&Term> {
     let TermF::Kernel(KernelF::Piecewise(schedule)) = term.out() else {
         return None;
     };

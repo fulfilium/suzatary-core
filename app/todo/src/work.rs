@@ -21,14 +21,14 @@ use prodrome_todo::group::Group;
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
-use suzatary_record::moves::{Due, MoveEdit, Moving, moves_of};
-use suzatary_record::record::{Entry, Sides, TodoEvent, authored_of};
+use suzatary_record::moves::{Due, MoveEdit, Moving, moves_of, text};
+use suzatary_record::record::{Entry, EventKind, Sides, TodoEvent, authored_of};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed;
 
-use crate::authoring::respecified;
+use crate::authoring::{already_deferred, respecified};
 use crate::members::Parent;
-use crate::undo::Stated;
+use crate::undo::{STORE_MOVED, Stated};
 use crate::view::note_of;
 
 pub use prodrome_reading::work::Cancel;
@@ -153,8 +153,12 @@ pub fn stated(
         note_of(&event),
     );
     let mut desk = Desk::over(sides, at, actor, untrusted, note.clone());
-    if entry_of(&desk.read()?.entries, &todo).is_err() {
+    let read = desk.read()?;
+    let Ok(entry) = entry_of(&read.entries, &todo) else {
         return Ok(vec![event]);
+    };
+    if Parent::of(&spec).own().and_then(already_deferred).is_some() {
+        deferrable(&read, entry)?;
     }
     desk.act(&todo, |read, hand| {
         work::revise(&read.entries, &read.set, hand, &todo, spec.clone())
@@ -164,10 +168,45 @@ pub fn stated(
     if desk.written == [plain] {
         return Ok(vec![event]);
     }
-    let record = authored_of(&event)
-        .map(|record| respecified(&record, fpl::mk_absent(), at, actor, &note))
-        .transpose()?;
-    Ok(record.into_iter().chain(desk.written).collect())
+    let Some(record) = authored_of(&event) else {
+        return Ok(desk.written);
+    };
+    // The record holds the new spec, so that the act is undone as one.
+    let (own, rest): (Vec<_>, Vec<_>) = desk.written.into_iter().partition(|written| {
+        written.header.todo == todo && matches!(written.kind, EventKind::SpecRevised { .. })
+    });
+    let spec = own
+        .iter()
+        .rev()
+        .find_map(Stated::of)
+        .map_or_else(fpl::mk_absent, |stated| stated.spec);
+    let record = respecified(&record, spec, at, actor, &note)?;
+    Ok(std::iter::once(record).chain(rest).collect())
+}
+
+/// Refuses to put off a todo whose goals read it by a deadline or by a repeat: a deferral is no
+/// course, so it would take that away unseen.
+fn deferrable(read: &Read<TodoEvent>, entry: &Entry) -> Result<(), Refusal> {
+    let name = shown(entry.key.as_str());
+    let holds = !moves_of(entry).is_empty();
+    for course in courses(entry, &read.set) {
+        match course {
+            Course::Due(_) => {
+                return Err(Refusal::conflict(format!(
+                    "{name} has a deadline, and putting it off would take the deadline away: \
+                     move the deadline instead"
+                )));
+            }
+            Course::Recurs { .. } if holds => {
+                return Err(Refusal::conflict(format!(
+                    "{name} repeats and holds a goal down, and putting it off would take the \
+                     repeat away: mark it done once instead"
+                )));
+            }
+            Course::Recurs { .. } => {}
+        }
+    }
+    Ok(())
 }
 
 /// The events of `first`, and then of `next` over the store that `first` leaves: a new member and
@@ -263,11 +302,12 @@ pub fn moved(
     if let Patch::Set(due) = &moving.due {
         desk.act(&todo, |read, hand| dated(read, hand, &todo, due, now))?;
     }
-    for link in links {
+    for link in &links {
         desk.act(&todo, |read, hand| {
             work::link(&read.entries, &read.set, hand, &todo, link)
         })?;
     }
+    stands(&desk.read()?, &todo, &links, at)?;
     for goal in leaving {
         desk.act(&todo, |read, hand| dropped(read, hand, &todo, goal))?;
     }
@@ -276,6 +316,42 @@ pub fn moved(
         return Ok(Vec::new());
     }
     Ok(desk.written)
+}
+
+/// How far the level of a missed deadline may read from the one said: half of a whole percent.
+const SAID: f64 = 0.005;
+
+/// Refuses levels of a missed deadline that cannot all be: a todo has one deadline, so a later link
+/// can move what an earlier one said.
+fn stands(
+    read: &Read<TodoEvent>,
+    todo: &TodoId,
+    links: &[&Link],
+    at: Instant,
+) -> Result<(), Refusal> {
+    let reads = levels(read, entry_of(&read.entries, todo).map_err(said)?, at)
+        .map_err(|e| said(Refused::Fpl(e)))?;
+    for link in links {
+        let (Some(asked), Some(reads)) = (
+            link.missed.map(Level::get),
+            reads.get(&link.goal).and_then(|moved| moved.missed),
+        ) else {
+            continue;
+        };
+        if (reads - asked).abs() > SAID + f64::EPSILON {
+            let goal = shown(link.goal.as_str());
+            return Err(Refusal::bad_request(format!(
+                "one deadline serves every goal of {}, so with the other levels as you say them \
+                 {goal} would stand at {:.0}% once it has passed, and not at {:.0}%; say {:.0}% \
+                 for {goal}, or change the others",
+                shown(todo.as_str()),
+                100.0 * reads,
+                100.0 * asked,
+                100.0 * reads,
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The goals that `edits` set and the goals that they drop.
@@ -321,8 +397,11 @@ fn dated(
             Course::Due(due) => Some(due),
             Course::Recurs { .. } => None,
         });
-    let felt = entry.value().ok().flatten().unwrap_or(1.0);
     let at = instant_of(now.at);
+    let felt = Plan::read_unpriced(&read.entries, at, &read.set)
+        .map_err(Refused::Fpl)?
+        .level(&located(entry))
+        .unwrap_or(1.0);
     let spec: Term = match (due, standing) {
         (Due::Never, None) => return Ok(Vec::new()),
         (Due::Never | Due::Day(_), _) if in_parts => return Err(Refused::Parts(todo.clone())),
@@ -481,6 +560,39 @@ pub fn revise_percent(
     let event = mk_spec_revised(todo.as_str(), now.at, actor, own, why)
         .map_err(|e| Refusal::bad_request(e.to_string()))?;
     stated(sides, event, untrusted)
+}
+
+/// Whether `event` writes what explains a goal and no new judgement of its level: a link and a
+/// deadline write such an event on each goal, and so does the move of a store.
+#[must_use]
+pub fn bookkeeping(event: &TodoEvent) -> bool {
+    let note = note_of(event);
+    if note == STORE_MOVED {
+        return true;
+    }
+    matches!(event.kind, EventKind::GoalRead(_))
+        && edits_noted(&note).is_some_and(|edits| {
+            !edits.iter().any(|edit| match edit {
+                MoveEdit::Set(link) => link.goal == event.header.todo && link.now.is_some(),
+                MoveEdit::Drop(_) => false,
+            })
+        })
+}
+
+/// The edits that [`moves_note`] printed in `note`, and `None` for any other note.
+fn edits_noted(note: &str) -> Option<Vec<MoveEdit>> {
+    let said = note.strip_prefix("moves ")?;
+    let said = said.split_once(": ").map_or(said, |(said, _)| said);
+    let mut words = said.split_whitespace();
+    let mut edits = Vec::new();
+    while let Some(word) = words.next() {
+        if word == "due" {
+            text::due(words.next()?).ok()?;
+        } else {
+            edits.push(text::move_edit(word).ok()?);
+        }
+    }
+    Some(edits)
 }
 
 /// The note of a write of moves: what it set and dropped, and why.

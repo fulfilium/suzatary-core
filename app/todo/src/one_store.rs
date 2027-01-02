@@ -16,7 +16,9 @@ use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Referent;
 use serde::Serialize;
 use suzatary_base::capability::Datetime;
-use suzatary_record::record::{Entry, Node};
+use suzatary_record::record::{Entry, Node, TodoEvent};
+
+use crate::work;
 
 /// The store that a reading of one store's todos names it by.
 pub const HOME: Prodrome = Prodrome::Legacy;
@@ -41,6 +43,19 @@ impl<E: Schema, P: Policy<E>> Policy<E> for Believing<'_, P> {
     }
 }
 
+/// [`Believing`], with a write that judges no level a claim: what the store holds somebody to.
+struct Judging<'a, P>(Believing<'a, P>);
+
+impl<P: Policy<TodoEvent>> Policy<TodoEvent> for Judging<'_, P> {
+    fn standing(&self, object: &Hash, event: &TodoEvent) -> Standing {
+        if work::bookkeeping(event) {
+            Standing::Claims
+        } else {
+            self.0.standing(object, event)
+        }
+    }
+}
+
 /// The term in force of `entry`, read at the instant its store was read: the last piece of its
 /// function. A record written with no term adds no piece, so the term of an earlier record stays
 /// in force. Every reader asks whether a todo is a group of this term, never of a record's.
@@ -52,8 +67,9 @@ pub fn in_force(entry: &Entry) -> &Term {
     }
 }
 
-/// When the level in force of each todo of `nodes` was last stated: the latest write of its spec
-/// that no later one replaces. A record written with no term states no level.
+/// When the level in force of each todo of `nodes` was last judged: the latest write of its spec
+/// that no later one replaces. A record written with no term judges no level, and neither does a
+/// write that only says what explains one.
 #[must_use]
 pub fn judged(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> BTreeMap<TodoId, Datetime> {
     let folded = prodrome_dag::registers::fold(nodes);
@@ -63,7 +79,7 @@ pub fn judged(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> BTreeMap<T
         .values()
         .flatten()
         .filter_map(|(todo, stream)| {
-            let registers = fold::read(stream, now, &Believing(untrusted));
+            let registers = fold::read(stream, now, &Judging(Believing(untrusted)));
             let writes = registers.spec_writes();
             let latest = writes.iter().map(|stamp| stamp.event.header.at).max()?;
             Some((todo.clone(), latest))

@@ -180,6 +180,8 @@ impl Verb for BriefingDelta {
                 EventKind::Cancelled { note } => cancelled.push(life_row(event, note)),
                 EventKind::Reopened { note } => reopened.push(life_row(event, note)),
                 EventKind::Tended { note } => tended.push(life_row(event, note)),
+                EventKind::SpecRevised { .. } | EventKind::GoalRead(_)
+                    if suzatary_todo::work::bookkeeping(event) => {}
                 EventKind::SpecRevised { .. } | EventKind::GoalRead(_) => repriced.push(json!({
                     "todo": todo,
                     "at": stamp(header.at),

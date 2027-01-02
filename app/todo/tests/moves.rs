@@ -14,14 +14,17 @@ use prodrome_fpl::fpl::{self, Stores};
 use prodrome_reading::groups::{Moved, Plan, located};
 use prodrome_reading::view;
 use prodrome_reading::work::Link;
+use prodrome_todo::event::mk_spec_revised;
 use proptest::prelude::*;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::moves::{Due, MoveEdit, Moving, ends};
-use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{EventKind, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Preview;
-use suzatary_todo::work::revise_moves;
+use suzatary_todo::authoring::defer;
+use suzatary_todo::undo::{STORE_MOVED, undo};
+use suzatary_todo::work::{bookkeeping, revise_moves, stated};
 
 const TODO: &str = "t";
 
@@ -142,7 +145,7 @@ struct Said {
 
 fn said(chain: &Preview, goals: usize) -> Said {
     let (nodes, bodies) = chain.sides();
-    let when = at(9, 3);
+    let when = at(9, 9);
     let read =
         view::read_with(nodes, bodies, when, &Untrusted::none(), &Stores::new()).expect("reads");
     let plan = Plan::read_unpriced(&read.entries, instant_of(when), &read.set).expect("a plan");
@@ -231,5 +234,174 @@ proptest! {
                 (asked, told) => prop_assert!(false, "{goal:?}: {asked:?} but {told:?}"),
             }
         }
+    }
+}
+
+/// One deadline serves every goal of a todo, so the level of one goal once it has passed gives the
+/// level of each other. Where they disagree, the words name the level that holds.
+#[test]
+fn levels_of_one_deadline_that_cannot_all_be_are_refused() {
+    let level = |percent: u32| Level::new(f64::from(percent) / 100.0).expect("a level");
+    let chain = Preview::chain(&[
+        authored(TODO, "todo", 0.75),
+        authored("g0", "situation", 0.45),
+        authored("g1", "situation", 0.6),
+    ]);
+    let day = NaiveDate::from_ymd_opt(2026, 10, 20).expect("a day");
+    let both = |first: u32| {
+        let edits = [(0, 90, first), (1, 80, 48)].map(|(goal, done, missed)| {
+            MoveEdit::Set(Link {
+                goal: id(goal),
+                now: None,
+                done: Some(level(done)),
+                missed: Some(level(missed)),
+            })
+        });
+        edited(&chain, edits.to_vec(), Patch::Set(Due::Day(day)), 2)
+    };
+    let refused = both(30).err().expect("a refusal");
+    assert!(
+        refused.message().contains("say 18%"),
+        "{}",
+        refused.message()
+    );
+    let read = said(&both(18).expect("levels that agree"), 2);
+    let missed = |goal: usize| read.moved[&id(goal)].missed.expect("a level");
+    assert!(near(missed(0), 0.18) && near(missed(1), 0.48));
+}
+
+fn monday() -> Moment {
+    Moment {
+        at: at(9, 7),
+        zone: Zone::UTC,
+    }
+}
+
+fn on(chain: &Preview, events: Vec<TodoEvent>) -> Preview {
+    let mut chain = chain.clone();
+    for event in events {
+        chain.ahead(event).expect("a write");
+    }
+    chain
+}
+
+/// A goal at 45% that stands at 90% with the todo done.
+fn held_down() -> Preview {
+    let chain = Preview::chain(&[
+        authored(TODO, "todo", 0.75),
+        authored("g0", "situation", 0.45),
+    ]);
+    let done = Level::new(0.9).expect("a level");
+    edited(&chain, vec![set(0, done)], Patch::Keep, 2).expect("a link")
+}
+
+/// A goal stores what it would be with its open work done, and a deadline falls from what is read.
+#[test]
+fn a_deadline_on_a_goal_keeps_the_level_that_is_read() {
+    let chain = Preview::chain(&[authored("g0", "todo", 0.45), authored(TODO, "todo", 0.75)]);
+    let done = Level::new(0.9).expect("a level");
+    let chain = edited(&chain, vec![set(0, done)], Patch::Keep, 2).expect("a link");
+    let moving = Moving {
+        todo: "g0".to_owned(),
+        edits: Vec::new(),
+        due: Patch::Set(Due::Day(
+            NaiveDate::from_ymd_opt(2026, 11, 20).expect("a day"),
+        )),
+        why: String::new(),
+    };
+    let events = revise_moves(chain.sides(), &moving, monday(), "ada", &Untrusted::none())
+        .expect("a deadline");
+    assert!(near(said(&on(&chain, events), 1).now[0], 0.45));
+}
+
+/// A deferral is no course, so it would take a deadline away unseen.
+#[test]
+fn a_todo_with_a_deadline_is_not_put_off() {
+    let day = |day| NaiveDate::from_ymd_opt(2026, 10, day).expect("a day");
+    let deferred =
+        defer(&fpl::mk_flat(0.75).expect("a term"), day(5), monday()).expect("a deferral");
+    let put_off = |chain: &Preview| {
+        let event =
+            mk_spec_revised(TODO, monday().at, "ada", deferred.clone(), "later").expect("an event");
+        stated(chain.sides(), event, &Untrusted::none())
+    };
+    assert!(put_off(&held_down()).is_ok());
+    let dated =
+        edited(&held_down(), Vec::new(), Patch::Set(Due::Day(day(20))), 3).expect("a deadline");
+    let refused = put_off(&dated).expect_err("a deadline stands");
+    assert!(
+        refused.message().contains("move the deadline instead"),
+        "{}",
+        refused.message()
+    );
+}
+
+/// A record with a new spec is one act, also where the spec is written with other numbers than the
+/// ones it came with: its undo gives back the words and the spec.
+#[test]
+fn a_record_with_a_course_is_undone_whole() {
+    let chain = held_down();
+    let now = monday();
+    let end = instant_of(at(10, 20));
+    let fall = fpl::mk_decay(0.98, 0.3, end, chrono::Duration::days(5), None).expect("a term");
+    let mut record = authored(TODO, "todo", 0.5);
+    record.header.at = now.at;
+    if let EventKind::Authored(payload) = &mut record.kind {
+        payload.spec = fall;
+        payload.body = MarkupSource::escaped("Another title");
+    }
+    let events = stated(chain.sides(), record, &Untrusted::none()).expect("a record");
+    let next = on(&chain, events);
+    assert!(said(&next, 1).dated);
+    let back = undo(next.sides(), TODO, at(9, 8), "ada", &Untrusted::none()).expect("an undo");
+    let back = said(&on(&next, back), 1);
+    assert!(!back.dated && near(back.now[0], 0.45));
+}
+
+/// A link writes what explains its goal, which judges no level unless the link states the level
+/// that the goal has now.
+#[test]
+fn only_a_level_stated_now_judges_a_goal() {
+    let chain = Preview::chain(&[
+        authored(TODO, "todo", 0.75),
+        authored("g0", "situation", 0.45),
+    ]);
+    let moving = Moving {
+        todo: TODO.to_owned(),
+        edits: vec![set(0, Level::new(0.9).expect("a level"))],
+        due: Patch::Keep,
+        why: "the letter says so".to_owned(),
+    };
+    let events =
+        revise_moves(chain.sides(), &moving, monday(), "ada", &Untrusted::none()).expect("a link");
+    let read = events
+        .iter()
+        .find(|event| matches!(event.kind, EventKind::GoalRead(_)))
+        .expect("what explains the goal");
+    assert!(bookkeeping(read));
+    let judged = |note: &str| {
+        let mut event = read.clone();
+        if let EventKind::GoalRead(read) = &mut event.kind {
+            note.clone_into(&mut read.note);
+        }
+        !bookkeeping(&event)
+    };
+    for note in [
+        "moves +g0=0.9",
+        "moves +g0=0.9/0.3 -g1 due 2026-10-20: the letter says so",
+        "moves due none",
+        "moves +g1=0.4..0.9",
+        "moves -overdue -g1",
+        STORE_MOVED,
+    ] {
+        assert!(!judged(note), "{note}");
+    }
+    for note in [
+        "",
+        "moves +g0=0.4..0.9",
+        "moves house next week",
+        "it is worse",
+    ] {
+        assert!(judged(note), "{note}");
     }
 }
