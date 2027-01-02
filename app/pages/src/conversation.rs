@@ -2273,15 +2273,15 @@ fn talked(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
 fn stacked(m: &Model, p: &ConversationPayload, cards: &[&ProposalRow]) -> Vec<(String, Node<Msg>)> {
     let one = |row: &&ProposalRow| (format!("p{}", row.index), talked(m, p, row));
     over::runs(cards, |row| m.cards.lies(&p.id, row) == Lies::TakenBack)
-        .flat_map(|held| match held {
-            [_] => held.iter().map(one).collect::<Vec<_>>(),
-            _ => {
-                let lines = held.iter().map(one).collect();
-                let run = m
-                    .cards
-                    .run(&p.id, held, &m.context.offsets, lines, Msg::Card);
-                run.into_iter().collect()
+        .flat_map(|held| {
+            let lines: Vec<_> = held.iter().map(one).collect();
+            if lines.len() == 1 {
+                return lines;
             }
+            let run = m
+                .cards
+                .run(&p.id, held, &m.context.offsets, lines, Msg::Card);
+            run.into_iter().collect()
         })
         .collect()
 }

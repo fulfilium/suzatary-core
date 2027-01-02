@@ -15,8 +15,8 @@ use suzatary_base::reference::Reference;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_inbox::wire::inbox::{
-    Asker, Asks, Card, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom,
-    FixThen, ProposedAct, ProposedObject, Reaches, Subject,
+    Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
+    ProposedAct, ProposedObject, Reaches, Subject,
 };
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
@@ -1505,6 +1505,48 @@ fn erase_list(row: &ProposalRow, acting: &Acting, key: &Key, open: Fold) -> Opti
     })
 }
 
+/// What stands over the card: its kind and who asked. Under a line the line has said the kind.
+fn heading_of(d: Drawn<'_>) -> Option<Node<Ev>> {
+    let tag = match d.placed {
+        Placed::Setup => None,
+        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Settings => {
+            asker_tag(&d.row.card.by)
+        }
+    };
+    let context = match d.placed {
+        Placed::Inbox(title) => Some(link(
+            "proposalfrom",
+            Place::conversation(d.conversation),
+            title,
+        )),
+        Placed::Conversation | Placed::Lined | Placed::Setup | Placed::Settings => None,
+    };
+    let lined = matches!(d.placed, Placed::Lined);
+    (!lined || tag.is_some()).then(|| {
+        view! { Div "proposalhead" [
+            (!lined).then(|| view! { Span "proposalact" [d.row.card.title.as_str()] }),
+            tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
+            context,
+        ] }
+    })
+}
+
+fn class(d: Drawn<'_>, lies: Lies) -> String {
+    let mut class = format!(
+        "proposal proposal-{} proposal-act-{}",
+        word(&d.row.state),
+        tag_of(&d.row.act, "kind")
+    );
+    match lies {
+        Lies::Whole => {}
+        Lies::Over | Lies::TakenBack => class.push_str(" proposal-over"),
+    }
+    if d.opened {
+        class.push_str(" opened");
+    }
+    class
+}
+
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
@@ -1517,20 +1559,6 @@ fn view(
     let card = &row.card;
     let shown = Pending::of(stance);
     let writes = matches!(d.reach, Reach::Writes);
-    let tag = match d.placed {
-        Placed::Setup => None,
-        Placed::Conversation | Placed::Lined | Placed::Inbox(_) | Placed::Settings => {
-            asker_tag(&card.by)
-        }
-    };
-    let context = match d.placed {
-        Placed::Inbox(title) => Some(link(
-            "proposalfrom",
-            Place::conversation(d.conversation),
-            title,
-        )),
-        Placed::Conversation | Placed::Lined | Placed::Setup | Placed::Settings => None,
-    };
     let lies = over::lies(row);
     let reply = match d.placed {
         // A card that was taken back holds nothing to answer.
@@ -1549,8 +1577,7 @@ fn view(
         ] }
     });
     let details = details(d, key, open.details, carried);
-    let lined = matches!(d.placed, Placed::Lined);
-    let outcome = (row.state != ProposalState::Standing && !lined)
+    let outcome = (row.state != ProposalState::Standing && !matches!(d.placed, Placed::Lined))
         .then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
@@ -1563,35 +1590,15 @@ fn view(
                 .map(|s| coding(s, &shown, ui, key, writes, d.offsets))
         })
         .flatten();
-    let class = format!(
-        "proposal proposal-{} proposal-act-{}",
-        word(&row.state),
-        tag_of(&row.act, "kind")
-    );
-    let class = match lies {
-        Lies::Whole => class,
-        Lies::Over | Lies::TakenBack => format!("{class} proposal-over"),
-    };
-    let class = if d.opened {
-        format!("{class} opened")
-    } else {
-        class
-    };
     let attrs = vec![
-        (Class, class),
+        (Class, class(d, lies)),
         (Data("field"), key.field("card")),
         (Data("proposal"), row.index.to_string()),
         (Data("conversation"), d.conversation.to_owned()),
         (Data("key"), key.print()),
     ];
     let parts: Vec<Option<Node<Ev>>> = vec![
-        (!lined || tag.is_some()).then(|| {
-            view! { Div "proposalhead" [
-                (!lined).then(|| view! { Span "proposalact" [card.title.as_str()] }),
-                tag.map(|(text, tip)| view! { Span "proposaltag" {Title => tip} [text] }),
-                context,
-            ] }
-        }),
+        heading_of(d),
         reaches(&card.reaches),
         Some(para("proposalwhy", row.why.as_str())),
         revises,
