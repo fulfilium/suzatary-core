@@ -24,6 +24,8 @@ mod binary;
 mod briefings;
 #[path = "calendar.rs"]
 mod calendar;
+#[path = "calendar_alone.rs"]
+mod calendar_alone;
 #[path = "clienterrors.rs"]
 mod clienterrors;
 #[path = "coding.rs"]

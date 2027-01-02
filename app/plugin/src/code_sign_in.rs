@@ -37,7 +37,7 @@ impl CodeSignIn {
     /// names the flow declares.
     ///
     /// # Errors
-    /// [`OauthError::Refused`] naming a client the store does not hold or a part the flow does
+    /// [`OauthError::Unmet`] naming a client the store does not hold or a part the flow does
     /// not declare.
     pub fn begin(
         (name, flow): (&CredentialName, &AuthCode),
@@ -46,8 +46,8 @@ impl CodeSignIn {
         (state, verifier): (&State, Verifier),
         effects: &Effects,
     ) -> Result<(Self, String), OauthError> {
-        let refused = |why: String| OauthError::Refused {
-            code: "grant".to_owned(),
+        let refused = |why: String| OauthError::Unmet {
+            code: "grant",
             description: why,
         };
         let client = client(flow, name, effects).map_err(|unset| refused(unset.to_string()))?;
@@ -97,10 +97,11 @@ impl CodeSignIn {
             .cloned()
             .collect();
         if parts.is_empty() {
-            return Err(OauthError::Refused {
-                code: "no_part".to_owned(),
+            return Err(OauthError::Unmet {
+                code: "no_part",
                 description: format!(
-                    "the provider granted none of the {} the box asked for",
+                    "the provider granted none of the {} the box asked for (allow it on the \
+                     provider's page)",
                     self.asked.iter().cloned().collect::<Vec<_>>().join(", ")
                 ),
             });

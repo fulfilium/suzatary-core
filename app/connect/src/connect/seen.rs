@@ -2,13 +2,15 @@
 
 use crate::secrets::{MailGrants, SecretState};
 use suzatary_health::health::Health;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::address::EmailAddress;
 
 /// The observations a connection's steps read.
 pub struct Seen<'a> {
     pub secret: &'a dyn Fn(&str) -> SecretState,
-    /// The grants the account holds.
-    pub grants: &'a dyn Fn(&EmailAddress) -> MailGrants,
+    /// The grants an account holds: its mail's for no bundle, else those of the bundle's table
+    /// that holds its sign-in ([`super::Declared::signing`]).
+    pub grants: &'a dyn Fn(Option<&PluginName>, &EmailAddress) -> MailGrants,
     pub checked: Checked,
     pub reach: &'a super::Reach,
 }

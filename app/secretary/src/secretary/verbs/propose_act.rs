@@ -17,6 +17,7 @@ use suzatary_conversations::secretary::taint;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::verb::Caught;
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
@@ -75,8 +76,11 @@ impl Verb for ProposeAct {
         the proposal is refused; do not guess at one context did not list.\n\n\
         `act=\"connect\"` asks the owner to add one thing to this deployment from the \
         box's catalog: `template=<name>` with `params=[...]`, one of \
-        `ics` with `[\"<label>\"]` (a calendar by its secret iCal link, such as \
-        `[\"Work\"]`), `gmail` with `[\"<address>\"]` (a Gmail or Google \
+        `ics` with `[\"<label>\"]` (a calendar that is not Google's, by its secret iCal \
+        link, such as `[\"Work\"]`), `googlecalendar` with `[\"<address>\"]` (a Google \
+        calendar alone, when that address's mail is not with Google here, by a sign-in with \
+        Google that reads calendars and nothing else; ask which company holds a calendar \
+        before you choose between these two), `gmail` with `[\"<address>\"]` (a Gmail or Google \
         account's mail, by one sign-in with Google), \
         `microsoft` with `[\"<address>\", \"consumers\"]` for Outlook or \
         `[\"<address>\", \"organizations\"]` for Microsoft 365, `bridge` with \
@@ -215,6 +219,22 @@ fn consent(call: &Call<'_>, args: &ProposeActArgs, slot: Slot) -> Result<Act, Re
     Ok(Act::Consent(SlotConsent { slot, account }))
 }
 
+const READS_ONLY: &str = "the box can read that calendar and has no permission to add to it, so \
+                          add the event in Google Calendar";
+
+/// Whether the Google calendar of `account` is signed in on its own, for reading alone.
+fn google_reads_only(account: &EmailAddress, call: &Call<'_>) -> Result<bool, Refusal> {
+    let declared = call
+        .caps
+        .configuration
+        .declared()
+        .map_err(|failed| Refusal::internal(failed.to_string()))?;
+    let holder = AccountEmail::folded(account);
+    Ok(declared.plugins.iter().any(|table| {
+        table.account() == Some(&holder) && Provider::reading(table) == Some(Provider::Google)
+    }))
+}
+
 /// An event for an account's own calendar at one provider; the tap checks that the box holds the
 /// sign-in that writes it.
 fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal> {
@@ -226,7 +246,12 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
     let account = EmailAddress::new(&required(&args.account, "account")?)
         .map_err(|_| Refusal::bad_request("account must be an email address"))?;
     let roster = call.caps.mail.accounts();
-    if !roster.iter().any(|known| known == account.as_str()) {
+    let listed = roster.iter().any(|known| known == account.as_str());
+    let reads_only = google_reads_only(&account, call)?;
+    if reads_only && !listed {
+        return Err(Refusal::bad_request(READS_ONLY));
+    }
+    if !listed {
         return Err(Refusal::bad_request(format!(
             "account must be one of this deployment's accounts ({}), got {}",
             roster.join(", "),
@@ -259,6 +284,9 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
         })?,
         None => default_provider(&account, call)?,
     };
+    if reads_only && provider == Provider::Google {
+        return Err(Refusal::bad_request(READS_ONLY));
+    }
     let attendees = args
         .attendees
         .read()?

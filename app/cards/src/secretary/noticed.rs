@@ -33,6 +33,8 @@ pub struct Noticed {
     pub since: Option<Datetime>,
     /// Earlier cards it rests on, named in its sources.
     pub about: Vec<Reference>,
+    /// The person asks it again, so only a card still open stands for it.
+    pub again: bool,
 }
 
 /// The set of proposals the box owes; the empty set that holds nothing is its identity.
@@ -66,6 +68,7 @@ impl Owed {
                 why: why.into(),
                 since: None,
                 about: Vec::new(),
+                again: false,
             }],
             stale: Stale::Withdrawn,
         }
@@ -77,6 +80,15 @@ impl Owed {
         let at = at.into();
         for noticed in &mut self.owed {
             noticed.since = at;
+        }
+        self
+    }
+
+    /// Each proposal asked anew once its card ended, dismissed or performed.
+    #[must_use]
+    pub(crate) fn again(mut self) -> Self {
+        for noticed in &mut self.owed {
+            noticed.again = true;
         }
         self
     }
@@ -160,6 +172,7 @@ impl Owed {
         for noticed in &self.owed {
             let held = before
                 .held(&noticed.proposal, noticed.since)
+                .filter(|object| !noticed.again || object.reading.open())
                 .map(|object| object.id.clone());
             if let Some(held) = held {
                 done.owed.push(held);
@@ -199,7 +212,11 @@ impl Owed {
                 revises: None,
             };
             let (_, object) = parts::part("file.card", || {
-                filed::file(conversations, inbox, &[], at, filing)
+                if noticed.again {
+                    filed::file_again(conversations, inbox, at, filing)
+                } else {
+                    filed::file(conversations, inbox, &[], at, filing)
+                }
             })?;
             done.owed.push(object);
         }

@@ -28,12 +28,12 @@ impl SignIn {
     /// Asks the device endpoint of `grant` for a code.
     ///
     /// # Errors
-    /// [`OauthError::Refused`] naming a grant whose flow is no device code, or the provider's
+    /// [`OauthError::Unmet`] naming a grant whose flow is no device code, or the provider's
     /// refusal, among them [`OauthError::AdminApproval`].
     pub fn begin(grant: &Grant, effects: &Effects) -> Result<Self, OauthError> {
         let Flow::DeviceCode(flow) = grant.flow() else {
-            return Err(OauthError::Refused {
-                code: "grant".to_owned(),
+            return Err(OauthError::Unmet {
+                code: "grant",
                 description: format!("{} does not sign in with a device code", grant.name()),
             });
         };
@@ -89,8 +89,8 @@ impl SignIn {
 }
 
 pub(crate) fn ask(effects: &Effects, post: &FormPost) -> Result<Answered, OauthError> {
-    answer(effects, post, REQUEST_WITHIN).map_err(|refused| OauthError::Refused {
-        code: "network".to_owned(),
+    answer(effects, post, REQUEST_WITHIN).map_err(|refused| OauthError::Unmet {
+        code: "network",
         description: refused.to_string(),
     })
 }

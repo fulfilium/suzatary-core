@@ -49,7 +49,7 @@ impl Provider {
 
     /// The directory name of the bundle that reads this provider's calendars.
     #[must_use]
-    pub(crate) const fn calendar_bundle(self) -> &'static str {
+    pub const fn calendar_bundle(self) -> &'static str {
         match self {
             Provider::Google => "googlecalendar",
             Provider::Microsoft => "graphcalendar",

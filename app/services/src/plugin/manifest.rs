@@ -9,6 +9,8 @@ use super::RawSubmission;
 use super::declared::{Declared, RawGrant, RawReach, Shared, Unshared};
 use super::{Allowed, Digest, Reaches, Whence};
 use suzatary_health::health::plugin::{ManifestError, Origin, PluginName};
+use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_mail::mail::address::EmailAddress;
 
 /// One `[[plugins]]` table, parsed: what the plugin is allowed, and where its bundle comes from
 /// with the digest of each file the box loads of it.
@@ -19,6 +21,7 @@ use suzatary_health::health::plugin::{ManifestError, Origin, PluginName};
 pub struct Manifest {
     allowed: Allowed,
     pin: Pin,
+    account: Option<AccountEmail>,
 }
 
 /// The bundle a manifest runs: bytes with another digest are never loaded.
@@ -64,6 +67,7 @@ struct Raw {
     submission: Option<RawSubmission>,
     #[serde(default)]
     reaches: Reaches,
+    account: Option<String>,
 }
 
 /// An instance's `[[plugins]]`, as `#[serde(deserialize_with)]` reads them: each name once, and
@@ -81,29 +85,45 @@ impl Manifest {
         let unshared = raws
             .into_iter()
             .map(Raw::unshared)
-            .collect::<Result<Vec<(Unshared, Pin)>, ManifestError>>()?;
+            .collect::<Result<Vec<Read>, ManifestError>>()?;
         let mut names = BTreeSet::new();
-        if let Some((twice, _)) = unshared
+        if let Some((twice, ..)) = unshared
             .iter()
-            .find(|(plugin, _)| !names.insert(plugin.name().clone()))
+            .find(|(plugin, ..)| !names.insert(plugin.name().clone()))
         {
             return Err(ManifestError::DuplicatePlugin(twice.name().to_string()));
         }
-        let shared = Shared::of(unshared.iter().map(|(plugin, _)| plugin));
+        let shared = Shared::of(unshared.iter().map(|(plugin, ..)| plugin));
         unshared
             .into_iter()
-            .map(|(plugin, pin)| {
-                Ok(Self {
-                    allowed: plugin.sharing(&shared)?,
-                    pin,
-                })
-            })
+            .map(|(plugin, pin, account)| Self::held(plugin.sharing(&shared)?, pin, account))
             .collect()
+    }
+
+    /// A table holds an account's sign-in only where it has one to hold.
+    fn held(
+        allowed: Allowed,
+        pin: Pin,
+        account: Option<AccountEmail>,
+    ) -> Result<Self, ManifestError> {
+        match &account {
+            Some(_) if allowed.auth_code_grant().is_none() => {
+                Err(ManifestError::AccountNoSignIn(allowed.name().to_string()))
+            }
+            _ => Ok(Self {
+                allowed,
+                pin,
+                account,
+            }),
+        }
     }
 }
 
+/// A table read alone: its reach, its pin and whose sign-in it holds.
+type Read = (Unshared, Pin, Option<AccountEmail>);
+
 impl Raw {
-    fn unshared(self) -> Result<(Unshared, Pin), ManifestError> {
+    fn unshared(self) -> Result<Read, ManifestError> {
         let from = Whence::parse(&self.from)?;
         let unshared = Declared {
             origins: self.origins,
@@ -121,7 +141,11 @@ impl Raw {
             component: Digest::parse(&self.component)?,
             schema: Digest::parse(&self.schema.ok_or(ManifestError::NoSchema(self.name))?)?,
         };
-        Ok((unshared, pin))
+        let account = (self.account.as_deref())
+            .map(|text| EmailAddress::new(text).map(|held| AccountEmail::folded(&held)))
+            .transpose()
+            .map_err(|refused| ManifestError::BadAccount(refused.to_string()))?;
+        Ok((unshared, pin, account))
     }
 }
 
@@ -162,6 +186,7 @@ impl Manifest {
         Ok(Self {
             allowed: Allowed::new(name, origins)?,
             pin,
+            account: None,
         })
     }
 
@@ -170,11 +195,18 @@ impl Manifest {
     pub fn from_table(table: toml::Table) -> Result<Self, ManifestError> {
         let raw = Raw::deserialize(toml::Value::Table(table))
             .map_err(|failed| ManifestError::SetupTable(failed.message().to_owned()))?;
-        let (unshared, pin) = raw.unshared()?;
-        Ok(Self {
-            allowed: unshared.sharing(&Shared::Instance(BTreeMap::new()))?,
+        let (unshared, pin, account) = raw.unshared()?;
+        Self::held(
+            unshared.sharing(&Shared::Instance(BTreeMap::new()))?,
             pin,
-        })
+            account,
+        )
+    }
+
+    /// The account whose sign-in this table holds with no mail account to name it.
+    #[must_use]
+    pub fn account(&self) -> Option<&AccountEmail> {
+        self.account.as_ref()
     }
 
     /// What it may reach, which the host checks each request against.
@@ -196,6 +228,7 @@ impl Manifest {
         Ok(Self {
             allowed: self.allowed.with_link(name)?,
             pin: self.pin.clone(),
+            account: self.account.clone(),
         })
     }
 
@@ -204,6 +237,7 @@ impl Manifest {
         Self {
             allowed: self.allowed.without_credential(name),
             pin: self.pin.clone(),
+            account: self.account.clone(),
         }
     }
 
@@ -212,6 +246,7 @@ impl Manifest {
         Self {
             allowed: self.allowed.with_origin(origin),
             pin: self.pin.clone(),
+            account: self.account.clone(),
         }
     }
 

@@ -257,8 +257,8 @@ impl AuthCode {
             .and_then(verified_email)
             .ok_or_else(|| unreadable("the grant names no verified account"))?;
         if !account.as_str().eq_ignore_ascii_case(asked.as_str()) {
-            return Err(OauthError::Refused {
-                code: "wrong_account".to_owned(),
+            return Err(OauthError::Unmet {
+                code: "wrong_account",
                 description: format!(
                     "the provider signed in {account}, and this sign-in was for {asked}: sign in \
                      again and choose {asked} on the provider's page"

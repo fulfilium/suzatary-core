@@ -631,22 +631,17 @@ fn a_google_calendar_s_link_is_never_stored() {
                 ("/proposals", Want::Len(1)),
             ],
         );
-    // A connected account's calendar link is retired by a card of its own; one not connected is
-    // refused and asks for nothing.
-    s.tap(setup, 0, &google("ada%40example.test")).expect(
-        200,
-        &[
-            ("/proposals/0/state", is("failed")),
-            ("/proposals/1/act/kind", is("disconnect")),
-        ],
-    );
-    s.tap(setup, 0, &google("bea%40example.test")).expect(
-        200,
-        &[
-            ("/proposals/0/state", is("failed")),
-            ("/proposals", Want::Len(2)),
-        ],
-    );
+    // This release ships no sign-in for a Google calendar, so a link that names an account, mail
+    // here or not, is refused and asks for nothing.
+    for account in ["ada%40example.test", "bea%40example.test"] {
+        s.tap(setup, 0, &google(account)).expect(
+            200,
+            &[
+                ("/proposals/0/state", is("failed")),
+                ("/proposals", Want::Len(1)),
+            ],
+        );
+    }
     assert!(s.secrets.calls().is_empty(), "nothing was stored");
 }
 

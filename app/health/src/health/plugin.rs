@@ -46,6 +46,12 @@ pub enum ManifestError {
          through its model, so remove that whole table"
     )]
     NoSchema(String),
+    /// A table's `account` that is no address.
+    #[error("the account of a [[plugins]] table: {0}")]
+    BadAccount(String),
+    /// A table that names whose sign-in it holds and declares none.
+    #[error("the [[plugins]] table {0:?} names an account and has no sign-in to hold")]
+    AccountNoSignIn(String),
     /// Not `release:<bundle>`, `plugins:<commit>` or `data:<path>`.
     #[error(
         "{0:?} is not where a bundle comes from (release:<bundle>, plugins:<40-hex commit> or \
