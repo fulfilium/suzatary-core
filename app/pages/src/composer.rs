@@ -181,9 +181,9 @@ pub(crate) struct Composer {
     device: Vec<OnDevice>,
     keeping: BTreeSet<String>,
     others: Vec<Question>,
-    /// A question sent and not sealed yet: its words stay in the box until the tab has kept its
-    /// line, so a page closed in between loses nothing ([`Composer::sealed`]).
-    sealing: Option<String>,
+    /// A question sent and not sealed yet: out of the box, and still in the kept draft until the
+    /// tab has kept its line, so a page closed in between loses nothing ([`Composer::sealed`]).
+    sealing: Option<Question>,
     drafted: Drafted,
 }
 
@@ -200,6 +200,15 @@ fn read_by_the_secretary(about: Option<&Reference>) -> Option<String> {
     about
         .filter(|r| !matches!(r, Reference::Global(_)))
         .map(ToString::to_string)
+}
+
+/// Two texts as one, the earlier first; an empty one adds nothing.
+fn joined(earlier: &str, later: &str) -> String {
+    match (earlier.is_empty(), later.is_empty()) {
+        (true, _) => later.to_owned(),
+        (_, true) => earlier.to_owned(),
+        _ => format!("{earlier}\n{later}"),
+    }
 }
 
 fn register(draft: &str) -> Register {
@@ -296,9 +305,23 @@ impl Composer {
         matches!(self.mode, Mode::Editing { .. })
     }
 
-    /// The question as a draft keeps it: a file is in it only where this composer holds the file as a turn does, and
-    /// a file kept private is not, since its attachment carries the file's text, which the register is no place for.
+    /// What the draft keeps: the question in flight, if any, ahead of what is in the box.
     fn question(&self) -> Question {
+        let mut q = self.boxed();
+        if let Some(mut flight) = self.sealing.clone() {
+            flight.text = joined(&flight.text, &q.text);
+            flight.references =
+                self.chips(flight.references.into_iter().chain(q.references).collect());
+            flight.files.append(&mut q.files);
+            flight.attachments.append(&mut q.attachments);
+            return flight;
+        }
+        q
+    }
+
+    /// The box's question as a draft keeps it: a file is in it only where this composer holds the file as a turn does,
+    /// and a file kept private is not, since its attachment carries the file's text, which the register is no place for.
+    fn boxed(&self) -> Question {
         let (files, attachments) = self
             .files
             .iter()
@@ -406,30 +429,28 @@ impl Composer {
         })
     }
 
-    /// The question sent is the device's: the box empties, or, where the person typed past it
-    /// meanwhile, keeps what they typed and lets the chips and files go with the question.
+    /// The question sent is a kept line now, so the draft lets it go.
     pub(crate) fn sealed(&mut self) -> Vec<Out> {
-        self.tracked(|c| match c.sealing.take() {
-            Some(sent) if c.text.trim() == sent => c.emptied(),
-            Some(_) => {
-                c.clear_question();
-                vec![c.keep(How::Settled)]
-            }
-            None => Vec::new(),
+        self.tracked(|c| {
+            c.sealing = None;
+            Vec::new()
         })
     }
 
+    /// The question comes back into the box, ahead of anything typed since.
     pub(crate) fn failed(&mut self, sent: Sent) -> Vec<Out> {
-        self.sealing = None;
-        if !self.empty() || !self.references.is_empty() {
-            return Vec::new();
-        }
         self.tracked(|c| {
-            c.references = c.chips(sent.references);
-            c.kept = by_id(&sent.attachments);
-            c.files = sent.files;
+            c.sealing = None;
+            c.references = c.chips(
+                sent.references
+                    .into_iter()
+                    .chain(c.references.clone())
+                    .collect(),
+            );
+            c.kept.extend(by_id(&sent.attachments));
+            c.files.splice(0..0, sent.files);
             c.mode = sent.mode;
-            c.text = sent.text;
+            c.text = joined(&sent.text, &c.text);
             Vec::new()
         })
     }
@@ -533,19 +554,14 @@ impl Composer {
 
     fn cancelled(&mut self) -> Vec<Out> {
         let picked: Vec<String> = self.kept.keys().cloned().collect();
-        let mut out: Vec<Out> = picked.iter().flat_map(|id| self.released(id)).collect();
-        out.extend(self.emptied());
+        let out: Vec<Out> = picked.iter().flat_map(|id| self.released(id)).collect();
+        self.emptied();
         out
     }
 
-    /// The chips go with the question, not the box, and so do its files.
-    fn emptied(&mut self) -> Vec<Out> {
-        self.clear_question();
+    /// The box with no question in it; a draft still keeps one in flight.
+    fn emptied(&mut self) {
         self.text.clear();
-        Vec::new()
-    }
-
-    fn clear_question(&mut self) {
         self.references.clear();
         self.files.clear();
         self.kept.clear();
@@ -576,8 +592,9 @@ impl Composer {
                 .collect(),
             mode: self.mode.clone(),
         };
-        // A question and an edit are sealed in the tab: the words stay until the line is kept.
-        self.sealing = Some(sent.text.clone());
+        // A question and an edit are sealed in the tab: the draft holds it until the line is kept.
+        self.sealing = Some(self.boxed());
+        self.emptied();
         vec![Out::Send(sent)]
     }
 
@@ -834,47 +851,35 @@ mod tests {
         assert!(asks(&mut on("todo:+3f2a9c1b2d4e/x")).references.is_empty());
     }
 
-    /// Typing after a send is the next draft; a failed send comes back only into an empty box.
+    /// Send takes the question out of the box in the same step, and the draft keeps it until the
+    /// tab has kept its line; what is typed meanwhile is kept after it, and a refusal gives back
+    /// both. A second Send meanwhile sends nothing.
     #[test]
-    fn a_failed_send_comes_back_only_into_an_empty_box() {
+    fn a_sent_question_is_in_the_draft_and_not_in_the_box_until_it_is_kept() {
+        let sends = |outs: &[Out]| outs.iter().filter(|o| matches!(o, Out::Send(_))).count();
         let mut c = Composer::of("c", None);
         c.update(Ev::Typed("first".to_owned()));
+        let outs = c.update(Ev::Send);
+        assert!(
+            matches!(&outs[..], [Out::Send(_)]),
+            "the draft is not rewritten"
+        );
+        assert_eq!((c.text.as_str(), c.question().text.as_str()), ("", "first"));
+        c.update(Ev::Typed("next".to_owned()));
+        assert_eq!(sends(&c.update(Ev::Send)), 0, "one question, sent once");
+        assert_eq!(c.question().text, "first\nnext", "both are kept");
+        c.sealed();
+        assert_eq!(
+            (c.text.as_str(), c.question().text.as_str()),
+            ("next", "next")
+        );
+
         let sent = c
             .update(Ev::Send)
             .into_iter()
             .find_map(|o| if let Out::Send(s) = o { Some(s) } else { None });
-        let sent = sent.expect("a written box sends");
-        c.sealed();
-        assert!(c.empty());
-        c.update(Ev::Typed("next".to_owned()));
-        c.failed(sent.clone());
-        assert_eq!(
-            c.text, "next",
-            "a failure never overwrites what was typed since"
-        );
-        c.update(Ev::Typed(String::new()));
-        c.failed(sent);
-        assert_eq!(c.text, "first", "into an empty box it comes back");
-    }
-
-    /// A question's words stay in the box until the tab has kept its line, so a page closed just
-    /// after Send loses nothing; a second Send meanwhile sends nothing, and what is typed past the
-    /// question meanwhile stays when it is kept.
-    #[test]
-    fn a_question_stays_in_the_box_until_it_is_kept() {
-        let sends = |outs: Vec<Out>| outs.iter().filter(|o| matches!(o, Out::Send(_))).count();
-        let mut c = Composer::of("c", None);
-        c.update(Ev::Typed("first".to_owned()));
-        assert_eq!(sends(c.update(Ev::Send)), 1);
-        assert_eq!(c.text, "first", "not kept yet");
-        assert_eq!(sends(c.update(Ev::Send)), 0, "one question, sent once");
-        c.sealed();
-        assert!(c.empty(), "kept, the box empties");
-
-        c.update(Ev::Typed("second".to_owned()));
-        assert_eq!(sends(c.update(Ev::Send)), 1);
-        c.update(Ev::Typed("second, and a third".to_owned()));
-        c.sealed();
-        assert_eq!(c.text, "second, and a third", "what was typed since stays");
+        c.update(Ev::Typed("third".to_owned()));
+        c.failed(sent.expect("a written box sends"));
+        assert_eq!(c.text, "next\nthird", "a refused question comes back first");
     }
 }
