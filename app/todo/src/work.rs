@@ -425,11 +425,12 @@ fn said_of(
     Ok((levels, courses(entry, &read.set), own))
 }
 
-/// The events that give `todo` the level `percent`, where that level is its own to say.
+/// The events that give `todo` the level `percent`, where that level is its own to say. A todo
+/// with a deadline keeps it, and falls from `percent`.
 ///
 /// # Errors
-/// A todo that is not on the chain, a group, a todo that holds a goal down, and a todo with a
-/// deadline, which the percent would take away.
+/// A todo that is not on the chain, a group, a todo that holds a goal down, a deadline that has
+/// passed, and a conflict of two deadlines.
 pub fn revise_percent(
     sides: &Sides,
     todo: &str,
@@ -460,13 +461,23 @@ pub fn revise_percent(
             "{name} is a group, which reads its members and has no percent of its own"
         )));
     }
-    let dated = |course: &Course| matches!(course, Course::Due(_));
-    if courses(entry, &read.set).iter().any(dated) {
-        return Err(Refusal::conflict(format!(
-            "a percent would take the deadline of {name} away: take it away first, with --due none"
-        )));
+    let dues: Vec<course::Due> = courses(entry, &read.set)
+        .into_iter()
+        .filter_map(|course| match course {
+            Course::Due(due) => Some(due),
+            Course::Recurs { .. } => None,
+        })
+        .collect();
+    let own = match dues[..] {
+        [] => mk_flat(percent.get()),
+        [due] => due.spec(percent.get(), instant_of(now.at)),
+        [_, _, ..] => {
+            return Err(Refusal::conflict(format!(
+                "{name} has two deadlines in conflict: state one first, with --due"
+            )));
+        }
     }
-    let own = mk_flat(percent.get()).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    .map_err(|e| Refusal::bad_request(e.to_string()))?;
     let event = mk_spec_revised(todo.as_str(), now.at, actor, own, why)
         .map_err(|e| Refusal::bad_request(e.to_string()))?;
     stated(sides, event, untrusted)
