@@ -17,7 +17,7 @@ use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
 use suzatary_cards::secretary::{connections, consent};
 use suzatary_connect::connect;
-use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
+use suzatary_connect::connect::{Connection, Params, Reach, RoutineId, Table, TemplateId};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::Secrets;
 use suzatary_connect::settings::{Declaration, Help, Verify};
@@ -25,6 +25,7 @@ use suzatary_connect::settings::{Edits, Settable, Settables, Writes};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
+use suzatary_google::calendar::Provider;
 use suzatary_google::calendar::ical::Linked;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_held::held_value::Reopened;
@@ -47,6 +48,7 @@ use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_lines::secretary::{conversations, transcript};
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::Consent;
 use suzatary_memory::secretary::provenance::Wrote;
@@ -1077,6 +1079,8 @@ enum Then {
     End(ProposalId, Performed),
     Grant(PluginName, Origin),
     Retire(Connection),
+    /// The card that signs a pasted link's calendar in.
+    SignIn(Connection),
     Check(PluginName),
     /// What the box kept for a removed account, deleted outside the inbox's hold.
     Forget(suzatary_mail::mail::account::MailAccount),
@@ -1108,6 +1112,9 @@ fn afterwards(
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
+        Some(Then::SignIn(calendar)) => {
+            connections::sign_in(caps.secretary.files_into(), calendar, card)
+        }
         Some(Then::Check(plugin)) => {
             effectors
                 .checks
@@ -1143,6 +1150,12 @@ enum Link {
     },
     /// A calendar of an account signed in with Google: the link's removal is asked for instead.
     Retire(Box<Connection>),
+    /// A Google calendar of an account with no sign-in: the link that asked for it is removed and
+    /// `calendar` is offered instead.
+    SignIn {
+        link: Option<Box<Connection>>,
+        calendar: Box<Connection>,
+    },
 }
 
 fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: &Secret) -> Link {
@@ -1192,29 +1205,48 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
 
 /// A Google calendar's link, never stored: the calendar is read through the sign-in with Google.
 fn google_calendar(declared: &connect::Declared, name: &str, calendar: Linked) -> Link {
-    const READ: &str = "nothing was stored: the box reads a Google calendar through its Google \
-                        account, never by its link";
+    const READ: &str = "nothing was stored: the box reads a Google calendar through its sign-in \
+                        with Google, never by its link";
     let Linked::Account(account) = calendar else {
-        return Link::Refused(format!("{READ}; connect the Google account that holds it"));
+        return Link::Refused(format!(
+            "{READ}; add a Google calendar and type your Google address"
+        ));
     };
-    let account_key = connect::Key {
-        group: connect::Group::Mail,
-        name: account.as_str().to_owned(),
-    };
-    if !declared.connections().contains_key(&account_key) {
-        return Link::Refused(format!("{READ}; connect the Google account that holds it"));
-    }
-    declared
-        .connections()
-        .into_values()
-        .find(|link| {
-            matches!(link.template().table, connect::Table::Link(_))
-                && link.secrets().first().map(String::as_str) == Some(name)
-        })
-        .map_or_else(
+    let link = declared.connections().into_values().find(|link| {
+        matches!(link.template().table, connect::Table::Link(_))
+            && link.secrets().first().map(String::as_str) == Some(name)
+    });
+    let holder = AccountEmail::folded(&account);
+    let signed_in = declared.plugins.iter().any(|table| {
+        Provider::Google
+            .bundles()
+            .contains(&table.pin().from.bundle().as_str())
+            && declared.holder(table).as_ref() == Some(&holder)
+    });
+    if signed_in {
+        return link.map_or_else(
             || Link::Refused(format!("{READ}, and {account} is connected already")),
             |link| Link::Retire(Box::new(link)),
-        )
+        );
+    }
+    google_sign_in(declared, account).map_or_else(
+        || {
+            Link::Refused(format!(
+                "{READ}, and this box has no sign-in for a Google calendar yet"
+            ))
+        },
+        |calendar| Link::SignIn {
+            link: link.map(Box::new),
+            calendar: Box::new(calendar),
+        },
+    )
+}
+
+/// The Google calendar of `account` by the release's own sign-in, where it ships one.
+fn google_sign_in(declared: &connect::Declared, account: EmailAddress) -> Option<Connection> {
+    let bundle = PluginName::parse(Provider::Google.calendar_bundle()).ok()?;
+    let template = connect::template(&declared.release, &TemplateId::Bundle(bundle)).ok()?;
+    Connection::new(template, Params::Address(account)).ok()
 }
 
 fn secret(
@@ -1245,6 +1277,21 @@ fn secret(
             stored
         }
         Link::Refused(reason) => Performed::Tried(Tried::NotSent { reason }),
+        Link::SignIn { link, calendar } => {
+            if let Some(link) = link
+                && let Err(failed) = reading.0.remove_connection(&link)
+            {
+                return Performed::Tried(Tried::NotSent {
+                    reason: format!("nothing was stored: the link was not removed ({failed})"),
+                });
+            }
+            *then = Some(Then::SignIn(*calendar));
+            Performed::Tried(Tried::NotSent {
+                reason: "nothing was stored: that is a Google calendar, which the box reads \
+                         through its sign-in with Google; tap the card beside this one to sign in"
+                    .to_owned(),
+            })
+        }
         Link::Outside { plugin, origin } => {
             // A step, not a failure: the card that allows the origin stands beside this one.
             let reason = format!(
