@@ -202,6 +202,12 @@ fn scene_of(tag: &str, answers: Vec<Resp>, world: World, mail: &str) -> Scene {
     ] {
         secrets.hold(name, "held");
     }
+    // A mail connected already holds the client its sign-in was made with.
+    if mail == GMAIL {
+        for name in ["PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET"] {
+            secrets.hold(name, "held");
+        }
+    }
     let edits = Arc::new(suzatary_cli::instance::InstanceEdits::new(
         path.clone(),
         release(),

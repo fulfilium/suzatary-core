@@ -11,7 +11,8 @@ use suzatary_services::plugin::{Entry, Release};
 use toml_edit::{DocumentMut, Item};
 
 use super::text::{
-    append, named, not_a, parse, plugin_mut, plugins_mut, pull, pull_top, push, table_mut, take,
+    append, named, not_a, parse, placed_last, plugin_mut, plugins_mut, pull, pull_top, push,
+    table_mut, take,
 };
 
 pub(crate) fn add(
@@ -208,7 +209,9 @@ fn add_plugin_account(
         .and_then(Item::as_array_of_tables)
         .and_then(|tables| tables.get(0))
         .ok_or_else(|| not_a("plugins", "list of tables"))?;
-    plugins_mut(doc)?.push(first.clone());
+    let mut first = first.clone();
+    placed_last(&mut first);
+    plugins_mut(doc)?.push(first);
     match account.entry {
         Entry::Mail { .. } => {
             let entry = Fragment::account_entry(&table, email, account.kept_for(choice));
