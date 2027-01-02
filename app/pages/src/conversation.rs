@@ -1438,7 +1438,13 @@ fn find(m: &mut Model) -> Vec<Effect> {
     let Held::Loaded { grouped, .. } = &m.held else {
         return Vec::new();
     };
-    let found = m.presses.find(&grouped.payload, &m.retried);
+    // A first read draws its rounds a slice at a time: a turn in one not drawn yet is not on the page.
+    let rounds = &grouped.rounds[..grouped.rounds.len().saturating_sub(m.shown.shown())];
+    let undrawn = rounds
+        .iter()
+        .flat_map(|r| r.opening.iter().chain(&r.earlier).copied())
+        .collect();
+    let found = m.presses.find(&grouped.payload, &m.retried, &undrawn);
     found
         .into_iter()
         .flat_map(|found| match found {
@@ -1574,7 +1580,9 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
         }
         Ask::Slice => {
             m.shown.more(rounds_held(m), |i| round_words(&m.held, i));
-            drawn(m)
+            let mut effects = find(m);
+            effects.extend(drawn(m));
+            effects
         }
     }
 }
@@ -2725,7 +2733,7 @@ fn transcript(m: &Model) -> Node<Msg> {
 }
 
 /// The answer to a question said or edited: its line kept in the tab, or refused with why, its
-/// words back where none were typed since.
+/// words back in the box.
 fn answered_said(
     m: &mut Model,
     spoken: Spoken,
@@ -3371,6 +3379,55 @@ mod tests {
             at: None,
         };
         Runtime::<Conversation>::start(Flags { context, at }).0
+    }
+
+    /// Send pressed before the first read lands: the window that holds the turn draws no round
+    /// until a slice, so the words stay in their bubble until the step that draws it.
+    #[test]
+    fn a_question_sent_before_the_first_read_never_leaves_the_conversation() {
+        for read_first in [false, true] {
+            sent_before_the_first_read(read_first);
+        }
+    }
+
+    fn sent_before_the_first_read(read_first: bool) {
+        let mut rt = page();
+        rt.step(Msg::Composer(composer::Ev::Typed("t0".to_owned())));
+        let (_, effects) = rt.step(Msg::Composer(composer::Ev::Send));
+        let ask = effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::Other(AppEffect::Core {
+                    ask: ask @ Ask::Said(_),
+                    ..
+                }) => Some(ask.clone()),
+                _ => None,
+            })
+            .expect("a Send seals a line");
+        let sealed = json!({"conversation": "c", "line": format!("{:064x}", 0)});
+        let sealed = Msg::Host(Box::new(Input::Answered {
+            ask,
+            answer: Answer::Done {
+                body: Text::printed(&sealed),
+            },
+        }));
+        let slice = Msg::Host(Box::new(Input::Answered {
+            ask: Ask::Slice,
+            answer: Answer::Done {
+                body: Text::printed(&serde_json::Value::Null),
+            },
+        }));
+        let mut answers = [("sealed", sealed), ("read", window(1))];
+        if read_first {
+            answers.reverse();
+        }
+        let drawn = |rt: &Runtime<Conversation>| format!("{:?}", Conversation::view(rt.model()));
+        for (step, msg) in answers.into_iter().chain([("sliced", slice)]) {
+            rt.step(msg);
+            let page = drawn(&rt);
+            assert!(page.contains("t0"), "{step}: the question is gone: {page}");
+        }
+        assert!(!drawn(&rt).contains("Sending"), "drawn as a turn");
     }
 
     /// A reading asks for no second window: the host holds a newest window from its first turn

@@ -126,6 +126,7 @@ impl Presses {
         &mut self,
         p: &ConversationPayload,
         retried: &BTreeSet<String>,
+        undrawn: &BTreeSet<usize>,
     ) -> Vec<Found> {
         // The box refuses a line whose turn stood while it was on its way: that turn is another's from then on.
         let ruled: BTreeSet<&str> = p
@@ -173,9 +174,12 @@ impl Presses {
                 (None, Sealed::Unnamed | Sealed::Named(_)) => persons.rfind(of_it),
             };
             if let Some((_, t)) = turn {
-                press.found = Found::Turn(t.index);
                 taken.insert(t.index);
-                found.push(press.found.clone());
+                // Its bubble stands until the turn does: one step retires the one and draws the other.
+                if !undrawn.contains(&t.index) {
+                    press.found = Found::Turn(t.index);
+                    found.push(press.found.clone());
+                }
                 continue;
             }
             let ruled = p
@@ -268,12 +272,18 @@ mod tests {
         let none = BTreeSet::new();
         let mut presses = Presses::default();
         let at = presses.press("why", None, None);
-        assert_eq!(presses.find(&window(&[], &refused), &none), vec![]);
+        assert_eq!(
+            presses.find(&window(&[], &refused), &none, &BTreeSet::new()),
+            vec![]
+        );
         let while_sealing = window(std::slice::from_ref(&turn), &json!([]));
-        assert_eq!(presses.find(&while_sealing, &none), vec![]);
+        assert_eq!(
+            presses.find(&while_sealing, &none, &BTreeSet::new()),
+            vec![]
+        );
         presses.sealed_into(at, Some("new".to_owned()));
         let older = window(std::slice::from_ref(&turn), &refused);
-        assert_eq!(presses.find(&older, &none), vec![]);
+        assert_eq!(presses.find(&older, &none, &BTreeSet::new()), vec![]);
     }
 
     #[test]
@@ -286,14 +296,19 @@ mod tests {
         let mut presses = Presses::default();
         let at = presses.press("why", Some(0), None);
         presses.sealed_into(at, Some("a".to_owned()));
-        presses.find(&window(std::slice::from_ref(&turn), &json!([])), &none);
-        presses.find(&window(&[], &refused), &none);
+        presses.find(
+            &window(std::slice::from_ref(&turn), &json!([])),
+            &none,
+            &BTreeSet::new(),
+        );
+        presses.find(&window(&[], &refused), &none, &BTreeSet::new());
         let found = |presses: &Presses| presses.iter().map(|p| p.found.clone()).collect::<Vec<_>>();
         assert_eq!(found(&presses), vec![Found::Refused("a".to_owned())]);
         assert_eq!(presses.press("why", Some(0), Some("a")), at);
         presses.find(
             &window(&[turn], &json!([])),
             &BTreeSet::from(["a".to_owned()]),
+            &BTreeSet::new(),
         );
         assert_eq!(found(&presses), vec![Found::Turn(0)]);
     }
