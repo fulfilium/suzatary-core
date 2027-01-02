@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { HERE, HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, nothingOpen, openPanel, panelRow, rowAct, shutPanel, longRow, wheelShown } from "./harness";
+import { HERE, HOME, FIND, OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, NEWS_QUIET, newsSays, FORGET_DESK, nothingOpen, openPanel, panelRow, rowAct, shutPanel, longRow, wheelShown } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -937,7 +937,7 @@ const SHOTS: readonly Shot[] = [
     },
   },
   { name: "mail-list", hash: "#/mail?q=tag%3Anew", base: WRITE_BASE, ready: `document.querySelector(".mailpage .maillist li") !== null`, phoneOnly: true },
-  { name: "mail-letter", hash: MESSAGE_WITH_CARD, base: WRITE_BASE, ready: CARD_DRAWN, phoneOnly: true },
+  { name: "mail-letter", hash: messageWithCard, base: WRITE_BASE, ready: CARD_DRAWN, phoneOnly: true },
   // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
   {
     name: "message-card-before",
@@ -2941,6 +2941,15 @@ const COULD_NOT_LOAD = {
 };
 app.page.endWaitsWhen(COULD_NOT_LOAD);
 
+/**
+ * The Todos alone in one window, as a new document has them, nothing remembered as open under the page `hash`, and no desk
+ * kept for a reload. An address with a desk after the page takes the place of the desk in view, so no document is loaded.
+ */
+const knownDesk = async (page: Page, base: string, hash: string): Promise<void> => {
+  for (const alone of [hash, "#/"]) await page.navigate(`${base}/${alone}~0.0.0`);
+  await page.evaluate(FORGET_DESK);
+};
+
 /** One scene's pictures: the shots `pick` keeps, at one width and theme. */
 const gallery = async (stop: AbortSignal, label: string, size: readonly [number, number], theme: "light" | "dark", pick: (shot: Shot) => boolean): Promise<void> => {
   assert.ok(
@@ -2950,8 +2959,9 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   await app.resize(size);
   await app.page.colorScheme(theme);
   let taken = 0;
-  // The shot before. Its windows go on running as the act left them: the shot's own undo puts them back, and where there
-  // is none, or where a width shows more than one window, the next shot opens in a new document.
+  // The shot before. Its page goes on running as the act left it: on a phone the shot's own undo puts it back, and where
+  // there is none the next shot opens in a new document. Where a width shows several windows, each shot starts from one
+  // desk; a shot from the other server opens in a new document in any case.
   let last: Shot | undefined;
   for (const shot of SHOTS) {
     // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
@@ -2963,10 +2973,13 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     if (resized && label !== "phone") continue;
     if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
     if (shot.base === WRITE_BASE) await app.trust();
-    if (last?.act !== undefined && (last.undo === undefined || label !== "phone")) await nothingOpen(app.page);
-    last = shot;
     const hash = typeof shot.hash === "string" ? shot.hash : await shot.hash();
-    await app.page.navigate(`${shot.base ?? BASE}/${hash}`);
+    const base = shot.base ?? BASE;
+    const wide = label !== "phone";
+    if (wide && base === (last?.base ?? BASE)) await knownDesk(app.page, base, hash);
+    else if (wide || (last?.act !== undefined && last.undo === undefined)) await nothingOpen(app.page);
+    last = shot;
+    await app.page.navigate(`${base}/${hash}`);
     if (!(await routed(app.page, shot.ready))) {
       // Not built yet on this branch: said once, and the rest of the gallery goes on.
       console.log(`shots: ${hash} is not routed in this build — no ${shot.name} picture`);
