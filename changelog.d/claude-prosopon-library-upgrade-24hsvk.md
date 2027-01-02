@@ -1,4 +1,3 @@
 ### Fixed
 
-- Leaving a page ends everything it started, by the page library itself.
-- The line at the foot of a page is one row on a narrow phone.
+- The line at the foot of a narrow phone's page no longer cuts off its arrows and reasons.

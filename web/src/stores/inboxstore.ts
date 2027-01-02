@@ -36,9 +36,13 @@ export namespace inboxstore {
     return line.signed({ keep, replace, hear, held: told }, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
   }
 
-  // Each word of a line in a task of its own, so that no two readings of the store are one long task.
-  export const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) =>
-    line(syncing, ask, input => void setTimeout(() => send(input)))
+  // Each word of a line in a task of its own, so that no two readings of the store are one long task. A word still
+  // waiting for its task when the line stops is not told.
+  export const apart = (line: sources.Holds<readonly Given[]>): sources.Holds<readonly Given[]> => (syncing, ask, send) => {
+    let ended = false
+    const stop = line(syncing, ask, input => void setTimeout(() => ended || send(input)))
+    return () => ((ended = true), stop())
+  }
 
   // What a store of `actor` is opened as.
   export const who = (actor: string | null, signs: Signs): Who =>
