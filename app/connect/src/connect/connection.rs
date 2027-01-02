@@ -11,7 +11,7 @@ use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::account_email::AccountEmail;
-use suzatary_services::plugin::Release;
+use suzatary_services::plugin::{Entry, Release};
 
 const MODEL_KEY: &str = "model";
 
@@ -157,10 +157,19 @@ impl Connection {
     #[must_use]
     pub fn source(&self, declared: &Declared) -> Option<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Proton | Table::Plugin(..), Params::Address(email))
-            | (Table::Plugin(..), Params::Plugin { email, .. }) => {
+            (Table::Proton, Params::Address(email)) => {
                 Some(SourceKey::Mail(AccountEmail::folded(email)))
             }
+            (
+                Table::Plugin(fragment, setup),
+                Params::Address(email) | Params::Plugin { email, .. },
+            ) => match setup.entry {
+                Entry::Mail { .. } => Some(SourceKey::Mail(AccountEmail::folded(email))),
+                Entry::Alone => {
+                    let table = declared.signed_in(&fragment.plugin, email)?;
+                    declared.running(table.name())?.1.key(table.name())
+                }
+            },
             (Table::Link(fragment), Params::Label(label)) => {
                 let (table, role) = declared.running(&fragment.plugin)?;
                 let credential = CredentialName::link(&fragment.plugin, label);
@@ -191,6 +200,11 @@ impl Connection {
                 format!("your {} calendar", label.shown())
             }
             (Table::Link(_), Params::Label(label)) => format!("the {} link", label.shown()),
+            (Table::Plugin(_, setup), Params::Address(email) | Params::Plugin { email, .. })
+                if setup.entry == Entry::Alone && template.group == Group::Calendar =>
+            {
+                format!("{email}'s calendar")
+            }
             (_, Params::Address(email) | Params::Plugin { email, .. }) => email.to_string(),
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
             (_, Params::Sender(sender)) => format!("the Firebase sender {}", sender.as_str()),
@@ -216,11 +230,18 @@ impl Connection {
                 super::catalog::grouped(self.template.group, fragment.plugin.as_str())
             ),
             (Table::Proton, _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
-            (Table::Plugin(fragment, _), _) => format!(
-                "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
-                fragment.plugin,
-                self.key().name
-            ),
+            (Table::Plugin(fragment, setup), _) => match setup.entry {
+                Entry::Mail { .. } => format!(
+                    "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
+                    fragment.plugin,
+                    self.key().name
+                ),
+                Entry::Alone => format!(
+                    "a [[plugins]] table for {} that holds the sign-in of {}",
+                    fragment.plugin,
+                    self.key().name
+                ),
+            },
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
             (Table::Sender, _) => "fcm_sender in [notify]".to_owned(),
             (Table::Always, _) => "nothing: every deployment has one".to_owned(),

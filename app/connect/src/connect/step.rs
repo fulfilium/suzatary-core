@@ -45,10 +45,18 @@ pub enum Step {
     Secret { name: String, help: Words },
     /// A device-code consent of the account's, for the slot.
     Consent { slot: Slot, account: EmailAddress },
-    /// Make the client of the account's authorization-code grant and paste it into its card.
-    Client { account: EmailAddress, help: Words },
-    /// The account's sign-in by authorization code, to the grant its table declares.
-    Grant { account: EmailAddress },
+    /// Make the client of the account's authorization-code grant, in the table of `bundle` that
+    /// holds its sign-in, and paste it into its card.
+    Client {
+        account: EmailAddress,
+        bundle: PluginName,
+        help: Words,
+    },
+    /// The account's sign-in by authorization code, to the grant that table declares.
+    Grant {
+        account: EmailAddress,
+        bundle: PluginName,
+    },
     /// The model's sign-in.
     SignIn,
     /// Only the person can run a command at a terminal on the box.
@@ -116,10 +124,12 @@ impl StepShape {
             },
             StepShape::Client { help, .. } => Step::Client {
                 account: email?.clone(),
+                bundle: plugin?.clone(),
                 help,
             },
             StepShape::Grant => Step::Grant {
                 account: email?.clone(),
+                bundle: plugin?.clone(),
             },
             StepShape::SignIn => Step::SignIn,
             StepShape::Terminal { run, why } => {
@@ -155,7 +165,7 @@ impl Step {
             Step::Client { help, .. } => {
                 format!("make the account's client at its provider ({})", help.label)
             }
-            Step::Grant { account } => format!("sign {account} in from its card"),
+            Step::Grant { account, .. } => format!("sign {account} in from its card"),
             Step::SignIn => "sign the model in from its card".to_owned(),
             Step::Terminal { run, why } => {
                 format!("at a terminal on the box: {} ({why})", run.shown(reach))
@@ -169,15 +179,26 @@ impl Step {
             (Step::Secret { name, help }, _) => {
                 Standing::of_secret(help.called(name), (seen.secret)(name))
             }
-            (Step::Consent { slot, account }, _) if (seen.grants)(account).holds(*slot) => {
+            (Step::Consent { slot, account }, _) if (seen.grants)(None, account).holds(*slot) => {
                 Standing::Kept
             }
             (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
-            (Step::Client { account, help }, _) => Standing::of_secret(
+            (
+                Step::Client {
+                    account,
+                    bundle,
+                    help,
+                },
+                _,
+            ) => Standing::of_secret(
                 help.label.to_string(),
-                (seen.grants)(account).account.client,
+                (seen.grants)(Some(bundle), account).account.client,
             ),
-            (Step::Grant { account }, _) if (seen.grants)(account).account.held => Standing::Kept,
+            (Step::Grant { account, bundle }, _)
+                if (seen.grants)(Some(bundle), account).account.held =>
+            {
+                Standing::Kept
+            }
             (Step::Grant { .. }, _) => Standing::missing("its sign-in"),
             (Step::SignIn | Step::Terminal { .. }, Checked::Once) => Standing::Kept,
             (Step::SignIn, Checked::Never) => Standing::missing("the model's sign-in"),

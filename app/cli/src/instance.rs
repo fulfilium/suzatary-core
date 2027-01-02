@@ -505,8 +505,21 @@ impl Instance {
         Self::of(path, File::read(path)?, env)
     }
 
-    /// Refuse a mail account read by a plugin that no `[[plugins]]` table declares.
+    /// Refuse a mail account read by a plugin that no `[[plugins]]` table declares, and a table
+    /// that names whose sign-in it holds while a mail account names it too.
     fn mail_plugins_declared(path: &Path, mail: &Mail, plugins: &Plugins) -> anyhow::Result<()> {
+        let held_twice = (mail.accounts.plugins()).find(|table| {
+            plugins
+                .named(table)
+                .is_some_and(|held| held.account().is_some())
+        });
+        if let Some(table) = held_twice {
+            bail!(
+                "{}: the [[plugins]] table {table:?} names an account and a mail account is read \
+                 by it",
+                path.display()
+            );
+        }
         match (mail.accounts.plugins()).find(|table| plugins.named(table).is_none()) {
             None => Ok(()),
             Some(unnamed) => bail!(

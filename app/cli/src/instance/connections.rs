@@ -7,7 +7,7 @@ use std::path::Path;
 use suzatary_connect::connect::{Connection, Declared, Fragment, Params, Table};
 use suzatary_connect::settings::EditError;
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_services::plugin::Release;
+use suzatary_services::plugin::{Entry, Release};
 use toml_edit::{DocumentMut, Item};
 
 use super::text::{
@@ -98,9 +98,18 @@ pub(crate) fn remove(
     let key = connection.key();
     match &connection.template().table {
         Table::Proton => take_account(&mut doc, &key.name)?,
-        Table::Plugin(..) => {
-            let read_by = before.table_of(&key.name).map(str::to_owned);
-            take_account(&mut doc, &key.name)?;
+        Table::Plugin(fragment, account) => {
+            let read_by = match (&account.entry, connection.params()) {
+                (Entry::Mail { .. }, _) => {
+                    let read_by = before.table_of(&key.name).map(str::to_owned);
+                    take_account(&mut doc, &key.name)?;
+                    read_by
+                }
+                (Entry::Alone, Params::Address(email) | Params::Plugin { email, .. }) => before
+                    .signed_in(&fragment.plugin, email)
+                    .map(|held| held.name().to_string()),
+                (Entry::Alone, _) => None,
+            };
             let plugins = plugins_mut(&mut doc)?;
             plugins.retain(|held| read_by.as_deref().is_none_or(|table| !named(held, table)));
         }
@@ -176,7 +185,8 @@ fn take_account(doc: &mut DocumentMut, email: &str) -> Result<(), EditError> {
     Ok(())
 }
 
-/// Appends the `[[plugins]]` table of a plugin account and the roster entry that names it.
+/// Appends the `[[plugins]]` table of an account's sign-in, and for mail the roster entry that
+/// names it.
 fn add_plugin_account(
     doc: &mut DocumentMut,
     (before, release): (&Declared, &Release),
@@ -185,7 +195,7 @@ fn add_plugin_account(
 ) -> Result<(), EditError> {
     let table = (before.new_table(&fragment.plugin))
         .ok_or_else(|| not_a("plugins", "list with room for another table"))?;
-    let plugin = fragment.account_table(release, account, (&table, choice))?;
+    let plugin = fragment.account_table(release, account, (&table, choice), email)?;
     let listed = toml::Table::from_iter([(
         "plugins".to_owned(),
         toml::Value::Array(vec![toml::Value::Table(plugin)]),
@@ -199,15 +209,19 @@ fn add_plugin_account(
         .and_then(|tables| tables.get(0))
         .ok_or_else(|| not_a("plugins", "list of tables"))?;
     plugins_mut(doc)?.push(first.clone());
-    let entry = Fragment::account_entry(&table, email, account.kept_for(choice));
-    let entry =
-        toml::to_string(&entry).map_err(|failed| EditError::Malformed(failed.to_string()))?;
-    append(
-        table_mut(doc, "mail")?,
-        "accounts",
-        parse(&entry)?.as_table().clone(),
-    )?;
-    Ok(())
+    match account.entry {
+        Entry::Mail { .. } => {
+            let entry = Fragment::account_entry(&table, email, account.kept_for(choice));
+            let entry = toml::to_string(&entry)
+                .map_err(|failed| EditError::Malformed(failed.to_string()))?;
+            append(
+                table_mut(doc, "mail")?,
+                "accounts",
+                parse(&entry)?.as_table().clone(),
+            )
+        }
+        Entry::Alone => Ok(()),
+    }
 }
 
 fn written(path: &Path, doc: &DocumentMut, expected: &Declared) -> Result<String, EditError> {

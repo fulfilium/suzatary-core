@@ -2137,6 +2137,7 @@ mod tests {
                     secrets,
                     &self.settables,
                     &self.accounts,
+                    &[],
                 ),
                 suzatary_cards::settings::overview::Registers {
                     health: &suzatary_health::health::Healths::default(),
