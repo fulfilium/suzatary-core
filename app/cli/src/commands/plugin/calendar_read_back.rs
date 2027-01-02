@@ -15,6 +15,7 @@ use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
 use suzatary_secretary::secretary::keep::{Due, Evidence, OnClosed};
 use suzatary_services::plugin::Manifest;
@@ -107,6 +108,20 @@ fn evidence(card: &Card) -> Evidence {
     )
 }
 
+/// Whether `table` is the one that reads `account`'s calendar: the one on its mail's grant, or
+/// else the one signed in for its address.
+fn reads_of(
+    provider: Provider,
+    table: &Manifest,
+    account: &MailAccount,
+    tables: &[Manifest],
+) -> bool {
+    match provider.calendar_table(&account.sync, tables) {
+        Some(reader) => reader.name() == table.name(),
+        None => table.account() == Some(&AccountEmail::folded(account.email.address())),
+    }
+}
+
 /// After a sync of the calendar table `table` whose read began at `began` and was stored: judge
 /// each calendar card a tap sent into the span the read lists, and keep the upkeep chain's row of
 /// each true to it. The lines say what could not be done.
@@ -119,10 +134,7 @@ pub(crate) fn read_back(
         return Vec::new();
     };
     let accounts: Vec<&MailAccount> = (instance.mail.accounts.accounts().iter())
-        .filter(|account| {
-            (provider.calendar_table(&account.sync, &instance.plugins.manifests))
-                .is_some_and(|reader| reader.name() == table.name())
-        })
+        .filter(|account| reads_of(provider, table, account, &instance.plugins.manifests))
         .collect();
     if accounts.is_empty() {
         return Vec::new();
@@ -161,5 +173,68 @@ pub(crate) fn read_back(
     match crate::commands::secretary::keep(instance, &reading, OnClosed::Stays) {
         Ok(()) => Vec::new(),
         Err(unkept) => said(format!("its missing events were not filed: {unkept}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use suzatary_mail::mail::account::{ByPlugin, Sync};
+    use suzatary_mail::mail::folders::Folders;
+
+    use super::*;
+
+    fn table(name: &str, more: &str) -> Manifest {
+        let upper = name.to_uppercase();
+        let text = format!(
+            r#"
+            name = "{name}"
+            from = "data:plugins/{name}"
+            component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            origins = ["https://www.googleapis.com"]
+            {more}
+            [[grants]]
+            name = "PLUGIN_{upper}_ACCOUNT"
+            purpose = ["read"]
+            parts = ["calendar"]
+            origin = "https://www.googleapis.com"
+            paths = ["/calendar/v3/"]
+            [grants.flow]
+            kind = "auth-code"
+            authorize = "https://auth.example.test/authorize"
+            token = "https://auth.example.test/token"
+            client-id = "PLUGIN_{upper}_CLIENT_ID"
+            client-secret = "PLUGIN_{upper}_CLIENT_SECRET"
+            parts = [{{ name = "calendar", sentence = "its calendar", scopes = ["calendar"] }}]
+            "#
+        );
+        Manifest::from_table(toml::from_str(&text).expect("toml")).expect("a manifest")
+    }
+
+    /// A calendar signed in on its own, on no grant of its mail's, is read back for the account of
+    /// its address, and for no other.
+    #[test]
+    fn a_calendar_signed_in_alone_reads_its_own_account_back() {
+        let account = MailAccount {
+            email: suzatary_testkit::world::mail::account_email("gmail"),
+            subdir: "gmail".to_owned(),
+            sync: Sync::Plugin(ByPlugin {
+                plugin: "gmail".to_owned(),
+                inbox_folders: Folders::inbox(),
+                kept_folders: Vec::new(),
+            }),
+        };
+        let tables = [
+            table(
+                "googlecalendar",
+                &format!("account = {:?}", account.email.as_str()),
+            ),
+            table("googlecalendar2", "account = \"bea@example.test\""),
+        ];
+        let read = tables
+            .iter()
+            .map(|held| reads_of(Provider::Google, held, &account, &tables))
+            .collect::<Vec<_>>();
+        assert_eq!(read, vec![true, false]);
     }
 }
