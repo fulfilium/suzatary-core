@@ -402,10 +402,7 @@ mod tests {
         );
         let decided = |decision: &Decision| {
             serde_json::to_value(suzatary_mail::mail::MailRow {
-                date: Some(
-                    suzatary_base::capability::Datetime::new(2026, 9, 1, 8, 30, 0, 0)
-                        .expect("a real instant"),
-                ),
+                date: "2026-09-01T08:30:00Z".parse().ok(),
                 disposition: Disposed::from(decision),
                 ..row.clone()
             })

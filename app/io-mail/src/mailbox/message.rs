@@ -19,6 +19,10 @@ pub struct NotmuchMessage {
     pub matched: bool,
     #[serde(rename = "filename", deserialize_with = "first_file")]
     pub file: PathBuf,
+    /// The instant notmuch read from the `Date:` header, in epoch seconds, by which its `date:`
+    /// search and newest-first sort go. A zone it lacks or cannot read is UTC; a date it cannot
+    /// parse, or one before 1970, is 0.
+    pub timestamp: i64,
     pub tags: Vec<String>,
     pub headers: HashMap<String, String>,
     /// Its MIME tree, absent under `--body=false`.
@@ -124,7 +128,7 @@ mod tests {
         // `~` stands for the byte 0xff, which is never UTF-8.
         let shown = |id: &str, file: &str, subject: &str| {
             format!(
-                r#"[[[{{"id": "{id}", "match": true, "filename": ["{file}"], "tags": [],
+                r#"[[[{{"id": "{id}", "match": true, "filename": ["{file}"], "timestamp": 0, "tags": [],
                        "headers": {{"Subject": "{subject}"}}}}, []]]]"#
             )
             .bytes()

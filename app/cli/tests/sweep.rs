@@ -164,7 +164,7 @@ fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
+            timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
         }))
         .model(propose_completion_script("flightcheckin", "aaaaaaaaaaaa"));
     let policy = common::chain();
@@ -241,7 +241,7 @@ fn a_sweep_the_model_cannot_answer_fails_the_verb() {
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
+            timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
         }))
         .model(FakeModel::saying([]));
     let policy = common::chain();
@@ -331,7 +331,7 @@ fn completing_a_todo_on_what_the_round_never_offered_is_refused_and_proposes_not
                 sender: "noreply@airline.example".to_owned(),
                 subject: "You're checked in".to_owned(),
                 body: "You are checked in for flight UA523.".to_owned(),
-                timestamp: "2026-08-25 09:00:00".to_owned(),
+                timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
             }))
             .model(propose_completion_script(todo, hash));
         let policy = common::chain();
@@ -419,7 +419,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
+            timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
         }))
         .model(propose_completion_script("flightcheckin", "eeeeeeeeeeee"));
     let policy = common::chain();
@@ -529,7 +529,7 @@ fn a_dry_run_counts_the_cards_and_files_none() {
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
+            timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
         }))
         .model(propose_completion_script("flightcheckin", "eeeeeeeeeeee"));
     let policy = common::chain();
@@ -587,7 +587,7 @@ fn the_sweeps_round_is_pinned() {
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
-            timestamp: "2026-08-25 09:00:00".to_owned(),
+            timestamp: "2026-08-25 09:00:00+00:00".to_owned(),
         }))
         .model(FakeModel::saying_owned([
             format!(
@@ -831,7 +831,9 @@ fn sent_message(hash: &str, stood: &Stood, date: &str) -> MailMessage {
             id: format!("{hash}@example.test"),
             sender: stood.person.to_owned(),
             subject: "It is cancelled".to_owned(),
-            date: None,
+            date: chrono::DateTime::parse_from_rfc2822(date)
+                .ok()
+                .map(|at| at.to_utc()),
             container: "inbox".to_owned(),
             account: "ada@example.com".to_owned(),
             disposition: Disposed::Undecided,
@@ -855,7 +857,7 @@ fn stood_mail() -> (FakeMailbox, FakeCorpus) {
         sender: stood.person.to_owned(),
         subject: "It is cancelled".to_owned(),
         body: "It is cancelled.".to_owned(),
-        timestamp: format!("2026-08-{day} 09:00:00"),
+        timestamp: format!("2026-08-{day} 09:00:00+00:00"),
     };
     for stood in &STOOD {
         let first = sent_message("eeeeeeeeeeee", stood, "Wed, 19 Aug 2026 09:00:00 +0000");

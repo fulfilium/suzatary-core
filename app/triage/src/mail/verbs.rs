@@ -1,6 +1,7 @@
 //! What the mechanical mail verbs answer: part of the versioned MCP surface, so field order is
 //! declaration order, absence has one spelling, and `timestamp` is always [`shown_timestamp`]'s.
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 /// One queue or search row: `hash` is what `mark` takes and `id` what `show` takes; they are not
@@ -15,7 +16,7 @@ pub struct Summary {
     pub sender: String,
     /// The Subject, RFC 2047 decoded.
     pub title: String,
-    /// `null` when the `Date:` header would not parse.
+    /// `null` when the `Date:` header would not parse; see [`shown_timestamp`].
     pub timestamp: Option<String>,
     pub container: String,
     /// One message on three accounts is one row with `sources: 3`.
@@ -102,56 +103,20 @@ pub struct NoiseAdded {
     pub noise_added: String,
 }
 
-/// A parsed `Date:` header as `YYYY-MM-DD HH:MM:SS[±HH:MM]` (a space, not a `T`);
-/// `offset_minutes` is `None` for no resolvable zone, `-0000` ("unknown") included.
+/// An instant as a model reads it, `YYYY-MM-DD HH:MM:SS+00:00` (a space, not a `T`): in UTC, and
+/// saying so.
 #[must_use]
-pub fn shown_timestamp(
-    year: i32,
-    month: u32,
-    day: u32,
-    hour: u32,
-    minute: u32,
-    second: u32,
-    offset_minutes: Option<i32>,
-) -> String {
-    let naive = format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}");
-    match offset_minutes {
-        None => naive,
-        Some(offset) => {
-            let sign = if offset < 0 { '-' } else { '+' };
-            let magnitude = offset.abs();
-            format!("{naive}{sign}{:02}:{:02}", magnitude / 60, magnitude % 60)
-        }
-    }
+pub fn shown_timestamp(at: DateTime<Utc>) -> String {
+    at.format("%Y-%m-%d %H:%M:%S+00:00").to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A space, not a `T`, and the offset is `±HH:MM`.
     #[test]
-    fn a_timestamp_is_cpythons_str_and_not_an_iso_spelling() {
-        assert_eq!(
-            shown_timestamp(2026, 9, 1, 14, 22, 33, Some(-4 * 60)),
-            "2026-09-01 14:22:33-04:00"
-        );
-        assert_eq!(
-            shown_timestamp(2026, 9, 1, 14, 22, 33, Some(0)),
-            "2026-09-01 14:22:33+00:00"
-        );
-        assert_eq!(
-            shown_timestamp(2026, 9, 1, 14, 22, 33, Some(5 * 60 + 30)),
-            "2026-09-01 14:22:33+05:30"
-        );
-        assert_eq!(
-            shown_timestamp(2026, 9, 1, 14, 22, 33, None),
-            "2026-09-01 14:22:33"
-        );
-        // Padded, so the strings sort.
-        assert_eq!(
-            shown_timestamp(2026, 1, 2, 3, 4, 5, None),
-            "2026-01-02 03:04:05"
-        );
+    fn a_timestamp_says_its_zone() {
+        let at = DateTime::from_timestamp(1_678_146_420, 0).expect("an instant");
+        assert_eq!(shown_timestamp(at), "2023-03-06 23:47:00+00:00");
     }
 }

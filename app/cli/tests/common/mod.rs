@@ -812,7 +812,7 @@ impl Mailbox for FakeMailbox {
         &self,
         _account: Option<&str>,
         _limit: usize,
-        _before: Option<Datetime>,
+        _before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Ok(self.rows.clone())
     }
@@ -822,7 +822,7 @@ impl Mailbox for FakeMailbox {
         _query: &Query,
         _account: Option<&str>,
         _limit: usize,
-        _before: Option<Datetime>,
+        _before: Option<suzatary_mail::mail::Cursor>,
     ) -> Result<Vec<MailRow>, MailError> {
         Ok(self.rows.clone())
     }

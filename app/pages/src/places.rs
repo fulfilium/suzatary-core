@@ -118,7 +118,7 @@ pub(crate) enum Question<'a> {
     Inbox {
         /// `""` for every one.
         account: &'a str,
-        /// The oldest row's instant already shown; the box answers older rows. `""` for the
+        /// The last row shown, as its cursor; the box answers the rows after it. `""` for the
         /// newest.
         before: &'a str,
     },

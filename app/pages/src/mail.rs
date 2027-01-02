@@ -5,8 +5,7 @@ use components::{Answered, Chosen, Go, Title, button, button_unavailable, choice
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
-use suzatary_base::capability::Datetime;
-use suzatary_mail::mail::{Disposed, MailRow};
+use suzatary_mail::mail::{Cursor, Disposed, MailRow};
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::gap::Mark;
@@ -56,21 +55,22 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: More, Cancel, Reread);
 
-/// What Load more asks: the mail before the date of the last row shown.
+/// What Load more asks: the mail after the last row shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum More {
-    Open { before: Datetime },
-    Asking { before: Datetime },
-    Failed { before: Datetime, why: String },
+    Open { before: Cursor },
+    Asking { before: Cursor },
+    Failed { before: Cursor, why: String },
     Ended,
 }
 
 impl More {
-    /// The box lists mail without a date last and pages by date, so nothing can be asked after such
-    /// a row, nor after a page that came back short.
+    /// A page comes back short only when the list ends with it.
     fn after(page: &[MailRow]) -> More {
-        match page.last().and_then(|r| r.date) {
-            Some(before) if page.len() >= PAGE => More::Open { before },
+        match page.last() {
+            Some(last) if page.len() >= PAGE => More::Open {
+                before: last.cursor(),
+            },
             Some(_) | None => More::Ended,
         }
     }
@@ -200,13 +200,15 @@ impl Program for Mail {
                 }
                 .href(),
             }],
-            Msg::More => match m.more {
+            Msg::More => match &m.more {
                 More::Asking { .. } | More::Ended => Vec::new(),
                 More::Open { before } | More::Failed { before, .. } => {
+                    let before = before.clone();
+                    let path = question(&m.flags, &before.to_string()).path();
                     m.more = More::Asking { before };
                     vec![Effect::Get {
                         ask: Ask::More { after: m.last() },
-                        path: question(&m.flags, &before.isoformat()).path(),
+                        path,
                     }]
                 }
             },
@@ -325,8 +327,11 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 }
             }
             Err(why) => {
-                if let More::Asking { before } = m.more {
-                    m.more = More::Failed { before, why };
+                if let More::Asking { before } = &m.more {
+                    m.more = More::Failed {
+                        before: before.clone(),
+                        why,
+                    };
                 }
             }
         },

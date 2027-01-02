@@ -54,7 +54,7 @@ pub(crate) fn sender(row: &MailRow) -> Option<String> {
 /// On the owner's clock; none when its Date would not parse.
 #[must_use]
 pub(crate) fn arrived(offsets: &[Offset], row: &MailRow) -> Option<String> {
-    row.date.map(|d| minute(offsets, &d.isoformat()))
+    row.date.map(|d| minute(offsets, &d.to_rfc3339()))
 }
 
 #[must_use]
