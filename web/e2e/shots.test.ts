@@ -1971,8 +1971,13 @@ const SHOTS: readonly Shot[] = [
   {
     name: "conversation-looks",
     hash: "#/secretary/looks",
-    ready: `document.querySelectorAll("#view .proposal").length === 4`,
+    ready: `document.querySelectorAll("#view .cardline").length === 4`,
     base: WRITE_BASE,
+    // Each look is over, so on its line: the picture is of the cards.
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelectorAll('#view .cardline .prosopon-unfolds-title[aria-expanded="false"]').forEach((line) => line.click())`);
+      await page.waitFor(`document.querySelectorAll("#view .proposal").length === 4`, { timeout: 8000 });
+    },
   },
   /** A row with a long title and long last words, among the rows of the others: each is a line. */
   {

@@ -283,8 +283,9 @@ pub struct StoreFrame {
     pub heads: Vec<String>,
 }
 
-/// One frame of `GET /api/overview/events`: what the overview reads of the box's own registers, as
-/// a digest. A page asks for the overview again when the digest differs from the last it heard.
+/// One frame of `GET /api/overview/events`: what the overview reads of the instance file's tables
+/// and the box's own registers, as a digest. A page asks for the overview again when the digest
+/// differs from the last it heard.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct OverviewFrame {
     pub digest: String,

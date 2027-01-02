@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.67] - 2027-01-02
+
+- Completes `calendaronly`: You can connect a Google calendar when your mail is somewhere else
+
+### Added
+- You can connect a Google calendar when your mail is somewhere else, by signing in with Google.
+
+### Fixed
+- A device that already has the Inbox no longer sends all of it back to the box each time it opens.
+
 ## [2.2.66] - 2027-01-02
 
 ### Changed
