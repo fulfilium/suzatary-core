@@ -3531,8 +3531,8 @@ fn test_ledger(root: &Path) -> suzatary_io_local::state::Ledger {
 }
 
 /// Subscribe synchronously: `.call()` returns once the headers arrive, which for
-/// `Sse::into_response()` is after `Workers::subscribe` ran, so a later [`said`] cannot race the
-/// subscription.
+/// `Sse::into_response()` is after the handler ran, so a later [`say`] cannot race a
+/// subscription the handler made.
 #[must_use]
 pub fn subscribe(url: &str) -> std::sync::mpsc::Receiver<String> {
     let response = agent().get(url).call().expect("the stream connects");

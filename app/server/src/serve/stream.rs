@@ -124,18 +124,10 @@ fn overview_digest(
     words: &PhoneWords,
 ) -> Result<String, StoreError> {
     let phones = suzatary_signatures::devices::everyone(devices)?;
+    let stored = (sources.healths()?, models.healths()?, phones, words.all()?);
     // Tables that print the same move no digest, so a file that changed in nothing they hold is
     // not reread. Every collection in them prints in one order.
-    let printed = format!(
-        "{:?}",
-        (
-            &*locks::read(live),
-            sources.healths()?,
-            models.healths()?,
-            phones,
-            words.all()?
-        )
-    );
+    let printed = format!("{:?}", (&*locks::read(live), stored));
     Ok(hex::encode(Sha256::digest(printed)))
 }
 
