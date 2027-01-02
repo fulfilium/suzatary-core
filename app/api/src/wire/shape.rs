@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 /// One TypeScript type former among those ts-rs prints: the JSON values of that type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Shape {
+pub(crate) enum Shape {
     Str,
     Num,
     Bool,
@@ -35,7 +35,7 @@ pub enum Shape {
 
 /// A field of an [`Shape::Object`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Field {
+pub(crate) struct Field {
     pub name: String,
     pub shape: Shape,
     /// `a?: A`: it may be left out.
@@ -271,7 +271,7 @@ impl Parser {
 }
 
 /// `type Name = …;`, as ts-rs's `decl` prints it, read as its name and shape.
-pub fn declaration(text: &str) -> Result<(String, Shape), ShapeError> {
+pub(crate) fn declaration(text: &str) -> Result<(String, Shape), ShapeError> {
     let mut parser = Parser {
         tokens: tokens(text)?.into_iter().peekable(),
     };
@@ -294,14 +294,14 @@ pub fn declaration(text: &str) -> Result<(String, Shape), ShapeError> {
 }
 
 /// One file of decoders: what it says of itself, the file of its types, and the namespace it exports.
-pub struct Module<'a> {
+pub(crate) struct Module<'a> {
     pub comment: &'a str,
     pub types: &'a str,
     pub namespace: &'a str,
 }
 
 /// The names another file of decoders already holds, and the namespace that file exports.
-pub struct Held<'a> {
+pub(crate) struct Held<'a> {
     pub namespace: &'a str,
     pub names: BTreeSet<&'a str>,
 }
@@ -316,7 +316,7 @@ pub struct Held<'a> {
 /// A declaration [`declaration`] cannot read, an answer or a name the declarations lack, or a
 /// type with no decoder: a field that may be missing (a missing field is a break) or a tagged sum
 /// with no name to give `d.sum`.
-pub fn decoders<'a>(
+pub(crate) fn decoders<'a>(
     module: &Module<'_>,
     held: &[Held<'a>],
     declarations: impl IntoIterator<Item = &'a str>,
@@ -360,7 +360,7 @@ pub fn decoders<'a>(
 
 /// Where `value`, read as the declared `name`, holds a map: at each path its keys are its data,
 /// never fields, so a key left out or added is not a field missing or extra.
-pub fn maps<'a>(
+pub(crate) fn maps<'a>(
     declarations: impl IntoIterator<Item = &'a str>,
     name: &str,
     value: &serde_json::Value,
@@ -389,7 +389,7 @@ pub fn maps<'a>(
 }
 
 /// Every alias a shape names, at any depth.
-pub fn names<'a>(shape: &'a Shape, out: &mut Vec<&'a str>) {
+pub(crate) fn names<'a>(shape: &'a Shape, out: &mut Vec<&'a str>) {
     match shape {
         Shape::Named(name) => out.push(name),
         Shape::Array(inner) | Shape::Record(inner) => names(inner, out),
