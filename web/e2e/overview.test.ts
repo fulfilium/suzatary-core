@@ -174,8 +174,14 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(FIXTURE_VALUE), false, `a response carried the value: ${exchange.url}`);
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "the value never reached the page");
 
-  // The card is answered once, so its conversation page is read in the scene that answered it.
+  // The card is answered once, so its conversation page is read in the scene that answered it. It is over there:
+  // one line, which says how it ended and opens to the card.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/setup`);
+  await app.page.waitFor(
+    `[...document.querySelectorAll(".cardline .prosopon-unfolds-fact")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
+    { timeout: 15000 },
+  );
+  await app.page.click(".cardline .prosopon-unfolds-title");
   await app.page.waitFor(
     `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
     { timeout: 15000 },
