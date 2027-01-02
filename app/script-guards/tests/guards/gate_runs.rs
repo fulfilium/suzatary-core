@@ -976,7 +976,7 @@ fn merge_gate_keys_the_ignored_counterexamples_and_the_time_zone() {
 fn units_fixture(gate: &Gate) {
     gate.write(
         "app/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"services\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\", \"plugin-fence\", \"tooling\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"services\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\", \"plugin-fence\", \"tooling\", \"connect\"]\n",
     );
     for (dir, name, dep) in [
         ("stores", "suzatary-stores", ""),
@@ -991,6 +991,7 @@ fn units_fixture(gate: &Gate) {
         ("plugin", "suzatary-plugin", ""),
         ("plugin-fence", "suzatary-plugin-fence", ""),
         ("tooling", "suzatary-tooling", ""),
+        ("connect", "suzatary-connect", ""),
         (
             "io-sources",
             "suzatary-io-sources",
