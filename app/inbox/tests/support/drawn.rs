@@ -84,5 +84,23 @@ pub fn a_response() -> impl Strategy<Value = Responded> {
             }
         }),
         reason.prop_map(|what| Responded::Withdrawn(Withdrawal::DoneElsewhere { what })),
+        (1..4_u32, reason, "b[12]").prop_map(|(attempt, reason, version)| Responded::Tried {
+            attempt,
+            tried: Tried::Fault {
+                reason,
+                version,
+                noted: String::new(),
+            }
+        }),
+        (1..4_u32, reason).prop_map(|(attempt, why)| Responded::Tried {
+            attempt,
+            tried: Tried::Told {
+                why,
+                instead: "Say which one you meant.".to_owned(),
+            }
+        }),
+        "q[0-9]".prop_map(|by| Responded::Withdrawn(Withdrawal::WrittenAgain {
+            by: inbox::ProposalId::new(by).expect("an id"),
+        })),
     ]
 }

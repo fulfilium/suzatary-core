@@ -45,11 +45,17 @@ pub fn refused(
             tried:
                 Tried::NotSent { .. }
                 | Tried::Lacks { .. }
-                | Tried::Refused { .. }
-                | Tried::Unfinished { .. },
+                | Tried::Unfinished { .. }
+                | Tried::Told { .. },
             ..
         }) => conflict(format!(
             "proposal {index} waits on the owner's tap; only they can answer it"
+        )),
+        Some(Responded::Tried {
+            tried: Tried::Refused { reason } | Tried::Fault { reason, .. },
+            ..
+        }) => conflict(format!(
+            "the box could not perform proposal {index}: {reason}"
         )),
         Some(Responded::Done(Done::MayHaveGone { .. }) | Responded::Checked(_)) => gone(),
         Some(Responded::Tried {
@@ -82,9 +88,9 @@ pub fn refused(
             conflict(format!("proposal {index} was already performed"))
         }
         Some(Responded::Dismissed { .. }) => conflict(format!("proposal {index} was dismissed")),
-        Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
-            conflict(format!("proposal {index} was replaced by a later one"))
-        }
+        Some(Responded::Withdrawn(
+            Withdrawal::Superseded | Withdrawal::Replaced { .. } | Withdrawal::WrittenAgain { .. },
+        )) => conflict(format!("proposal {index} was replaced by a later one")),
         Some(Responded::Withdrawn(Withdrawal::NoLongerNeeded { .. })) => {
             conflict(format!("proposal {index} was withdrawn"))
         }

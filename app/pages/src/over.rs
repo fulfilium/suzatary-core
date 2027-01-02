@@ -30,6 +30,8 @@ pub(crate) fn lies(row: &ProposalRow) -> Lies {
         | ProposalState::Started
         | ProposalState::Failed
         | ProposalState::Refused
+        | ProposalState::Fault
+        | ProposalState::Told
         | ProposalState::Unfinished => Lies::Whole,
         ProposalState::Sent
         | ProposalState::Applied

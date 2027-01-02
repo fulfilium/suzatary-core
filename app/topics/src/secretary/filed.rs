@@ -10,8 +10,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_conversations::secretary::store::{Asking, Entry, Kind};
 use suzatary_inbox::secretary::acts::Act;
-use suzatary_inbox::secretary::changes::{self, Act as TodoAct, Building, Changeset};
-use suzatary_inbox::secretary::correction::Correction;
+use suzatary_inbox::secretary::changes::{Act as TodoAct, Changeset};
 use suzatary_inbox::secretary::episode::Episode;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -20,9 +19,9 @@ use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
+use suzatary_inbox::secretary::turn::Turn;
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::transcript;
-use suzatary_signatures::believed::Preview;
 use suzatary_store::store::{Prodrome, StoreError};
 
 /// Where a proposal is drawn: its card's index in the conversation it was filed in.
@@ -177,7 +176,7 @@ fn file_held(
         Filed::Drawn(index)
     };
     if let Card::InPlaceOf(old) = card {
-        inbox::withdraw_held(inbox, &old.id, &by, at, Withdrawal::Superseded)?;
+        inbox::withdraw_held(inbox, &old.id, &by, at, old.superseded(object.clone()))?;
     }
     Ok((filed, object))
 }
@@ -189,7 +188,7 @@ pub fn triage_conversation() -> ConversationId {
 }
 
 /// The triage agent's one door into the Inbox: it files a changeset or a box act as the agent's
-/// card, or corrects one that waits, and does nothing else, so a verb holding it can ask the owner
+/// card, and does nothing else, so a verb holding it can ask the owner
 /// and never answer for the owner.
 #[derive(Clone, Copy)]
 pub struct TriageCards<'a> {
@@ -374,49 +373,6 @@ impl<'a> TriageCards<'a> {
         })
     }
 
-    /// Puts the corrected card in the place of `card`, which waits for the same tap.
-    ///
-    /// A card is corrected once until the agent adds to it: only a correction revises a card
-    /// without adding an act, so such a card is one already.
-    ///
-    /// # Errors
-    /// [`standing_card`]'s, [`Correction::of`]'s and the tap's own refusals;
-    /// [`Refusal::conflict`] for a card that is a correction already; and the stores' failures.
-    pub fn correct(
-        &self,
-        at: Datetime,
-        card: &ProposalRef,
-        correction: &Correction,
-        chain: &Preview,
-        building: &Building<'_>,
-    ) -> Result<ProposalRef, Refusal> {
-        let _held = self.inbox.locked()?;
-        let fold = inbox::fold(self.inbox)?;
-        let (old, standing) = standing_card(&fold, card)?;
-        let drawn = conversations::read(self.conversations, &card.conversation)?.proposals;
-        if corrects(&fold, &drawn, card, standing) {
-            return Err(Refusal::conflict(format!(
-                "{card} is a correction already, and nothing was added to it since: leave it, or \
-                 withdraw it"
-            )));
-        }
-        let (changeset, reasons) = correction.of(standing, &old.asked.reasons, chain, building)?;
-        changes::events_of(&changeset, chain, building)?;
-        let serves = old.asked.price.serves().cloned();
-        let (filed, _) = self.carded(
-            at,
-            &card.conversation,
-            changeset,
-            reasons,
-            serves,
-            Some(old),
-        )?;
-        Ok(ProposalRef {
-            conversation: card.conversation.clone(),
-            index: filed.index(),
-        })
-    }
-
     /// The agent's card, in the place of `old` where there is one. Under the inbox's hold.
     fn carded(
         &self,
@@ -445,44 +401,121 @@ impl<'a> TriageCards<'a> {
     }
 }
 
-/// The triage agent's card `card`, which nobody has answered.
+/// Puts the card that `write` makes of `card` in its place, in the same conversation and by the same
+/// proposer. What it asks of the owner is
+/// [`Origin`](suzatary_inbox::secretary::turn::Origin)'s to say.
+///
+/// A waiting card is corrected once until the agent adds to it: only a correction revises a card
+/// without adding an act, so such a card is one already. A refused card is written again once.
+///
+/// # Errors
+/// [`reviewed`]'s and `write`'s; [`Refusal::conflict`] for a card that was written over already;
+/// [`Refusal::bad_request`] for a waiting card left as it is; and the stores' failures.
+pub fn correct(
+    conversations: conversations::Conversations<'_>,
+    inbox: &dyn Prodrome<InboxEvent>,
+    at: Datetime,
+    card: &ProposalRef,
+    write: impl FnOnce(&inbox::Object) -> Result<(Proposal, Reasons), Refusal>,
+) -> Result<ProposalRef, Refusal> {
+    let _held = inbox.locked()?;
+    let fold = inbox::fold(inbox)?;
+    let old = reviewed(&fold, card)?;
+    let refused = old.turn() == Turn::Secretary;
+    if refused && !old.rewritable() {
+        return Err(Refusal::conflict(format!(
+            "{card} was written again already, and the box refused it again: tell the owner with \
+             `triage_withdraw` and `instead`"
+        )));
+    }
+    if !refused {
+        let drawn = conversations::read(conversations, &card.conversation)?.proposals;
+        if corrects(&fold, &drawn, old) {
+            return Err(Refusal::conflict(format!(
+                "{card} is a correction already, and nothing was added to it since: leave it, or \
+                 withdraw it"
+            )));
+        }
+    }
+    let (proposal, reasons) = write(old)?;
+    if !refused && proposal == old.asked.proposal && reasons == old.asked.reasons {
+        return Err(Refusal::bad_request("this corrects nothing on the card"));
+    }
+    let (filed, _) = file_held(
+        conversations,
+        inbox,
+        &[],
+        at,
+        Filing {
+            conversation: &card.conversation,
+            proposer: old.asked.proposer.clone(),
+            proposal,
+            reasons,
+            serves: old.asked.price.serves().cloned(),
+            revises: Some(card.index),
+        },
+        Card::InPlaceOf(old),
+    )?;
+    Ok(ProposalRef {
+        conversation: card.conversation.clone(),
+        index: filed.index(),
+    })
+}
+
+/// Whether the secretary's review settles `object`: an open card of the triage agent's, or any card
+/// the box refused.
+#[must_use]
+pub fn in_review(object: &inbox::Object) -> bool {
+    match object.turn() {
+        Turn::Secretary => true,
+        Turn::Person => triage_card(object).is_some(),
+        Turn::Box | Turn::Nobody => false,
+    }
+}
+
+/// `card`, where the secretary may settle it: one of the triage agent's that nobody has answered,
+/// or one the box refused.
 ///
 /// # Errors
 /// [`Refusal::not_found`] for any other card.
-pub fn standing_card<'f>(
+pub fn reviewed<'f>(
     fold: &'f inbox::Fold,
     card: &ProposalRef,
-) -> Result<(&'f inbox::Object, &'f Changeset), Refusal> {
+) -> Result<&'f inbox::Object, Refusal> {
     fold.objects()
         .find(|object| object.asked.asked == *card)
-        .filter(|object| object.unanswered())
-        .and_then(|object| triage_card(object).map(|changeset| (object, changeset)))
+        .filter(|object| {
+            object.turn() == Turn::Secretary
+                || (object.unanswered() && triage_card(object).is_some())
+        })
         .ok_or_else(|| {
             Refusal::not_found(format!(
-                "{card} is no card of the triage agent's that nobody has answered"
+                "{card} is no card of the triage agent's that nobody has answered, and no card \
+                 the box refused"
             ))
         })
 }
 
-/// Whether `card`, which holds `standing`, revises a card without adding an act to it.
-fn corrects(
-    fold: &inbox::Fold,
-    drawn: &[Asking],
-    card: &ProposalRef,
-    standing: &Changeset,
-) -> bool {
-    drawn
+/// Whether `card` revises a card without adding an act to it.
+fn corrects(fold: &inbox::Fold, drawn: &[Asking], card: &inbox::Object) -> bool {
+    let ProposalRef {
+        conversation,
+        index,
+    } = &card.asked.asked;
+    let revised = drawn
         .iter()
-        .find(|line| line.index == card.index)
+        .find(|line| line.index == *index)
         .and_then(|line| line.revises)
         .and_then(|revised| {
             fold.objects().find(|object| {
                 object.asked.asked.index == revised
-                    && object.asked.asked.conversation == card.conversation
+                    && object.asked.asked.conversation == *conversation
             })
         })
-        .and_then(triage_card)
-        .is_some_and(|revised| standing.acts().len() <= revised.acts().len())
+        .and_then(triage_card);
+    revised
+        .zip(triage_card(card))
+        .is_some_and(|(revised, standing)| standing.acts().len() <= revised.acts().len())
 }
 
 /// `conversation`, one the box keeps for `proposer`'s cards, opened under `title` unless it is
@@ -666,6 +699,10 @@ fn standing_for<'f>(
         let (Reached::Own(card) | Reached::Replacement(card)) = *reached;
         match withdrawal(&card.reading)? {
             Withdrawal::Replaced { by } => drawn_as(by).map(Reached::Replacement),
+            Withdrawal::WrittenAgain { by } => fold.get(by).map(|new| match reached {
+                Reached::Own(_) => Reached::Own(new),
+                Reached::Replacement(_) => Reached::Replacement(new),
+            }),
             Withdrawal::Superseded => {
                 let old = &card.asked.asked;
                 let revision = drawn.iter().find(|line| line.revises == Some(old.index))?;

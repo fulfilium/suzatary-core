@@ -16,7 +16,7 @@ use suzatary_held::mail_error::MailError;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::proposer::Proposer;
-use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
+use suzatary_inbox::secretary::responded::Responded;
 use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_memory::secretary::memory;
 use suzatary_topics::secretary::filed::{Filed, Filing};
@@ -161,7 +161,7 @@ pub fn propose(
         Some(round) => reasons.clone().citing(Reference::Target(round)),
         None => reasons.clone(),
     };
-    let (filed, _) = suzatary_topics::secretary::filed::file(
+    let (filed, object) = suzatary_topics::secretary::filed::file(
         caps.conversations,
         caps.inbox,
         &chains.iter().map(super::Bound::chain).collect::<Vec<_>>(),
@@ -186,7 +186,7 @@ pub fn propose(
                 &standing.object.id,
                 &transcript::writer(),
                 caps.clock.now(),
-                Withdrawal::Superseded,
+                standing.object.superseded(object),
             )?;
         }
         // A remember card files with no `revises`, under the memory's hold, so this never runs

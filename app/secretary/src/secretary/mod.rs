@@ -14,6 +14,7 @@ pub mod briefs;
 mod call;
 pub mod conditions;
 pub mod daily;
+pub mod faults;
 pub(crate) mod file_query;
 pub mod file_search;
 pub mod gate;

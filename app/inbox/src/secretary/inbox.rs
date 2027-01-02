@@ -29,6 +29,7 @@ use crate::secretary::proposer::Proposer;
 use crate::secretary::responded::{Done, Performed, ReadFields, Responded, Tried, Withdrawal};
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
+use crate::secretary::turn::{Origin, Turn, Yes};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, Sum};
 use suzatary_base::reference::{ProposalRef, TodoRef};
 use suzatary_base::refusal::Refusal;
@@ -370,6 +371,9 @@ pub struct Object {
     pub reading: Reading,
     /// The taps of its tap register that no response answers: what the executor performs.
     pub taps: Vec<TapHeld>,
+    /// The yes this content was given, once the box has answered it.
+    pub yes: Option<Yes>,
+    pub origin: Origin,
     /// Its askings' price (`Least` of each), unlinked; an error costs only this proposal.
     pub price: Result<Term, FplError>,
 }
@@ -581,8 +585,30 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         under,
         reading,
         taps: unanswered_taps(stream, &registers),
+        yes: yes(stream, &registers),
+        origin: Origin::New,
         price,
     })
+}
+
+/// The last tap that asked for what the card asks now and that a response descends from. A tap
+/// under an earlier asking is a yes to that asking.
+fn yes(stream: &[Stamp<InboxEvent>], registers: &InboxRegisters<'_>) -> Option<Yes> {
+    let asked = registers.content.reading::<ContentRegister>();
+    stream
+        .iter()
+        .rev()
+        .filter(|tap| matches!(&tap.event.said, Said::Tapped(answer) if answer.performs()))
+        .filter(|tap| asked.iter().all(|asked| tap.descends(asked)))
+        .find_map(|tap| {
+            let answered = stream
+                .iter()
+                .find(|later| responded(later).is_some() && later.descends(tap))?;
+            Some(Yes {
+                by: tap.event.actor.clone(),
+                at: tap.event.at.min(answered.event.at),
+            })
+        })
 }
 
 /// The box's writes that no later write of the box descends from, and the others.
@@ -653,7 +679,35 @@ impl Fold {
                 }
             }
         }
+        for (again, origin) in fold.origins() {
+            if let Some(object) = fold.objects.get_mut(&again) {
+                object.origin = origin;
+            }
+        }
         fold
+    }
+
+    /// Where each card that a refused one was written again as comes from. A card that two were
+    /// written as is the same as neither.
+    fn origins(&self) -> BTreeMap<ProposalId, Origin> {
+        let mut origins = BTreeMap::new();
+        for refused in self.objects() {
+            let Some(by) = refused.reading.written_again() else {
+                continue;
+            };
+            let Some(again) = self.objects.get(by) else {
+                continue;
+            };
+            origins
+                .entry(by.clone())
+                .and_modify(|origin| {
+                    *origin = Origin::Other {
+                        of: refused.id.clone(),
+                    };
+                })
+                .or_insert_with(|| Origin::of(refused, again));
+        }
+        origins
     }
 
     /// The events as one chain, each sealed on the one before, for a test.
@@ -990,6 +1044,32 @@ pub fn withdraw_unanswered<C: Prodrome<InboxEvent> + ?Sized>(
     })
 }
 
+/// Hand a card the box refused back to its person: why it could not be made, and what they can
+/// do. `false` where its turn is no longer the secretary's.
+pub fn tell<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    id: &ProposalId,
+    by: &Actor,
+    at: Datetime,
+    why: &str,
+    instead: &str,
+) -> Result<bool, Refusal> {
+    transition(caps, id, by, at, |object| {
+        Ok(if object.turn() == Turn::Secretary {
+            Step::Record(Responded::Tried {
+                attempt: object.reading.next_attempt(),
+                tried: Tried::Told {
+                    why: why.to_owned(),
+                    instead: instead.to_owned(),
+                },
+            })
+        } else {
+            Step::Answer
+        })
+    })
+    .map(|response| matches!(response, Response::Ran(_)))
+}
+
 /// [`withdraw`] a proposal that nothing has ended and no tap waits on, both read under the inbox's
 /// lock; `false` where one has happened since the caller looked.
 pub fn withdraw_untapped<C: Prodrome<InboxEvent> + ?Sized>(
@@ -1058,7 +1138,9 @@ fn closing(object: &Object, closed: Responded) -> Result<Step, Refusal> {
                 Tried::NotSent { .. }
                 | Tried::Lacks { .. }
                 | Tried::Refused { .. }
-                | Tried::Unfinished { .. },
+                | Tried::Unfinished { .. }
+                | Tried::Fault { .. }
+                | Tried::Told { .. },
             ..
         }) => Ok(Step::Record(closed)),
         Some(Responded::Dismissed { .. } | Responded::Withdrawn(_)) => Ok(Step::Answer),

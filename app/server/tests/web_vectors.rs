@@ -278,6 +278,7 @@ fn cards(deployment: &Deployment) -> Cards<'_> {
         reach: &suzatary_connect::connect::PLAIN,
         settables: &SETTABLES,
         release: suzatary_services::plugin::Release::none(),
+        build: "b1",
     }
 }
 

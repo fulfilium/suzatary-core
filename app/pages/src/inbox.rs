@@ -600,6 +600,8 @@ fn spot(state: ProposalState, stance: Stance<'_>) -> Spot {
         ProposalState::Standing
         | ProposalState::Failed
         | ProposalState::Refused
+        | ProposalState::Fault
+        | ProposalState::Told
         | ProposalState::Unfinished => {}
         ProposalState::Started | ProposalState::Unknown | ProposalState::Unreadable => {
             return Spot::Open;

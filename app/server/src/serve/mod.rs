@@ -23,7 +23,7 @@ use suzatary_lines::parts::{Parts, part, scoped};
 use suzatary_lines::secretary::transcript::Retry;
 use suzatary_plan::priced;
 use suzatary_record::decoration::records_of;
-use suzatary_secretary::secretary::{Bound, conditions, keep, mail_health, ranking};
+use suzatary_secretary::secretary::{Bound, conditions, faults, keep, mail_health, ranking};
 use suzatary_services::plugin::Plugins;
 use suzatary_signatures::chain_set;
 use suzatary_signatures::epoch::Epochs;
@@ -91,7 +91,7 @@ use suzatary_connect::secrets::{Forgetting, Remembering, SecretAnswers};
 use suzatary_connect::settings::{Declares, Edits, Settables, Verify, Writes};
 use suzatary_conversations::secretary::model;
 use suzatary_digest::secretary::memories::Texts;
-use suzatary_inbox::secretary::sign_in;
+use suzatary_inbox::secretary::{inbox, sign_in};
 use suzatary_lines::secretary::transcript;
 use suzatary_release::release::{Plan, Released};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
@@ -835,6 +835,10 @@ impl State {
             self.keep_rows("sources'", &reading);
         }
         self.keep_rows("ranking", &self.ranking());
+        match inbox::fold(self.first.caps.secretary.inbox) {
+            Ok(inbox) => self.keep_rows("mistakes'", &faults::reading(&inbox)),
+            Err(failed) => tracing::warn!("noticed: the mistakes: {}", failed.message()),
+        }
     }
 
     /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
@@ -948,6 +952,7 @@ impl State {
             .ok();
         let settables = self.settables();
         let release = self.edits.release();
+        let build = self.stamp.build();
         let cards = Cards {
             deployment: &self.deployment,
             chains: &chains,
@@ -957,6 +962,7 @@ impl State {
             reach: &self.reach,
             settables: &settables,
             release: &release,
+            build: &build,
         };
         work(self.first.caps, &cards)
     }

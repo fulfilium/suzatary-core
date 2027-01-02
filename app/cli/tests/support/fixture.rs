@@ -533,7 +533,7 @@ fn a_review(root: &Path) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let open = suzatary_secretary::secretary::verbs::standing(&read.inbox_store())
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let (card, _) = open
+    let card = open
         .first()
         .context("the fixture's triage run left no card to hold")?;
     let at = SystemClock.now();
@@ -584,7 +584,7 @@ fn a_review(root: &Path) -> anyhow::Result<()> {
         "Brief",
         Scripted::answering(&[(
             "",
-            serde_json::json!({ "say": brief_answer(card) }).to_string(),
+            serde_json::json!({ "say": brief_answer(&card.asked.asked) }).to_string(),
         )]),
     )
 }

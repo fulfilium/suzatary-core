@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use crate::priced::percent;
 use crate::secretary::changes::{self, Act, Building, Changeset};
-use crate::secretary::proposal::Reasons;
+use crate::secretary::proposal::{Draft, Reasons};
+use crate::secretary::saying::{Remark, Saying};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_record::moves::{MoveEdit, text};
 use suzatary_record::todo::{Cycle, Patch, Price, TodoFields, TodoPatch};
@@ -53,8 +54,7 @@ impl Correction {
     ///
     /// # Errors
     /// [`Refusal::bad_request`] for a change the card does not hold, a field a change does not
-    /// state, a dropped change that changes something, and a correction that leaves nothing or
-    /// changes nothing.
+    /// state, a dropped change that changes something, and a correction that leaves nothing.
     pub fn of(
         &self,
         changeset: &Changeset,
@@ -73,14 +73,7 @@ impl Correction {
                 "no change would be left on the card: withdraw it with `triage_withdraw`",
             )
         })?;
-        let reasons_now = match &self.reason {
-            None => reasons.clone(),
-            Some(reason) => Reasons::new(reason.trim(), reasons.sources().to_vec())
-                .map_err(|failed| Refusal::bad_request(failed.to_string()))?,
-        };
-        if corrected == *changeset && reasons_now == *reasons {
-            return Err(Refusal::bad_request("this corrects nothing on the card"));
-        }
+        let reasons_now = said_again(reasons, self.reason.as_deref())?;
         Ok((corrected, reasons_now))
     }
 
@@ -116,6 +109,41 @@ impl Correction {
     }
 }
 
+/// What a mail the box refused should say instead. Who it goes to, the account it leaves from and
+/// what it carries are no fields here: the round that writes it reads words anyone can send.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RestatedMail {
+    subject: Option<String>,
+    body: Option<String>,
+}
+
+impl RestatedMail {
+    #[must_use]
+    pub fn of(self, draft: &Draft) -> Draft {
+        let mut draft = draft.clone();
+        let Self {
+            mut subject,
+            mut body,
+        } = self;
+        over(&mut subject, &mut draft.subject);
+        over(&mut body, &mut draft.body);
+        draft
+    }
+}
+
+/// `reasons` with `reason` as its words, where one is given, and the same sources.
+///
+/// # Errors
+/// [`Refusal::bad_request`] for a reason that says nothing.
+pub fn said_again(reasons: &Reasons, reason: Option<&str>) -> Result<Reasons, Refusal> {
+    match reason {
+        None => Ok(reasons.clone()),
+        Some(reason) => Reasons::new(reason.trim(), reasons.sources().to_vec())
+            .map_err(|failed| Refusal::bad_request(failed.to_string())),
+    }
+}
+
 /// The index of change `number` on a card of `held` changes.
 fn numbered(number: usize, held: usize) -> Result<usize, Refusal> {
     number
@@ -146,8 +174,18 @@ impl Restated {
                 over_set(&mut self.due, due);
                 over(&mut self.why, why);
             }
-            // The triage agent files none of these.
-            Act::Reprice { .. } | Act::Situation { .. } | Act::Members { .. } | Act::Note(_) => {}
+            Act::Reprice { rationale, .. } => over(&mut self.rationale, rationale),
+            Act::Situation { title, why, .. } => {
+                over(&mut self.body, title);
+                over(&mut self.why, why);
+            }
+            Act::Note(Remark { saying, .. }) => match saying {
+                Saying::New { words, .. } | Saying::Revise { words, .. } => {
+                    over(&mut self.note, words);
+                }
+                Saying::Retire { .. } => {}
+            },
+            Act::Members { .. } => {}
         }
         match self.left() {
             None => Ok(()),

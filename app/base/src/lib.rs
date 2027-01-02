@@ -34,6 +34,7 @@ pub mod repo_ids;
 pub mod rule_version;
 pub mod sender;
 pub mod spelling;
+pub mod spoken;
 pub mod stamp;
 pub mod table;
 pub mod term_json;

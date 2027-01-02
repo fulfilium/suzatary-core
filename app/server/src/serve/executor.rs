@@ -18,6 +18,8 @@ use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Performed, Tried};
 use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
+use suzatary_inbox::secretary::turn::Work;
+use suzatary_lines::secretary::transcript;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
@@ -293,9 +295,33 @@ fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
             Act::Record(done) => record(state, held, Performed::Done(done.clone())),
         }
     }
+    carry(state)?;
     destroy_settled_keys(state)?;
     let asking = super::asking::pass(state)?;
     Ok(due.waiting || asking)
+}
+
+/// Do the box's own work: make each change whose yes still holds, and ask for every other. The
+/// inbox is read again, after the taps of this pass.
+fn carry(state: &State) -> Result<(), Refusal> {
+    let caps = state.first.caps.secretary;
+    let version = state.stamp.build();
+    let fold = inbox::fold(caps.inbox)?;
+    for object in fold.objects() {
+        let Some(owed) = object.owed(&version) else {
+            continue;
+        };
+        let (by, performed) = match owed {
+            Work::Perform(carried) => (
+                carried.yes().by.clone(),
+                state.with_cards(|_, cards| routes::carried(cards, &carried))?,
+            ),
+            Work::Ask(asking) => (transcript::writer(), asking.into()),
+        };
+        inbox::submit(caps.inbox, &object.id, &by, caps.clock.now(), performed)?;
+        state.heard(&object.asked.asked.conversation);
+    }
+    Ok(())
 }
 
 /// Destroy the key of every card that no tap can perform any more, so the values sealed to it

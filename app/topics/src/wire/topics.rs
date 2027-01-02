@@ -224,6 +224,10 @@ pub enum ProposalState {
     Failed,
     /// A tap was refused for a cause a tap again meets, and nothing happened: Dismiss.
     Refused,
+    /// The box failed by a mistake of ours: nobody is asked; `outcome` is the whole sentence.
+    Fault,
+    /// The secretary could not write it again: `outcome` says why and what the owner can do.
+    Told,
     /// A tap did part of the act and stopped: Try again finishes it, or Dismiss.
     Unfinished,
     /// A tap failed and it may have happened: never performed again until checked.
@@ -660,7 +664,7 @@ impl ProposalState {
             self,
             ProposalState::Standing
                 | ProposalState::Failed
-                | ProposalState::Refused
+                | ProposalState::Told
                 | ProposalState::Unfinished
         )
     }

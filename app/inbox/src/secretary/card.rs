@@ -361,11 +361,11 @@ fn grant(plugin: &str, called: &str, origin: &str, sentence: &str) -> Card {
 pub fn at(card: Card, reading: &Reading) -> Card {
     match reading {
         Reading::Standing => card,
-        // Refused for good: the outcome says why, once, and nothing is left to press.
+        // No second yes would help: the next step is the secretary's, the box's, or a reply.
         Reading::One(Answer {
             response:
                 Responded::Tried {
-                    tried: Tried::Refused { .. },
+                    tried: Tried::Refused { .. } | Tried::Fault { .. } | Tried::Told { .. },
                     ..
                 },
             ..

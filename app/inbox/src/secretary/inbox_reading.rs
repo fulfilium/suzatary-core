@@ -4,9 +4,9 @@
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 
-use crate::secretary::inbox::{Check, Looked, Unchecked};
+use crate::secretary::inbox::{Check, Looked, ProposalId, Unchecked};
 use crate::secretary::phase::Phase;
-use crate::secretary::responded::Responded;
+use crate::secretary::responded::{Responded, Withdrawal};
 use crate::secretary::stamp::stamp;
 use suzatary_memory::secretary::memory::Fact;
 
@@ -96,6 +96,19 @@ impl Reading {
     #[must_use]
     pub fn open(&self) -> bool {
         !matches!(self, Reading::Unreadable(_)) && self.phase().is_none_or(Phase::open)
+    }
+
+    /// The card it was written again as.
+    pub(crate) fn written_again(&self) -> Option<&ProposalId> {
+        match self {
+            Reading::One(Answer {
+                response: Responded::Withdrawn(Withdrawal::WrittenAgain { by }),
+                ..
+            }) => Some(by),
+            Reading::Standing | Reading::One(_) | Reading::Conflict(_) | Reading::Unreadable(_) => {
+                None
+            }
+        }
     }
 
     /// The try its next tap would be: one more than the try it shows, the first while none.

@@ -285,7 +285,12 @@ pub fn end(
         }
         Performed::Done(_)
         | Performed::Unknown { .. }
-        | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. }) => String::new(),
+        | Performed::Tried(
+            Tried::Running { .. }
+            | Tried::Unfinished { .. }
+            | Tried::Fault { .. }
+            | Tried::Told { .. },
+        ) => String::new(),
     };
     suzatary_inbox::secretary::inbox::end(inbox, card, &transcript::writer(), at, performed)?;
     let fold = suzatary_inbox::secretary::inbox::fold(inbox)?;
